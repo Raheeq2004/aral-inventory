@@ -6,9 +6,9 @@ import 'package:aral_project/Admin/providers/filter_provider.dart';
 import 'package:aral_project/Admin/providers/items_repository.dart';
 import 'package:aral_project/Admin/providers/locations_repository.dart';
 import 'package:aral_project/Admin/providers/transactions_repository.dart';
+import 'package:aral_project/Auth/staff_auth_service.dart';
 import 'package:aral_project/Landing/landing_page.dart';
 import 'package:aral_project/StockKeeper/Step1Page/scan_product_page.dart';
-
 import 'package:aral_project/StockKeeper/providers/offline_catalog.dart';
 import 'package:aral_project/StockKeeper/providers/pending_sync_provider.dart';
 import 'package:aral_project/StockKeeper/providers/scan_flow_provider.dart';
@@ -21,22 +21,15 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 // trial 
 void main() async {
-  // 1. Ensure Flutter bindings are initialized
   WidgetsFlutterBinding.ensureInitialized();
-
-  // 2. Initialize Firebase FIRST before running the app
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   runApp(
     MultiProvider(
       providers: [
-        // ONE shared items / locations repository for the whole app
-        // (TransactionData and the Reports page use the same instances).
+        Provider(create: (_) => StaffAuthService()),
         Provider(create: (_) => ItemsRepository()),
         Provider(create: (_) => LocationsRepository()),
-        // STOCK KEEPER: a copy of items + locations kept on the phone, so
-        // scanning works with no internet. lazy: false → it starts at app
-        // launch (not when the first page asks for it).
         Provider<OfflineCatalog>(
           lazy: false,
           create: (context) {
@@ -45,12 +38,11 @@ void main() async {
               locationsRepo: context.read<LocationsRepository>(),
             );
             unawaited(() async {
-              await catalog.load(); // the saved copy: instant, works offline
+              await catalog.load();
               final online = await ConnectivityService.instance
                   .checkInitialConnection();
-              if (online) await catalog.refreshIfStale(); // fresh copy
+              if (online) await catalog.refreshIfStale();
             }());
-            // back online → refresh (skipped if the copy is still fresh)
             ConnectivityService.instance.onConnectivityChanged.listen((online) {
               if (online) unawaited(catalog.refreshIfStale());
             });
@@ -73,15 +65,11 @@ void main() async {
             catalog: context.read<OfflineCatalog>(),
           ),
         ),
-        // STOCK KEEPER: transactions saved offline + their sync status.
-        // lazy: false → created at app start, so the saved list is loaded
-        // (and leftovers are sent) right away, not on first use.
         ChangeNotifierProvider(
           lazy: false,
           create: (context) {
             final txData = context.read<TransactionData>();
             final pending = PendingSyncProvider(
-              // the REAL send: same call the quantity page makes when online
               pusher: (t) async {
                 final item = t.item;
                 if (item == null) return 'Missing item data';
@@ -94,10 +82,10 @@ void main() async {
                         quantity: t.quantity,
                         stockKeeperId: 'StockKeeper',
                         type: t.type,
-                        timestamp: t.savedAt, // real time it was made
+                        timestamp: t.savedAt,
                       )
                       .timeout(const Duration(seconds: 20));
-                  return null; // success
+                  return null;
                 } on InsufficientStockException catch (e) {
                   return e.message;
                 } on TimeoutException {
@@ -107,15 +95,12 @@ void main() async {
                 }
               },
             );
-            // startup: find out the REAL connection state first, then load
-            // the list saved on the phone (load() sends leftovers if online)
             unawaited(() async {
               final online = await ConnectivityService.instance
                   .checkInitialConnection();
               pending.setOnline(online);
               await pending.load();
             }());
-            // going back online starts the sync, from any page
             ConnectivityService.instance.onConnectivityChanged.listen(
               pending.setOnline,
             );
@@ -137,18 +122,15 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Aral Inventory',
       theme: AppTheme.lightTheme,
-      // WHICH APP OPENS FIRST (must match an entry in the routes map):
-      //   '/adminRouting' → the admin pages (Dashboard … Staff)
-      //   '/itemScanPage' → the stock keeper pages
-      initialRoute: '/adminRouting',
+      home: const LandingPage(),
       routes: {
         '/itemScanPage': (context) => const WorkerRouting(
           title: 'Product Scanner',
           child: ScanProductPage(),
         ),
         '/landingPage': (context) => const LandingPage(),
+        '/admin': (context) => const AdminRouting(),
       },
-      //home: const LandingPage(),
     );
   }
 }
