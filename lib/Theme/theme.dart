@@ -36,6 +36,10 @@ class AppTheme {
   static const Color successColor = Color(0xFF1E7A3C); // IN, synced, online
   static const Color errorColor = Color(0xFFBA1A1A); // OUT, errors, offline
 
+  // Grey for a DEACTIVATED worker on the Staff page (name, avatar, empty
+  // icons). Used with borderColor as its light background.
+  static const Color greyColor = Color(0xFF94A3B8);
+
   // Dark amber → text + icons on yellow backgrounds (readable, not bright).
   static const Color warningColor = Color(0xFF7A6000);
   // Soft cream background (was #FFF0B8, too bright next to the red card).
