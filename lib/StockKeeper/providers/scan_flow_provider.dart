@@ -51,10 +51,9 @@ enum LocationStatus { found, notFound, offline, failed }
 class ScanFlowProvider extends ChangeNotifier {
   ScanFlowProvider({
     required this._itemsRepo,
-    required LocationsRepository locationsRepo,
+    required this._locationsRepo,
     required OfflineCatalog catalog,
-  }) : _locationsRepo = locationsRepo,
-       _catalog = catalog;
+  }) : _catalog = catalog;
 
   final ItemsRepository _itemsRepo;
   final LocationsRepository _locationsRepo;
