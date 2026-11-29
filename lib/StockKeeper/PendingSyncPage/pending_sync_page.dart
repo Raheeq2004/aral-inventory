@@ -6,15 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
-
 class PendingSyncPage extends StatelessWidget {
   const PendingSyncPage({super.key, this.onLogout, this.onBack});
-
 
   final VoidCallback? onLogout;
 
   final VoidCallback? onBack;
-
 
   static Route<void> demoRoute() => MaterialPageRoute(
     builder: (_) => ChangeNotifierProvider(
@@ -129,7 +126,6 @@ void showSavedOfflineSnack(BuildContext context) {
     );
 }
 
-
 /// Blue strip: "Back online • Syncing transactions…      2 of 3"
 class _SyncingBanner extends StatelessWidget {
   const _SyncingBanner({required this.done, required this.total});
@@ -175,7 +171,8 @@ class _SyncingBanner extends StatelessWidget {
   }
 }
 
-/// Big card: "2 transactions waiting" + [Sync now]
+/// Big card: "2 transactions waiting" (the sync starts by itself when the
+/// phone is back online, so there is no button)
 class _WaitingCard extends StatelessWidget {
   const _WaitingCard({required this.provider});
   final PendingSyncProvider provider;
@@ -183,8 +180,6 @@ class _WaitingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final n = provider.waitingCount;
-    final busy = provider.isSyncing;
-    final canSync = n > 0 && !busy && provider.isOnline;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 20),
@@ -194,86 +189,47 @@ class _WaitingCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppTheme.borderColor),
       ),
-      child: Column(
+      child: Row(
         children: [
-          Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppTheme.warningContainer,
-                  border: Border.all(color: AppTheme.warningBorder),
-                ),
-                child: const Icon(
-                  Icons.schedule_rounded,
-                  color: AppTheme.warningColor,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      n == 0
-                          ? 'All caught up'
-                          : '$n transaction${n == 1 ? '' : 's'} waiting',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.textColorPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      n == 0
-                          ? 'Nothing is waiting on this phone'
-                          : 'Saved on this phone while offline',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: AppTheme.textColorSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppTheme.warningContainer,
+              border: Border.all(color: AppTheme.warningBorder),
+            ),
+            child: const Icon(
+              Icons.schedule_rounded,
+              color: AppTheme.warningColor,
+            ),
           ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: FilledButton.icon(
-              onPressed: canSync
-                  ? () => context.read<PendingSyncProvider>().syncAll()
-                  : null, // disabled: nothing waiting / offline / running
-              style: FilledButton.styleFrom(
-                backgroundColor: AppTheme.primaryColor,
-                shape: const StadiumBorder(),
-              ),
-              icon: busy
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.sync_rounded, size: 20),
-              label: Text(
-                busy
-                    ? 'Syncing…'
-                    : provider.isOnline
-                    ? 'Sync now'
-                    : 'Waiting for connection',
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  n == 0
+                      ? 'All caught up'
+                      : '$n transaction${n == 1 ? '' : 's'} waiting',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.textColorPrimary,
+                  ),
                 ),
-              ),
+                const SizedBox(height: 2),
+                Text(
+                  n == 0
+                      ? 'Nothing is waiting on this phone'
+                      : 'Saved on this phone while offline',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppTheme.textColorSecondary,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
