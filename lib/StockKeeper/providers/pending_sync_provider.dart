@@ -18,7 +18,6 @@ class PendingSyncProvider extends ChangeNotifier {
 
   final PendingPusher? _pusher;
 
-  /// false only for the demo (it must not touch the real saved list).
   final bool _persist;
 
   static const String _storageKey = 'pending_sync_v1';

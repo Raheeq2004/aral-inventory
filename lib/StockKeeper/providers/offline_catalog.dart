@@ -39,7 +39,7 @@ class OfflineCatalog {
   /// When the copy was downloaded (null = never).
   DateTime? get savedAt => _savedAt;
 
-  // ---------------- lookups (all in memory = instant) ----------------
+  // lookups (all in memory = instant)
 
   /// The item with this `id` (the number in "ITM-1201").
   ItemRow? byId(int id) => _byId[id];
@@ -52,7 +52,7 @@ class OfflineCatalog {
   bool hasLocation(String code) =>
       _locations.contains(code.trim().toUpperCase());
 
-  // ---------------- loading / refreshing ----------------
+  // loading / refreshing
 
   /// Reads the saved copy from the phone. Safe to call many times: the
   /// work is done once, everybody gets the same answer.

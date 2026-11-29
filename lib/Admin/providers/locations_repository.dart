@@ -15,9 +15,7 @@ class LocationsRepository {
     return snap.exists;
   }
 
-  /// Every `Location Code` in the table (upper-case), in ONE read.
-  /// Used by the offline copy, so a scanned shelf can be checked without
-  /// internet.
+  /// Every `Location Code` in the table used by the offline copy
   Future<List<String>> loadCodes() async {
     final snap = await _locationsRef.get();
     if (!snap.exists || snap.value == null) return const [];
