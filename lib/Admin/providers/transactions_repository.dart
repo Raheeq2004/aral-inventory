@@ -240,13 +240,38 @@ class TransactionData extends ChangeNotifier {
     changes['items/${itemRow.key}/${ItemRow.stockField}'] =
         ServerValue.increment(delta);
 
-    // If the item row in Firebase stores a "Total Weight" field, keep it in sync.
     if (itemRow.data.containsKey('Total Weight')) {
       final weightDelta = delta * itemRow.length * itemRow.sw;
       changes['items/${itemRow.key}/Total Weight'] = ServerValue.increment(
         weightDelta,
       );
     }
+  }
+
+  String _resolveMenuLabel(
+    String? rawType,
+    String direction, {
+    bool includeRetired = false,
+  }) {
+    final candidate = (rawType ?? '').trim();
+    final pool = includeRetired
+        ? [
+            ...typesFor(direction),
+            ...kRetiredTypes.where((t) => t.direction == direction),
+          ]
+        : typesFor(direction);
+
+    for (final t in pool) {
+      if (t.label == candidate || t.code == candidate) {
+        return t.label;
+      }
+    }
+    if (candidate == kReversalType.label || candidate == kReversalType.code) {
+      return kReversalType.label;
+    }
+
+    final fallbackCode = defaultTypeFor(direction);
+    return typeByCode(fallbackCode)?.label ?? fallbackCode;
   }
 
   Future<void> updateTransaction({
@@ -257,29 +282,43 @@ class TransactionData extends ChangeNotifier {
     final now = DateTime.now();
     final root = FirebaseDatabase.instance.ref();
 
+    final normalizedDir = updated.direction.toUpperCase() == 'OUT'
+        ? 'OUT'
+        : 'IN';
+    final resolvedType = _resolveMenuLabel(
+      updated.type,
+      normalizedDir,
+      includeRetired: true,
+    );
+    final normalizedUpdated = updated.copyWith(
+      direction: normalizedDir,
+      type: resolvedType,
+    );
+
     final Map<String, Object?> changes = {
-      'transactions/$id/locationCode': updated.locationCode,
-      'transactions/$id/quantity': updated.quantity,
-      'transactions/$id/direction': updated.direction,
-      'transactions/$id/type': updated.type,
+      'transactions/$id/locationCode': normalizedUpdated.locationCode,
+      'transactions/$id/quantity': normalizedUpdated.quantity,
+      'transactions/$id/direction': normalizedUpdated.direction,
+      'transactions/$id/type': normalizedUpdated.type,
       'transactions/$id/editedAt': now.toUtc().toIso8601String(),
     };
 
     final oldRow = await _itemsRepo.requireItem(original);
-    final newRow = await _itemsRepo.requireItem(updated);
+    final newRow = await _itemsRepo.requireItem(normalizedUpdated);
     final oldItemId = (oldRow.data['id'] as num?)?.toInt() ?? original.itemId;
-    final newItemId = (newRow.data['id'] as num?)?.toInt() ?? updated.itemId;
+    final newItemId =
+        (newRow.data['id'] as num?)?.toInt() ?? normalizedUpdated.itemId;
 
     int? syncedOldStock;
     int? syncedNewStock;
 
     if (oldRow.key == newRow.key) {
-      final delta = updated.stockEffect - original.stockEffect;
+      final delta = normalizedUpdated.stockEffect - original.stockEffect;
       if (delta != 0) {
         final resultingQuantity = newRow.quantity + delta;
         _ensureSufficientStock(
           resultingQuantity: resultingQuantity,
-          itemCode: updated.itemCode,
+          itemCode: normalizedUpdated.itemCode,
           available: newRow.quantity,
           required: -delta,
         );
@@ -295,12 +334,12 @@ class TransactionData extends ChangeNotifier {
         required: original.stockEffect,
       );
 
-      final newResult = newRow.quantity + updated.stockEffect;
+      final newResult = newRow.quantity + normalizedUpdated.stockEffect;
       _ensureSufficientStock(
         resultingQuantity: newResult,
-        itemCode: updated.itemCode,
+        itemCode: normalizedUpdated.itemCode,
         available: newRow.quantity,
-        required: -updated.stockEffect,
+        required: -normalizedUpdated.stockEffect,
       );
 
       _addItemStockUpdates(
@@ -311,7 +350,7 @@ class TransactionData extends ChangeNotifier {
       _addItemStockUpdates(
         changes: changes,
         itemRow: newRow,
-        delta: updated.stockEffect,
+        delta: normalizedUpdated.stockEffect,
       );
       syncedOldStock = oldResult;
       syncedNewStock = newResult;
@@ -321,7 +360,7 @@ class TransactionData extends ChangeNotifier {
 
     final index = transactionDataList.indexWhere((t) => t.transactionId == id);
     if (index != -1) {
-      transactionDataList[index] = updated.copyWith(
+      transactionDataList[index] = normalizedUpdated.copyWith(
         editedAt: now,
         stock: syncedNewStock ?? transactionDataList[index].stock,
       );
@@ -364,7 +403,7 @@ class TransactionData extends ChangeNotifier {
       locationCode: original.locationCode,
       quantity: original.quantity,
       direction: original.oppositeDirection,
-      type: kReversalType.code,
+      type: kReversalType.label,
       stockKeeperId: reversedBy,
       timestamp: now,
       reversalOf: id,
@@ -463,14 +502,11 @@ class TransactionData extends ChangeNotifier {
     required int quantity,
     required String stockKeeperId,
     String? type,
-    DateTime? timestamp, // offline saves pass the time they were made
+    DateTime? timestamp,
   }) async {
     final normalizedDir = direction.toUpperCase() == 'OUT' ? 'OUT' : 'IN';
     final stockDelta = normalizedDir == 'IN' ? quantity : -quantity;
-    // ALWAYS store the English CODE ('damaged'), never the Arabic label.
-    // normalizeType turns a label («تالف»), an old English name or an empty
-    // value into the right code for this direction (empty → the default).
-    final resolvedType = normalizeType(type, normalizedDir);
+    final resolvedType = _resolveMenuLabel(type, normalizedDir);
     final normalizedLocation = locationCode.trim().toUpperCase();
 
     final row = await _itemsRepo.requireItem(
