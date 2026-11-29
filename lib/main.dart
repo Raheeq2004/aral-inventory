@@ -8,6 +8,7 @@ import 'package:aral_project/Admin/providers/transactions_repository.dart';
 import 'package:aral_project/Landing/landing_page.dart';
 import 'package:aral_project/StockKeeper/Step1Page/scan_product_page.dart';
 
+import 'package:aral_project/StockKeeper/providers/offline_catalog.dart';
 import 'package:aral_project/StockKeeper/providers/pending_sync_provider.dart';
 import 'package:aral_project/StockKeeper/providers/scan_flow_provider.dart';
 import 'package:aral_project/StockKeeper/worker_routing.dart';
@@ -32,6 +33,29 @@ void main() async {
         // (TransactionData and the Reports page use the same instances).
         Provider(create: (_) => ItemsRepository()),
         Provider(create: (_) => LocationsRepository()),
+        // STOCK KEEPER: a copy of items + locations kept on the phone, so
+        // scanning works with no internet. lazy: false → it starts at app
+        // launch (not when the first page asks for it).
+        Provider<OfflineCatalog>(
+          lazy: false,
+          create: (context) {
+            final catalog = OfflineCatalog(
+              itemsRepo: context.read<ItemsRepository>(),
+              locationsRepo: context.read<LocationsRepository>(),
+            );
+            unawaited(() async {
+              await catalog.load(); // the saved copy: instant, works offline
+              final online = await ConnectivityService.instance
+                  .checkInitialConnection();
+              if (online) await catalog.refreshIfStale(); // fresh copy
+            }());
+            // back online → refresh (skipped if the copy is still fresh)
+            ConnectivityService.instance.onConnectivityChanged.listen((online) {
+              if (online) unawaited(catalog.refreshIfStale());
+            });
+            return catalog;
+          },
+        ),
         ChangeNotifierProvider(
           create: (context) => TransactionData(
             itemsRepo: context.read<ItemsRepository>(),
@@ -47,10 +71,14 @@ void main() async {
           create: (context) => ScanFlowProvider(
             itemsRepo: context.read<ItemsRepository>(),
             locationsRepo: context.read<LocationsRepository>(),
+            catalog: context.read<OfflineCatalog>(),
           ),
         ),
         // STOCK KEEPER: transactions saved offline + their sync status.
+        // lazy: false → created at app start, so the saved list is loaded
+        // (and leftovers are sent) right away, not on first use.
         ChangeNotifierProvider(
+          lazy: false,
           create: (context) {
             final txData = context.read<TransactionData>();
             final pending = PendingSyncProvider(
@@ -67,6 +95,7 @@ void main() async {
                         quantity: t.quantity,
                         stockKeeperId: 'StockKeeper',
                         type: t.type,
+                        timestamp: t.savedAt, // real time it was made
                       )
                       .timeout(const Duration(seconds: 20));
                   return null; // success
@@ -79,8 +108,15 @@ void main() async {
                 }
               },
             );
+            // startup: find out the REAL connection state first, then load
+            // the list saved on the phone (load() sends leftovers if online)
+            unawaited(() async {
+              final online = await ConnectivityService.instance
+                  .checkInitialConnection();
+              pending.setOnline(online);
+              await pending.load();
+            }());
             // going back online starts the sync, from any page
-            pending.setOnline(ConnectivityService.instance.isOnline.value);
             ConnectivityService.instance.onConnectivityChanged.listen(
               pending.setOnline,
             );
