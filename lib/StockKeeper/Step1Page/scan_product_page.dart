@@ -1,11 +1,12 @@
 import 'package:aral_project/StockKeeper/Step2Page/scan_location_page.dart';
 import 'package:aral_project/StockKeeper/components/length_picker_sheet.dart';
-import 'package:aral_project/StockKeeper/components/manual_code_sheet.dart';
 import 'package:aral_project/StockKeeper/components/not_found_dialog.dart';
+import 'package:aral_project/StockKeeper/components/product_entry_sheet.dart';
 import 'package:aral_project/StockKeeper/components/offline_data_note.dart';
 import 'package:aral_project/StockKeeper/components/scanner_view.dart';
 import 'package:aral_project/StockKeeper/components/step_progress_bar.dart';
 import 'package:aral_project/StockKeeper/models/scan_labels.dart';
+import 'package:aral_project/StockKeeper/providers/offline_catalog.dart';
 import 'package:aral_project/StockKeeper/providers/scan_flow_provider.dart';
 import 'package:aral_project/StockKeeper/worker_routing.dart';
 import 'package:aral_project/Theme/theme.dart';
@@ -205,22 +206,46 @@ class _ScanProductPageState extends State<ScanProductPage> {
   // ---------------------------------------------------------------
   Future<void> _enterManually() async {
     _paused = true;
-    final code = await showManualCodeSheet(
+    // The copy of items saved on the phone (Dina's OfflineCatalog): its
+    // byCode() gives all rows of a code instantly → the live list.
+    final catalog = context.read<OfflineCatalog>();
+    await catalog.load(); // already loaded at app start → returns at once
+    if (!mounted) {
+      _paused = false;
+      return;
+    }
+
+    final result = await showProductEntrySheet(
       context,
-      title: 'Enter product',
-      // Both work: the number under the QR (exact row) OR the item code
-      // (then "Which length?" if the code has several lengths).
-      description:
-          'Type the number under the QR label (ITM-1201 or just 1201), '
-          'or the item code.',
-      label: 'Item number or code',
-      icon: Icons.qr_code_2,
-      hint: 'ITM-1201',
+      // a "tear-off": passes the METHOD itself, the sheet calls it per key
+      matchesFor: catalog.byCode,
+      catalogReady: catalog.isReady,
     );
     _paused = false;
-    // typed: true → a plain "1201" counts as an item id
-    if (code != null && mounted) await _lookup(code, typed: true);
+    if (result == null || !mounted) return; // Cancel
+
+    final picked = result.picked;
+    if (picked != null) {
+      // The keeper TAPPED a row → that exact item. Look it up by its id
+      // ("ITM-1201") so we use FRESH stock from Firebase when online
+      // (offline → the phone copy). Same path as scanning its QR.
+      final id = picked.id;
+      if (id != null) {
+        await _lookup(productLabel(id), typed: true);
+      } else {
+        // a row without an id (shouldn't happen) → use it as it is
+        context.read<ScanFlowProvider>().selectItem(picked);
+        HapticFeedback.mediumImpact();
+        await _goToStep2();
+      }
+      return;
+    }
+
+    // Confirm with typed text: an id ("1201"), or a code with no list
+    // (e.g. no saved copy yet) → the normal lookup (+ "Which length?").
+    await _lookup(result.typed!, typed: true);
   }
+
 
   // ---------------------------------------------------------------
   // Open Step 2 (scan location)
