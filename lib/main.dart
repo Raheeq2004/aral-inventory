@@ -1,9 +1,12 @@
 import 'dart:async';
 
 import 'package:aral_project/Admin/Models/item_row.dart';
+import 'package:aral_project/Admin/admin_routing.dart';
 import 'package:aral_project/Admin/providers/filter_provider.dart';
 import 'package:aral_project/Admin/providers/items_repository.dart';
 import 'package:aral_project/Admin/providers/locations_repository.dart';
+import 'package:aral_project/Admin/providers/staff_provider.dart';
+import 'package:aral_project/Admin/providers/staff_repository.dart';
 import 'package:aral_project/Admin/providers/transactions_repository.dart';
 import 'package:aral_project/Landing/landing_page.dart';
 import 'package:aral_project/StockKeeper/Step1Page/scan_product_page.dart';
@@ -50,7 +53,9 @@ void main() async {
               if (online) await catalog.refreshIfStale(); // fresh copy
             }());
             // back online → refresh (skipped if the copy is still fresh)
-            ConnectivityService.instance.onConnectivityChanged.listen((online) {
+            ConnectivityService.instance.onConnectivityChanged.listen((
+              online,
+            ) {
               if (online) unawaited(catalog.refreshIfStale());
             });
             return catalog;
@@ -64,6 +69,15 @@ void main() async {
         ),
         ChangeNotifierProvider(
           create: (context) => TransactionFilterProvider(),
+        ),
+        // ADMIN: the Staff page (approve / decline / deactivate keepers).
+        // UI first: FakeStaffRepository = demo data in memory. When Raheeq
+        // decides the Firebase fields, write a real repository and swap it
+        // HERE: nothing else changes.
+        // lazy: false → loaded at start, so the red badge count is ready.
+        ChangeNotifierProvider(
+          lazy: false,
+          create: (_) => StaffProvider(repository: FakeStaffRepository()),
         ),
         // STOCK KEEPER: the scan flow (Step 1 product → Step 2 location →
         // Step 3 quantity). Uses the SAME items repository as the admin.
@@ -138,9 +152,12 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Aral Inventory',
       theme: AppTheme.lightTheme,
-      //worker routing:
-      initialRoute: '/itemScanPage', // Must match an entry in routes map
+      // WHICH APP OPENS FIRST (must match an entry in the routes map):
+      //   '/adminRouting' → the admin pages (Dashboard … Staff)
+      //   '/itemScanPage' → the stock keeper pages
+      initialRoute: '/adminRouting',
       routes: {
+        '/adminRouting': (context) => const AdminRouting(),
         '/itemScanPage': (context) => const WorkerRouting(
           title: 'Product Scanner',
           child: ScanProductPage(),
