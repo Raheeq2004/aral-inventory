@@ -8,7 +8,8 @@ import 'package:aral_project/Admin/providers/locations_repository.dart';
 import 'package:aral_project/Admin/providers/transactions_repository.dart';
 import 'package:aral_project/Landing/landing_page.dart';
 import 'package:aral_project/StockKeeper/Step1Page/scan_product_page.dart';
-
+import 'package:aral_project/Admin/providers/firebase_staff_repository.dart';
+import 'package:aral_project/Admin/providers/staff_provider.dart';
 import 'package:aral_project/StockKeeper/providers/offline_catalog.dart';
 import 'package:aral_project/StockKeeper/providers/pending_sync_provider.dart';
 import 'package:aral_project/StockKeeper/providers/scan_flow_provider.dart';
@@ -19,7 +20,8 @@ import 'package:aral_project/firebase_options.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-// trial 
+
+// trial
 void main() async {
   // 1. Ensure Flutter bindings are initialized
   WidgetsFlutterBinding.ensureInitialized();
@@ -65,6 +67,13 @@ void main() async {
         ),
         ChangeNotifierProvider(
           create: (context) => TransactionFilterProvider(),
+        ),
+        // ADMIN: the Staff page (approve / decline / deactivate keepers).
+        // Reads the real `users` node in Firebase.
+        // lazy: false → loaded at start, so the red badge count is ready.
+        ChangeNotifierProvider(
+          lazy: false,
+          create: (_) => StaffProvider(repository: FirebaseStaffRepository()),
         ),
         ChangeNotifierProvider(
           create: (context) => ScanFlowProvider(
@@ -142,6 +151,7 @@ class MyApp extends StatelessWidget {
       //   '/itemScanPage' → the stock keeper pages
       initialRoute: '/adminRouting',
       routes: {
+        '/adminRouting': (context) => const AdminRouting(),
         '/itemScanPage': (context) => const WorkerRouting(
           title: 'Product Scanner',
           child: ScanProductPage(),
