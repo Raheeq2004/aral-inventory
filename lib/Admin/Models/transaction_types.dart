@@ -145,6 +145,14 @@ String normalizeType(String? stored, String direction) {
   if (fits(value)) return value;
   if (value == kReversalType.code) return value;
 
+  // 1b) An ARABIC LABEL (e.g. «تالف»)? → its code ('damaged').
+  // The worker app's dropdown works with labels, and before this fix some
+  // transactions were saved with the label instead of the code. This line
+  // makes those old rows show the RIGHT type too (instead of the default).
+  for (final t in [...kTransactionTypes, ...kRetiredTypes]) {
+    if (t.label == value && t.direction == direction) return t.code;
+  }
+
   // 2) Old English value? translate it.
   // `?[direction]` = look inside only if the old name was found (null-safe)
   final mapped = _legacyToCode[lower]?[direction];

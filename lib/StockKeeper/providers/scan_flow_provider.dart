@@ -20,7 +20,10 @@ enum LookupStatus {
   // a supplier barcode, an old test label, a random QR…
   notOurLabel,
   offline, // the phone has no internet
-  failed, invalidCode, // online, but Firebase gave an error / took too long
+  failed, // online, but Firebase gave an error / took too long
+  // TYPED text that can't be an id or an item code at all (e.g. "RAHEEQ"):
+  // not "not registered" — it's simply not a code.
+  invalidCode,
 }
 
 /// The result of [ScanFlowProvider.lookupProduct]: the status + the rows.
@@ -67,6 +70,15 @@ class ScanFlowProvider extends ChangeNotifier {
   /// and ignores new scans (so one label isn't looked up 5 times).
   bool _isLooking = false;
   bool get isLooking => _isLooking;
+
+  /// true if the LAST lookup used the copy saved on the phone (offline).
+  /// The pages use it to say "not in the data saved on this phone" instead
+  /// of "not registered" (offline we can't be sure it doesn't exist).
+  bool _lastUsedPhoneCopy = false;
+  bool get lastUsedPhoneCopy => _lastUsedPhoneCopy;
+
+  /// When the phone copy was downloaded (null = never). For messages.
+  DateTime? get phoneCopySavedAt => _catalog.savedAt;
 
   /// The same check the green "Online" badge uses (connectivity_plus):
   /// is the phone connected to Wi-Fi / mobile data at all?
@@ -152,6 +164,23 @@ class ScanFlowProvider extends ChangeNotifier {
   /// Only digits, e.g. "1201" (allowed when the keeper TYPES it, not scanned).
   static final RegExp _digitsOnly = RegExp(r'^\d+$');
 
+  /// What a real ITEM CODE looks like ("2MFMF-BT128", "1BMBM010-AR801"):
+  ///   (?=.*[A-Z])  → somewhere it has at least ONE letter
+  ///   (?=.*\d)     → somewhere it has at least ONE digit
+  ///   (?=…) is a "look-ahead": it CHECKS without using up characters.
+  ///   [A-Z0-9]     → starts with a letter or digit
+  ///   [A-Z0-9./-]{2,29} → then 2–29 more letters, digits, . / or -
+  ///                  (so 3–30 characters in total)
+  /// "RAHEEQ" has no digit → not an item code. "12" is too short.
+  static final RegExp _itemCodeShape = RegExp(
+    r'^(?=.*[A-Z])(?=.*\d)[A-Z0-9][A-Z0-9./-]{2,29}$',
+  );
+
+  /// true if [code] COULD be an item code (we still look it up to see if
+  /// it really exists).
+  static bool looksLikeItemCode(String code) =>
+      _itemCodeShape.hasMatch(code.trim().toUpperCase());
+
   /// true if [code] looks like a PRODUCT label ("ITM-1201").
   /// Used on Step 2 to say "this is a product label, scan the shelf".
   static bool looksLikeProduct(String code) =>
@@ -186,8 +215,9 @@ class ScanFlowProvider extends ChangeNotifier {
   ///   2. A shelf code (WH1-B3-02) → not a product, no need to ask Firebase.
   ///   3. Anything else:
   ///      • from the CAMERA → [LookupStatus.notOurLabel] (not an ARAL label)
-  ///      • TYPED by hand → treated as an ITEM CODE ("2MFMF-BT128")
-  ///        → search by code (+ "Which length?" sheet if needed).
+  ///      • TYPED by hand and shaped like an item code ("2MFMF-BT128")
+  ///        → search by code (+ "Which length?" sheet if needed)
+  ///      • TYPED but not a code at all ("RAHEEQ") → [LookupStatus.invalidCode]
   ///
   /// Returns a [ProductLookup] and lets the PAGE decide what to show
   /// (go on, length sheet, "not found" dialog…). When exactly one row
@@ -208,6 +238,11 @@ class ScanFlowProvider extends ChangeNotifier {
     if (id == null && !typed) {
       return ProductLookup(LookupStatus.notOurLabel, code);
     }
+    // TYPED, not an id, and doesn't even look like an item code
+    // → no lookup at all (online or offline): the text itself is wrong.
+    if (id == null && !looksLikeItemCode(code)) {
+      return ProductLookup(LookupStatus.invalidCode, code);
+    }
 
     _isLooking = true;
     notifyListeners();
@@ -215,6 +250,7 @@ class ScanFlowProvider extends ChangeNotifier {
       // OFFLINE → look in the copy saved on the phone (OfflineCatalog).
       // Nothing saved yet (the app never ran online) → "no connection".
       final offline = await _isOffline();
+      _lastUsedPhoneCopy = offline;
       if (offline) {
         await _catalog.load();
         if (!_catalog.isReady) return ProductLookup(LookupStatus.offline, code);
@@ -293,6 +329,7 @@ class ScanFlowProvider extends ChangeNotifier {
     notifyListeners();
     try {
       final offline = await _isOffline();
+      _lastUsedPhoneCopy = offline;
       if (offline) {
         await _catalog.load();
         if (!_catalog.isReady) return LocationStatus.offline;
