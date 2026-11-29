@@ -39,8 +39,6 @@ class _QuantityPageState extends State<QuantityPage> {
     text: '1',
   );
 
-  /// Lets "Edit quantity" (on the Not-enough dialog) put the cursor back
-  /// in the quantity field. A FocusNode = a handle to "who has the keyboard".
   final FocusNode _quantityFocus = FocusNode();
 
   bool _isSubmitting = false;
@@ -119,20 +117,15 @@ class _QuantityPageState extends State<QuantityPage> {
 
     setState(() => _isSubmitting = true);
 
-    // taken BEFORE any await, so they still work after the page closes
     final pending = context.read<PendingSyncProvider>();
     final flow = context.read<ScanFlowProvider>();
     final navigator = Navigator.of(context);
     final itemLabel = '${item.code} (${lengthText(item.length)})';
 
-    // The sentence on the success dialog, e.g.
-    //   "+20 pcs of 2MFMF-BT128 (6 m) added to WH1-B3-02."
-    //   "−20 pcs of 2MFMF-BT128 (6 m) taken from WH1-B3-02."
     final isIn = _selectedOperation == 'IN';
     final summary = isIn
         ? '+$qty pcs of $itemLabel added to $location.'
         : '−$qty pcs of $itemLabel taken from $location.';
-    // Stock after this transaction (from the stock we had when scanning).
     final stockAfter = item.quantity + (isIn ? qty : -qty);
 
     try {
@@ -149,7 +142,6 @@ class _QuantityPageState extends State<QuantityPage> {
             )
             .timeout(const Duration(seconds: 20));
 
-        // it reached the server → log it on the Pending sync page as Synced
         pending.recordSynced(
           id: txId,
           itemName: itemLabel,
@@ -159,7 +151,6 @@ class _QuantityPageState extends State<QuantityPage> {
         );
 
         if (!mounted) return;
-        // W6 success dialog (closes by itself after 2 s)
         final action = await showSavedDialog(
           context,
           offline: false,
@@ -181,7 +172,6 @@ class _QuantityPageState extends State<QuantityPage> {
           ),
         );
         if (!mounted) return;
-        // Offline version: cream "Saved on this phone" + "View pending sync"
         final action = await showSavedDialog(
           context,
           offline: true,
@@ -191,9 +181,6 @@ class _QuantityPageState extends State<QuantityPage> {
         _finish(flow, navigator, action);
       }
     } on InsufficientStockException catch (e) {
-      // The SERVER refused: the real stock is lower than what this phone
-      // knew (another keeper took some). Nothing was saved → W7 dialog,
-      // and the keeper stays on this page to fix the quantity.
       if (mounted) {
         await _showNotEnough(
           location,
@@ -224,16 +211,12 @@ class _QuantityPageState extends State<QuantityPage> {
     }
   }
 
-  /// After the success dialog: empty the scan session and go back to
-  /// Step 1 (the scanner), ready for the next product. "View pending sync"
-  /// → also open the Pending sync page on top of the scanner.
   void _finish(
     ScanFlowProvider flow,
     NavigatorState navigator,
     SavedAction action,
   ) {
     flow.reset();
-    // popUntil(isFirst) = close every page above the first one (Step 1).
     navigator.popUntil((route) => route.isFirst);
     if (action == SavedAction.viewPending) {
       navigator.push(
@@ -242,8 +225,6 @@ class _QuantityPageState extends State<QuantityPage> {
     }
   }
 
-  /// W7 "Not enough quantity". "Edit quantity" → select the number in the
-  /// field and open the keyboard, so the keeper can type a new one.
   Future<void> _showNotEnough(
     String location, {
     int? available,
@@ -259,7 +240,6 @@ class _QuantityPageState extends State<QuantityPage> {
     );
     if (!edit || !mounted) return;
     _quantityFocus.requestFocus();
-    // select all the digits → typing replaces the old number
     _quantityController.selection = TextSelection(
       baseOffset: 0,
       extentOffset: _quantityController.text.length,
@@ -279,248 +259,229 @@ class _QuantityPageState extends State<QuantityPage> {
       child: Column(
         children: [
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                return SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16.0,
-                    vertical: 14.0,
-                  ),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight - 28.0,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16.0,
+                vertical: 14.0,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const StepProgressBar(currentStep: 3),
+                  const SizedBox(height: 16),
+
+                  if (!_online)
+                    const OfflineBanner(
+                      message: 'Transaction will be saved on this phone and synced when back online.',
                     ),
-                    child: IntrinsicHeight(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const StepProgressBar(currentStep: 3),
-                          const SizedBox(height: 16),
 
-                          if (!_online)
-                            const OfflineBanner(
-                              message: 'Transaction will be saved on this phone and synced when back online.',
-                            ),
+                  SummaryInfoCard(
+                    icon: Icons.qr_code_2_rounded,
+                    categoryLabel: 'PRODUCT',
+                    title: item?.code ?? '—',
+                    subtitle: item == null ? '' : productSubtitle(item),
+                  ),
+                  const SizedBox(height: 12),
 
-                          SummaryInfoCard(
-                            icon: Icons.qr_code_2_rounded,
-                            categoryLabel: 'PRODUCT',
-                            title: item?.code ?? '—',
-                            subtitle: item == null ? '' : productSubtitle(item),
-                          ),
-                          const SizedBox(height: 12),
+                  SummaryInfoCard(
+                    icon: Icons.location_on_outlined,
+                    categoryLabel: 'LOCATION',
+                    title: location == null ? '—' : locationTitle(location),
+                    subtitle: location ?? '',
+                  ),
+                  const SizedBox(height: 16),
 
-                          SummaryInfoCard(
-                            icon: Icons.location_on_outlined,
-                            categoryLabel: 'LOCATION',
-                            title: location == null
-                                ? '—'
-                                : locationTitle(location),
-                            subtitle: location ?? '',
-                          ),
-                          const SizedBox(height: 16),
+                  const Text(
+                    'Operation',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.textColorPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  DirectionSegmentedButton(
+                    value: _selectedOperation,
+                    onChanged: (_isSubmitting || _submitLock)
+                        ? null
+                        : (val) {
+                            setState(() {
+                              _selectedOperation = val;
+                              _selectedType = _defaultLabelFor(val);
+                            });
+                            _formKey.currentState?.validate();
+                          },
+                  ),
+                  const SizedBox(height: 16),
 
-                          const Text(
-                            'Operation',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.textColorPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          DirectionSegmentedButton(
-                            value: _selectedOperation,
-                            onChanged: (_isSubmitting || _submitLock)
-                                ? null
-                                : (val) {
-                                    setState(() {
-                                      _selectedOperation = val;
-                                      _selectedType = _defaultLabelFor(val);
-                                    });
-                                    _formKey.currentState?.validate();
-                                  },
-                          ),
-                          const SizedBox(height: 16),
+                  TransactionTypeDropdown(
+                    direction: _selectedOperation,
+                    value: _selectedType,
+                    enabled: !(_isSubmitting || _submitLock),
+                    onChanged: (label) {
+                      if (label != null) {
+                        setState(() => _selectedType = label);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 16),
 
-                          TransactionTypeDropdown(
-                            direction: _selectedOperation,
-                            value: _selectedType,
-                            enabled: !(_isSubmitting || _submitLock),
-                            onChanged: (label) {
-                              if (label != null) {
-                                setState(() => _selectedType = label);
-                              }
-                            },
-                          ),
-                          const SizedBox(height: 16),
+                  const Text(
+                    'Quantity',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.textColorPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
 
-                          const Text(
-                            'Quantity',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.textColorPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Container(
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: AppTheme.borderColor,
-                                  ),
-                                  color: AppTheme.surfaceColor,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: AppTheme.borderColor),
+                          color: AppTheme.surfaceColor,
+                        ),
+                        child: IconButton(
+                          onPressed: (_isSubmitting || _submitLock)
+                              ? null
+                              : () => _updateQuantity(
+                                  -1,
+                                  maxStock: availableStock,
                                 ),
-                                child: IconButton(
-                                  onPressed: (_isSubmitting || _submitLock)
-                                      ? null
-                                      : () => _updateQuantity(
-                                          -1,
-                                          maxStock: availableStock,
-                                        ),
-                                  icon: const Icon(Icons.remove),
-                                  color: AppTheme.textColorPrimary,
-                                  iconSize: 22,
-                                  constraints: const BoxConstraints.tightFor(
-                                    width: 56,
-                                    height: 56,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: TextFormField(
-                                  controller: _quantityController,
-                                  focusNode: _quantityFocus,
-                                  readOnly: _isSubmitting || _submitLock,
-                                  textAlign: TextAlign.center,
-                                  keyboardType: TextInputType.number,
-                                  inputFormatters: [
-                                    FilteringTextInputFormatter.digitsOnly,
-                                  ],
-                                  style: const TextStyle(
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppTheme.textColorPrimary,
-                                  ),
-                                  decoration: InputDecoration(
-                                    filled: true,
-                                    fillColor: AppTheme.surfaceColor,
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      vertical: 16,
-                                      horizontal: 12,
-                                    ),
-                                    // 2 lines → the error text is never cut off
-                                    errorMaxLines: 2,
-                                    suffixText: 'pieces',
-                                    suffixStyle: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.normal,
-                                      color: AppTheme.textColorSecondary,
-                                    ),
-                                    enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                      borderSide: const BorderSide(
-                                        color: AppTheme.primaryColor,
-                                        width: 1.5,
-                                      ),
-                                    ),
-                                    focusedBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                      borderSide: const BorderSide(
-                                        color: AppTheme.secondaryColor,
-                                        width: 2,
-                                      ),
-                                    ),
-                                  ),
-                                  validator: (value) =>
-                                      validateTransactionQuantity(
-                                        value,
-                                        direction: _selectedOperation,
-                                        availableStock: availableStock,
-                                        enforceStockLimit: _online,
-                                      ),
-                                ),
-                              ),
-                              const SizedBox(width: 14),
-                              Container(
-                                decoration: const BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: AppTheme.primaryColor,
-                                ),
-                                child: IconButton(
-                                  onPressed: (_isSubmitting || _submitLock)
-                                      ? null
-                                      : () => _updateQuantity(
-                                          1,
-                                          maxStock: availableStock,
-                                        ),
-                                  icon: const Icon(Icons.add),
-                                  color: Colors.white,
-                                  iconSize: 22,
-                                  constraints: const BoxConstraints.tightFor(
-                                    width: 56,
-                                    height: 56,
-                                  ),
-                                ),
-                              ),
-                            ],
+                          icon: const Icon(Icons.remove),
+                          color: AppTheme.textColorPrimary,
+                          iconSize: 22,
+                          constraints: const BoxConstraints.tightFor(
+                            width: 56,
+                            height: 56,
                           ),
-                          const SizedBox(height: 16),
-
-                          Wrap(
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              const Text(
-                                'Quick add:',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: AppTheme.textColorSecondary,
-                                ),
-                              ),
-                              for (final step in [10, 50, 100, 150])
-                                QuickAddButton(
-                                  label: '+$step',
-                                  onTap: () => _updateQuantity(
-                                    step,
-                                    maxStock: availableStock,
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.inventory_2_outlined,
-                                size: 18,
-                                color: AppTheme.textColorSecondary,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                'In stock: ${item?.quantity ?? 0} pcs',
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: AppTheme.textColorSecondary,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: TextFormField(
+                          controller: _quantityController,
+                          focusNode: _quantityFocus,
+                          readOnly: _isSubmitting || _submitLock,
+                          textAlign: TextAlign.center,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                          ],
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.textColorPrimary,
+                          ),
+                          decoration: InputDecoration(
+                            filled: true,
+                            fillColor: AppTheme.surfaceColor,
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 16,
+                              horizontal: 12,
+                            ),
+                            errorMaxLines: 2,
+                            suffixText: 'pieces',
+                            suffixStyle: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.normal,
+                              color: AppTheme.textColorSecondary,
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: const BorderSide(
+                                color: AppTheme.primaryColor,
+                                width: 1.5,
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: const BorderSide(
+                                color: AppTheme.secondaryColor,
+                                width: 2,
+                              ),
+                            ),
+                          ),
+                          validator: (value) => validateTransactionQuantity(
+                            value,
+                            direction: _selectedOperation,
+                            availableStock: availableStock,
+                            enforceStockLimit: _online,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Container(
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: AppTheme.primaryColor,
+                        ),
+                        child: IconButton(
+                          onPressed: (_isSubmitting || _submitLock)
+                              ? null
+                              : () => _updateQuantity(
+                                  1,
+                                  maxStock: availableStock,
+                                ),
+                          icon: const Icon(Icons.add),
+                          color: Colors.white,
+                          iconSize: 22,
+                          constraints: const BoxConstraints.tightFor(
+                            width: 56,
+                            height: 56,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                );
-              },
+                  const SizedBox(height: 16),
+
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      const Text(
+                        'Quick add:',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: AppTheme.textColorSecondary,
+                        ),
+                      ),
+                      for (final step in [10, 50, 100, 150])
+                        QuickAddButton(
+                          label: '+$step',
+                          onTap: () =>
+                              _updateQuantity(step, maxStock: availableStock),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.inventory_2_outlined,
+                        size: 18,
+                        color: AppTheme.textColorSecondary,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'In stock: ${item?.quantity ?? 0} pcs',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppTheme.textColorSecondary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
 

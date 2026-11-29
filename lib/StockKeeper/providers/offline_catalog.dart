@@ -8,11 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class OfflineCatalog {
-  OfflineCatalog({
-    required ItemsRepository itemsRepo,
-    required LocationsRepository locationsRepo,
-  }) : _itemsRepo = itemsRepo,
-       _locationsRepo = locationsRepo;
+  OfflineCatalog({required this._itemsRepo, required this._locationsRepo});
 
   final ItemsRepository _itemsRepo;
   final LocationsRepository _locationsRepo;
