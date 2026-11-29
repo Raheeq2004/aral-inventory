@@ -1,11 +1,8 @@
 import 'package:aral_project/Admin/DashboardPage/admin_dashboard.dart';
 import 'package:aral_project/Admin/ReportsPage/reports_page.dart';
-import 'package:aral_project/Admin/StaffPage/staff_page.dart';
 import 'package:aral_project/Admin/TransactionPage/all_transactions.dart';
 import 'package:aral_project/SharedComponents/end_drawer_menu.dart';
-import 'package:aral_project/Admin/providers/staff_provider.dart';
 import 'package:aral_project/Admin/providers/transactions_repository.dart';
-import 'package:aral_project/Theme/theme.dart';
 import 'package:aral_project/connectivity/connectivity_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -35,12 +32,7 @@ class _AdminRoutingState extends State<AdminRouting> {
     });
   }
 
-  final List<String> _titles = [
-    'Dashboard',
-    'Transactions',
-    'Reports',
-    'Staff',
-  ];
+  final List<String> _titles = ['Dashboard', 'Transactions', 'Reports'];
 
   @override
   Widget build(BuildContext context) {
@@ -48,14 +40,7 @@ class _AdminRoutingState extends State<AdminRouting> {
       AdminDashboard(onNavigateToTransactions: _onTabChanged),
       const AllTransactionsPage(),
       const ReportsPage(), // Dina's Reports page (was a placeholder text)
-      const StaffPage(), // approve / decline / deactivate stock keepers
     ];
-
-    // The red number on the Staff tab = accounts waiting for approval.
-    // `select` = rebuild this screen ONLY when that one number changes.
-    final pendingCount = context.select<StaffProvider, int>(
-      (s) => s.pendingCount,
-    );
 
     return Scaffold(
       appBar: AppBar(
@@ -79,31 +64,21 @@ class _AdminRoutingState extends State<AdminRouting> {
       ),
       endDrawer: EndDrawerMenu(),
       body: screens[_currentIndex],
-
+      
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
-        items: <BottomNavigationBarItem>[
-          const BottomNavigationBarItem(
+        items: const <BottomNavigationBarItem>[
+          BottomNavigationBarItem(
             icon: Icon(Icons.grid_view_rounded),
             label: 'Dashboard',
           ),
-          const BottomNavigationBarItem(
+          BottomNavigationBarItem(
             icon: Icon(Icons.list_alt_rounded),
             label: 'Transactions',
           ),
-          const BottomNavigationBarItem(
+          BottomNavigationBarItem(
             icon: Icon(Icons.bar_chart_rounded),
             label: 'Reports',
-          ),
-          BottomNavigationBarItem(
-            // Badge = the small red circle. Hidden when nobody is waiting.
-            icon: Badge(
-              isLabelVisible: pendingCount > 0,
-              backgroundColor: AppTheme.errorColor,
-              label: Text('$pendingCount'),
-              child: const Icon(Icons.groups_rounded),
-            ),
-            label: 'Staff',
           ),
         ],
         onTap: _onTabChanged,
