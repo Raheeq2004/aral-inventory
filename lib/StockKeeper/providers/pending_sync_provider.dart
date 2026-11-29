@@ -10,9 +10,11 @@ typedef PendingPusher = Future<String?> Function(PendingTransaction t);
 class PendingSyncProvider extends ChangeNotifier {
   PendingSyncProvider({
     List<PendingTransaction> items = const [],
-    this._pusher,
-    this._persist = true,
-  }) : _items = List.of(items);
+    PendingPusher? pusher,
+    bool persist = true,
+  }) : _items = List.of(items),
+       _pusher = pusher,
+       _persist = persist;
 
   final PendingPusher? _pusher;
 

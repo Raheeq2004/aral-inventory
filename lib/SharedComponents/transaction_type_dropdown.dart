@@ -62,7 +62,7 @@ class TransactionTypeDropdown extends StatelessWidget {
         const SizedBox(height: 10),
         DropdownButtonFormField<String>(
           key: ValueKey('tx-type-$direction'),
-          initialValue: resolvedValue,
+          value: resolvedValue,
           isExpanded: true,
           validator: (v) =>
               (v == null || v.isEmpty) ? 'Choose a type for $direction' : null,
