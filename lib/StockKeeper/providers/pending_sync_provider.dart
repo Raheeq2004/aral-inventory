@@ -1,18 +1,13 @@
 import 'package:aral_project/StockKeeper/models/pending_transaction.dart';
 import 'package:flutter/foundation.dart';
 
-
 typedef PendingPusher = Future<String?> Function(PendingTransaction t);
 
 class PendingSyncProvider extends ChangeNotifier {
-  PendingSyncProvider({
-    List<PendingTransaction> items = const [],
-    PendingPusher? pusher,
-  }) : _items = List.of(items),
-       _pusher = pusher;
+  PendingSyncProvider({List<PendingTransaction> items = const [], this._pusher})
+    : _items = List.of(items);
 
   final PendingPusher? _pusher;
-
 
   factory PendingSyncProvider.demo() {
     final now = DateTime.now();
@@ -114,7 +109,6 @@ class PendingSyncProvider extends ChangeNotifier {
     notifyListeners();
     await _sync([id]);
   }
-
 
   Future<void> _sync(List<String> ids) async {
     if (_isSyncing || !_isOnline || ids.isEmpty) return;

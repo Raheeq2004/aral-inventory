@@ -48,10 +48,7 @@ enum LocationStatus { found, notFound, offline, failed }
 /// The pages only SHOW things; the decisions live here. That keeps the
 /// pages simple and makes this class easy to test later.
 class ScanFlowProvider extends ChangeNotifier {
-  ScanFlowProvider({
-    required this._itemsRepo,
-    required LocationsRepository locationsRepo,
-  }) : _locationsRepo = locationsRepo;
+  ScanFlowProvider({required this._itemsRepo, required this._locationsRepo});
 
   final ItemsRepository _itemsRepo;
   final LocationsRepository _locationsRepo;
