@@ -461,6 +461,7 @@ class TransactionData extends ChangeNotifier {
     required int quantity,
     required String stockKeeperId,
     String? type,
+    DateTime? timestamp, // offline saves pass the time they were made
   }) async {
     final normalizedDir = direction.toUpperCase() == 'OUT' ? 'OUT' : 'IN';
     final stockDelta = normalizedDir == 'IN' ? quantity : -quantity;
@@ -502,7 +503,7 @@ class TransactionData extends ChangeNotifier {
     final root = FirebaseDatabase.instance.ref();
     await _ensureTransactionsNodeExists(root);
 
-    final now = DateTime.now();
+    final now = timestamp ?? DateTime.now();
     final newId = await _nextTransactionIdFast(root);
     final resolvedItemId = item.id ?? (row.data['id'] as num?)?.toInt();
 

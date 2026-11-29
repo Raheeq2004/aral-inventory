@@ -117,9 +117,13 @@ class _QuantityPageState extends State<QuantityPage> {
 
     setState(() => _isSubmitting = true);
 
+    // taken BEFORE any await, so they still work after the page closes
+    final pending = context.read<PendingSyncProvider>();
+    final itemLabel = '${item.code} (${lengthText(item.length)})';
+
     try {
       if (_online) {
-        await context
+        final txId = await context
             .read<TransactionData>()
             .createTransaction(
               item: item,
@@ -131,13 +135,22 @@ class _QuantityPageState extends State<QuantityPage> {
             )
             .timeout(const Duration(seconds: 20));
 
+        // it reached the server → log it on the Pending sync page as Synced
+        pending.recordSynced(
+          id: txId,
+          itemName: itemLabel,
+          direction: _selectedOperation,
+          quantity: qty,
+          location: location,
+        );
+
         if (!mounted) return;
         showAppSnackBar(context, 'Transaction saved');
       } else {
-        context.read<PendingSyncProvider>().add(
+        pending.add(
           PendingTransaction(
             id: DateTime.now().millisecondsSinceEpoch.toString(),
-            itemName: '${item.code} (${lengthText(item.length)})',
+            itemName: itemLabel,
             direction: _selectedOperation,
             quantity: qty,
             location: location,

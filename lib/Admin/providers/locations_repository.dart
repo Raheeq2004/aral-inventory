@@ -15,6 +15,25 @@ class LocationsRepository {
     return snap.exists;
   }
 
+  /// Every `Location Code` in the table used by the offline copy
+  Future<List<String>> loadCodes() async {
+    final snap = await _locationsRef.get();
+    if (!snap.exists || snap.value == null) return const [];
+
+    final raw = snap.value;
+    final Iterable rows = raw is Map
+        ? raw.values
+        : raw is List
+        ? raw
+        : const [];
+
+    return [
+      for (final row in rows)
+        if (row is Map && row['Location Code'] != null)
+          '${row['Location Code']}'.trim().toUpperCase(),
+    ];
+  }
+
   // WHOLE TABLE (used by the Reports page)
   List<List<String>>? _parts;
 
