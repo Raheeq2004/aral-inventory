@@ -225,6 +225,8 @@ class TransactionData extends ChangeNotifier {
       throw InsufficientStockException(
         'Insufficient stock for $itemCode. '
         'Available: $available, required: $required',
+        available: available,
+        requested: required,
       );
     }
   }
@@ -461,12 +463,14 @@ class TransactionData extends ChangeNotifier {
     required int quantity,
     required String stockKeeperId,
     String? type,
+    DateTime? timestamp, // offline saves pass the time they were made
   }) async {
     final normalizedDir = direction.toUpperCase() == 'OUT' ? 'OUT' : 'IN';
     final stockDelta = normalizedDir == 'IN' ? quantity : -quantity;
-    final resolvedType = (type != null && type.trim().isNotEmpty)
-        ? type.trim()
-        : defaultTypeFor(normalizedDir);
+    // ALWAYS store the English CODE ('damaged'), never the Arabic label.
+    // normalizeType turns a label («تالف»), an old English name or an empty
+    // value into the right code for this direction (empty → the default).
+    final resolvedType = normalizeType(type, normalizedDir);
     final normalizedLocation = locationCode.trim().toUpperCase();
 
     final row = await _itemsRepo.requireItem(
@@ -502,7 +506,7 @@ class TransactionData extends ChangeNotifier {
     final root = FirebaseDatabase.instance.ref();
     await _ensureTransactionsNodeExists(root);
 
-    final now = DateTime.now();
+    final now = timestamp ?? DateTime.now();
     final newId = await _nextTransactionIdFast(root);
     final resolvedItemId = item.id ?? (row.data['id'] as num?)?.toInt();
 

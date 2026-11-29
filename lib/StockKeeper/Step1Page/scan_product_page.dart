@@ -2,8 +2,10 @@ import 'package:aral_project/StockKeeper/Step2Page/scan_location_page.dart';
 import 'package:aral_project/StockKeeper/components/length_picker_sheet.dart';
 import 'package:aral_project/StockKeeper/components/manual_code_sheet.dart';
 import 'package:aral_project/StockKeeper/components/not_found_dialog.dart';
+import 'package:aral_project/StockKeeper/components/offline_data_note.dart';
 import 'package:aral_project/StockKeeper/components/scanner_view.dart';
 import 'package:aral_project/StockKeeper/components/step_progress_bar.dart';
+import 'package:aral_project/StockKeeper/models/scan_labels.dart';
 import 'package:aral_project/StockKeeper/providers/scan_flow_provider.dart';
 import 'package:aral_project/StockKeeper/worker_routing.dart';
 import 'package:aral_project/Theme/theme.dart';
@@ -106,10 +108,33 @@ class _ScanProductPageState extends State<ScanProductPage> {
           final action = await showNotFoundDialog(
             context,
             title: 'Product not found',
-            message: _notFoundMessage(result.code, typed: typed),
+            message: _notFoundMessage(
+              result.code,
+              typed: typed,
+              // offline → we only searched the copy saved on the phone
+              offline: flow.lastUsedPhoneCopy,
+              savedAt: flow.phoneCopySavedAt,
+            ),
           );
           if (action == NotFoundAction.enterManually && mounted) {
             _paused = false; // _enterManually pauses again itself
+            await _enterManually();
+          }
+
+        case LookupStatus.invalidCode:
+          // Typed text that is neither an item number nor an item code.
+          HapticFeedback.heavyImpact();
+          final retry = await showNotFoundDialog(
+            context,
+            title: 'Check the code',
+            message:
+                '"${result.code}" isn\'t an item number or an item code. '
+                'Type the number under the QR label (like ITM-1201) '
+                'or the item code (like 2MFMF-BT128).',
+          );
+          // "Enter manually" → open the sheet again so they can retype
+          if (retry == NotFoundAction.enterManually && mounted) {
+            _paused = false;
             await _enterManually();
           }
 
@@ -125,9 +150,12 @@ class _ScanProductPageState extends State<ScanProductPage> {
           );
 
         case LookupStatus.offline:
+          // Offline AND the phone has no saved copy yet (the app never
+          // ran online). With a saved copy, offline scans just work.
           keepLastCode = true;
           _message(
-            'No connection. Check the internet and scan again.',
+            'No internet, and no data is saved on this phone yet. '
+            'Connect once so the phone can download it.',
             error: true,
           );
 
@@ -146,10 +174,22 @@ class _ScanProductPageState extends State<ScanProductPage> {
 
   /// The text of the "Product not found" dialog — says WHAT was scanned,
   /// so the keeper knows what to do next.
-  String _notFoundMessage(String code, {required bool typed}) {
+  String _notFoundMessage(
+    String code, {
+    required bool typed,
+    required bool offline,
+    DateTime? savedAt,
+  }) {
     // a SHELF label was scanned on the product step
     if (ScanFlowProvider.looksLikeLocation(code)) {
       return '$code is a location label. Scan the label on the product first.';
+    }
+    // OFFLINE: we only looked in the copy saved on the phone. The item may
+    // be new (added after that copy) → don't say "not registered".
+    if (offline) {
+      return '$code isn\'t in the data saved on this phone '
+          '(saved ${savedAtText(savedAt)}). '
+          'Connect to the internet to check again.';
     }
     // a product label (or a typed number) whose id doesn't exist
     if (ScanFlowProvider.productIdFrom(code, allowBareNumber: typed) != null) {
@@ -266,6 +306,8 @@ class _ScanProductPageState extends State<ScanProductPage> {
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
             child: Column(
               children: [
+                // offline → "Offline · using data saved today 10:42"
+                const OfflineDataNote(),
                 const StepProgressBar(currentStep: 1),
                 const SizedBox(height: 6),
                 TextButton.icon(
