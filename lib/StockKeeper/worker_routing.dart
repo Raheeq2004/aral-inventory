@@ -1,6 +1,9 @@
 import 'package:aral_project/SharedComponents/end_drawer_menu.dart';
+import 'package:aral_project/StockKeeper/providers/pending_sync_provider.dart';
+import 'package:aral_project/Theme/theme.dart';
 import 'package:aral_project/connectivity/connectivity_badge.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 class WorkerRouting extends StatefulWidget {
   final String title;
@@ -14,6 +17,14 @@ class WorkerRouting extends StatefulWidget {
 class _WorkerRoutingState extends State<WorkerRouting> {
   @override
   Widget build(BuildContext context) {
+    // watch → this bar rebuilds when the pending list changes.
+    final pending = context.watch<PendingSyncProvider>();
+    final failed = pending.failedCount;
+    final waiting = pending.waitingCount;
+    // Failed is more urgent than waiting → show the failed number in red;
+    // otherwise the waiting number in amber; nothing → no badge.
+    final badgeCount = failed > 0 ? failed : waiting;
+
     return Scaffold(
       appBar: AppBar(
         centerTitle: false,
@@ -27,7 +38,21 @@ class _WorkerRoutingState extends State<WorkerRouting> {
                 onPressed: () {
                   Scaffold.of(buttonContext).openEndDrawer();
                 },
-                icon: const Icon(Icons.menu_rounded),
+                // Badge = Material's small number bubble on an icon.
+                // isLabelVisible: false → no bubble at all.
+                icon: Badge(
+                  isLabelVisible: badgeCount > 0,
+                  backgroundColor: failed > 0
+                      ? AppTheme.errorColor
+                      : AppTheme.warningColor,
+                  label: Text('$badgeCount'),
+                  child: const Icon(Icons.menu_rounded),
+                ),
+                tooltip: failed > 0
+                    ? '$failed could not sync'
+                    : waiting > 0
+                    ? '$waiting waiting to sync'
+                    : 'Menu',
               );
             },
           ),

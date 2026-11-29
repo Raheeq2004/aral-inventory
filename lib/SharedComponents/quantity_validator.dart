@@ -14,7 +14,8 @@ String? validateTransactionQuantity(
       direction == 'OUT' &&
       availableStock != null &&
       qty > availableStock) {
-    return 'Exceeds available stock ($availableStock pcs)';
+    // short + complete (the old text was cut off: "Exceeds available stock (186 …")
+    return 'Only $availableStock pcs in stock';
   }
 
   return null;

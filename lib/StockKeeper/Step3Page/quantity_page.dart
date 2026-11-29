@@ -12,6 +12,7 @@ import 'package:aral_project/StockKeeper/PendingSyncPage/pending_sync_page.dart'
 import 'package:aral_project/StockKeeper/Step3Page/components/quick_add_button.dart';
 import 'package:aral_project/StockKeeper/Step3Page/components/summary_info_cards.dart';
 import 'package:aral_project/StockKeeper/components/step_progress_bar.dart';
+import 'package:aral_project/StockKeeper/components/transaction_result_dialogs.dart';
 import 'package:aral_project/StockKeeper/models/pending_transaction.dart';
 import 'package:aral_project/StockKeeper/models/scan_labels.dart';
 import 'package:aral_project/StockKeeper/providers/pending_sync_provider.dart';
@@ -37,6 +38,10 @@ class _QuantityPageState extends State<QuantityPage> {
   final TextEditingController _quantityController = TextEditingController(
     text: '1',
   );
+
+  /// Lets "Edit quantity" (on the Not-enough dialog) put the cursor back
+  /// in the quantity field. A FocusNode = a handle to "who has the keyboard".
+  final FocusNode _quantityFocus = FocusNode();
 
   bool _isSubmitting = false;
   bool _submitLock = false;
@@ -65,6 +70,7 @@ class _QuantityPageState extends State<QuantityPage> {
   @override
   void dispose() {
     _quantityController.dispose();
+    _quantityFocus.dispose();
     unawaited(_connectionSub?.cancel());
     super.dispose();
   }
@@ -107,11 +113,7 @@ class _QuantityPageState extends State<QuantityPage> {
 
     if (_selectedOperation == 'OUT' && _online && qty > item.quantity) {
       _submitLock = false;
-      showAppSnackBar(
-        context,
-        'Not enough stock (${item.quantity} pcs available).',
-        isError: true,
-      );
+      await _showNotEnough(location, available: item.quantity, requested: qty);
       return;
     }
 
@@ -119,7 +121,19 @@ class _QuantityPageState extends State<QuantityPage> {
 
     // taken BEFORE any await, so they still work after the page closes
     final pending = context.read<PendingSyncProvider>();
+    final flow = context.read<ScanFlowProvider>();
+    final navigator = Navigator.of(context);
     final itemLabel = '${item.code} (${lengthText(item.length)})';
+
+    // The sentence on the success dialog, e.g.
+    //   "+20 pcs of 2MFMF-BT128 (6 m) added to WH1-B3-02."
+    //   "−20 pcs of 2MFMF-BT128 (6 m) taken from WH1-B3-02."
+    final isIn = _selectedOperation == 'IN';
+    final summary = isIn
+        ? '+$qty pcs of $itemLabel added to $location.'
+        : '−$qty pcs of $itemLabel taken from $location.';
+    // Stock after this transaction (from the stock we had when scanning).
+    final stockAfter = item.quantity + (isIn ? qty : -qty);
 
     try {
       if (_online) {
@@ -145,7 +159,14 @@ class _QuantityPageState extends State<QuantityPage> {
         );
 
         if (!mounted) return;
-        showAppSnackBar(context, 'Transaction saved');
+        // W6 success dialog (closes by itself after 2 s)
+        final action = await showSavedDialog(
+          context,
+          offline: false,
+          summary: summary,
+          detail: 'In stock now: $stockAfter pcs',
+        );
+        _finish(flow, navigator, action);
       } else {
         pending.add(
           PendingTransaction(
@@ -160,13 +181,27 @@ class _QuantityPageState extends State<QuantityPage> {
           ),
         );
         if (!mounted) return;
-        showSavedOfflineSnack(context);
+        // Offline version: cream "Saved on this phone" + "View pending sync"
+        final action = await showSavedDialog(
+          context,
+          offline: true,
+          summary: summary,
+          detail: '${pending.waitingCount} waiting to sync',
+        );
+        _finish(flow, navigator, action);
       }
-
-      context.read<ScanFlowProvider>().reset();
-      Navigator.of(context).popUntil((route) => route.isFirst);
     } on InsufficientStockException catch (e) {
-      if (mounted) showAppSnackBar(context, e.message, isError: true);
+      // The SERVER refused: the real stock is lower than what this phone
+      // knew (another keeper took some). Nothing was saved → W7 dialog,
+      // and the keeper stays on this page to fix the quantity.
+      if (mounted) {
+        await _showNotEnough(
+          location,
+          available: e.available,
+          requested: e.requested,
+          fallbackMessage: e.message,
+        );
+      }
     } on TimeoutException {
       if (mounted) {
         showAppSnackBar(
@@ -187,6 +222,48 @@ class _QuantityPageState extends State<QuantityPage> {
       _submitLock = false;
       if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  /// After the success dialog: empty the scan session and go back to
+  /// Step 1 (the scanner), ready for the next product. "View pending sync"
+  /// → also open the Pending sync page on top of the scanner.
+  void _finish(
+    ScanFlowProvider flow,
+    NavigatorState navigator,
+    SavedAction action,
+  ) {
+    flow.reset();
+    // popUntil(isFirst) = close every page above the first one (Step 1).
+    navigator.popUntil((route) => route.isFirst);
+    if (action == SavedAction.viewPending) {
+      navigator.push(
+        MaterialPageRoute(builder: (_) => const PendingSyncPage()),
+      );
+    }
+  }
+
+  /// W7 "Not enough quantity". "Edit quantity" → select the number in the
+  /// field and open the keyboard, so the keeper can type a new one.
+  Future<void> _showNotEnough(
+    String location, {
+    int? available,
+    int? requested,
+    String? fallbackMessage,
+  }) async {
+    final edit = await showNotEnoughDialog(
+      context,
+      locationText: location,
+      available: available,
+      requested: requested,
+      fallbackMessage: fallbackMessage,
+    );
+    if (!edit || !mounted) return;
+    _quantityFocus.requestFocus();
+    // select all the digits → typing replaces the old number
+    _quantityController.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _quantityController.text.length,
+    );
   }
 
   @override
@@ -319,6 +396,7 @@ class _QuantityPageState extends State<QuantityPage> {
                               Expanded(
                                 child: TextFormField(
                                   controller: _quantityController,
+                                  focusNode: _quantityFocus,
                                   readOnly: _isSubmitting || _submitLock,
                                   textAlign: TextAlign.center,
                                   keyboardType: TextInputType.number,
@@ -337,6 +415,8 @@ class _QuantityPageState extends State<QuantityPage> {
                                       vertical: 16,
                                       horizontal: 12,
                                     ),
+                                    // 2 lines → the error text is never cut off
+                                    errorMaxLines: 2,
                                     suffixText: 'pieces',
                                     suffixStyle: const TextStyle(
                                       fontSize: 14,

@@ -225,6 +225,8 @@ class TransactionData extends ChangeNotifier {
       throw InsufficientStockException(
         'Insufficient stock for $itemCode. '
         'Available: $available, required: $required',
+        available: available,
+        requested: required,
       );
     }
   }
@@ -465,9 +467,10 @@ class TransactionData extends ChangeNotifier {
   }) async {
     final normalizedDir = direction.toUpperCase() == 'OUT' ? 'OUT' : 'IN';
     final stockDelta = normalizedDir == 'IN' ? quantity : -quantity;
-    final resolvedType = (type != null && type.trim().isNotEmpty)
-        ? type.trim()
-        : defaultTypeFor(normalizedDir);
+    // ALWAYS store the English CODE ('damaged'), never the Arabic label.
+    // normalizeType turns a label («تالف»), an old English name or an empty
+    // value into the right code for this direction (empty → the default).
+    final resolvedType = normalizeType(type, normalizedDir);
     final normalizedLocation = locationCode.trim().toUpperCase();
 
     final row = await _itemsRepo.requireItem(

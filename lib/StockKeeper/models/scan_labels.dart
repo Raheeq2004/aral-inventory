@@ -39,3 +39,19 @@ String locationTitle(String code) {
   if (p.length != 3 || !p[0].startsWith('WH')) return code;
   return 'Warehouse ${p[0].substring(2)} · Rack ${p[1]} · Shelf ${p[2]}';
 }
+
+/// When the phone's saved data was downloaded, in short words:
+///   today 10:42 · yesterday 18:05 · 27/11 09:30 · null → "never"
+/// `padLeft(2, '0')` → 9 becomes "09" (so times look like 09:05).
+String savedAtText(DateTime? t) {
+  if (t == null) return 'never';
+  final now = DateTime.now();
+  final hm =
+      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  // DateUtils-free "same day" check: compare year, month and day.
+  bool sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+  if (sameDay(t, now)) return 'today $hm';
+  if (sameDay(t, now.subtract(const Duration(days: 1)))) return 'yesterday $hm';
+  return '${t.day}/${t.month} $hm';
+}

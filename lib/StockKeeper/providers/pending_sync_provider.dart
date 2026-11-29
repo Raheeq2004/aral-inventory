@@ -99,6 +99,11 @@ class PendingSyncProvider extends ChangeNotifier {
   int get waitingCount =>
       _items.where((t) => t.status == SyncStatus.pending).length;
 
+  /// How many could NOT be sent (e.g. the server refused: not enough stock).
+  /// Shown as a RED badge on the drawer icon, so the keeper notices.
+  int get failedCount =>
+      _items.where((t) => t.status == SyncStatus.failed).length;
+
   // ---------------- saved on the phone ----------------
 
   /// Call ONCE at app start. Reads the saved list back from the phone, so

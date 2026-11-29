@@ -1,7 +1,16 @@
 class InsufficientStockException implements Exception {
-  const InsufficientStockException(this.message);
+  /// [available] / [requested] are optional (old callers only pass the
+  /// message). The worker's "Not enough quantity" dialog uses them to say
+  /// "Only 12 pcs are available… You tried to take out 20."
+  const InsufficientStockException(
+    this.message, {
+    this.available,
+    this.requested,
+  });
 
   final String message;
+  final int? available; // stock on the server at that moment
+  final int? requested; // how many the user tried to take out
 
   @override
   String toString() => message;

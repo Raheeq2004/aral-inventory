@@ -2,6 +2,7 @@ import 'package:aral_project/StockKeeper/Step3Page/components/summary_info_cards
 import 'package:aral_project/StockKeeper/Step3Page/quantity_page.dart';
 import 'package:aral_project/StockKeeper/components/manual_code_sheet.dart';
 import 'package:aral_project/StockKeeper/components/not_found_dialog.dart';
+import 'package:aral_project/StockKeeper/components/offline_data_note.dart';
 import 'package:aral_project/StockKeeper/components/scanner_view.dart';
 import 'package:aral_project/StockKeeper/components/step_progress_bar.dart';
 import 'package:aral_project/StockKeeper/models/scan_labels.dart';
@@ -85,8 +86,13 @@ class _ScanLocationPageState extends State<ScanLocationPage> {
             context,
             title: 'Location not found',
             message: ScanFlowProvider.looksLikeLocation(clean)
-                ? 'The code $clean isn\'t registered in the system. '
-                      'Check the shelf label or ask your admin to add it.'
+                // offline → only the copy saved on the phone was searched
+                ? (flow.lastUsedPhoneCopy
+                      ? '$clean isn\'t in the data saved on this phone '
+                            '(saved ${savedAtText(flow.phoneCopySavedAt)}). '
+                            'Connect to the internet to check again.'
+                      : 'The code $clean isn\'t registered in the system. '
+                            'Check the shelf label or ask your admin to add it.')
                 // an ITM-… label = a PRODUCT label scanned on the shelf step
                 : ScanFlowProvider.looksLikeProduct(clean)
                 ? '$clean is a product label. '
@@ -101,9 +107,11 @@ class _ScanLocationPageState extends State<ScanLocationPage> {
           }
 
         case LocationStatus.offline:
+          // offline AND no saved copy on the phone yet
           keepLastCode = true;
           _message(
-            'No connection. Check the internet and scan again.',
+            'No internet, and no data is saved on this phone yet. '
+            'Connect once so the phone can download it.',
             error: true,
           );
 
@@ -201,6 +209,8 @@ class _ScanLocationPageState extends State<ScanLocationPage> {
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
             child: Column(
               children: [
+                // offline → "Offline · using data saved today 10:42"
+                const OfflineDataNote(),
                 const StepProgressBar(currentStep: 2),
                 const SizedBox(height: 12),
                 // The product from Step 1 (Joud's card, reused).
