@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:aral_project/Admin/Models/item_row.dart';
+import 'package:aral_project/Admin/admin_routing.dart';
 import 'package:aral_project/Admin/providers/filter_provider.dart';
 import 'package:aral_project/Admin/providers/items_repository.dart';
 import 'package:aral_project/Admin/providers/locations_repository.dart';
@@ -52,7 +53,9 @@ void main() async {
               if (online) await catalog.refreshIfStale(); // fresh copy
             }());
             // back online → refresh (skipped if the copy is still fresh)
-            ConnectivityService.instance.onConnectivityChanged.listen((online) {
+            ConnectivityService.instance.onConnectivityChanged.listen((
+              online,
+            ) {
               if (online) unawaited(catalog.refreshIfStale());
             });
             return catalog;
@@ -149,9 +152,12 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Aral Inventory',
       theme: AppTheme.lightTheme,
-      //worker routing:
-      initialRoute: '/itemScanPage', // Must match an entry in routes map
+      // WHICH APP OPENS FIRST (must match an entry in the routes map):
+      //   '/adminRouting' → the admin pages (Dashboard … Staff)
+      //   '/itemScanPage' → the stock keeper pages
+      initialRoute: '/adminRouting',
       routes: {
+        '/adminRouting': (context) => const AdminRouting(),
         '/itemScanPage': (context) => const WorkerRouting(
           title: 'Product Scanner',
           child: ScanProductPage(),
