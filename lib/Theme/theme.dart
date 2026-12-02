@@ -48,6 +48,11 @@ class AppTheme {
   // on the light page background (#F8FAFC) without being loud.
   static const Color warningBorder = Color(0xFFF2DFA6);
 
+
+  // Light backgrounds for status chips / tiles (Import page design).
+  static const Color successContainer = Color(0xFFE3F3E6); // light green
+  static const Color onSuccessContainer = Color(0xFF17642F); // text on it
+  static const Color errorContainer = Color(0xFFFDECEC); // light red
   // --- Gradients (match the "Gradients" row in Figma) ---
   //
   // LinearGradient = a smooth blend between colours along a line.
