@@ -6,6 +6,11 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+
+import 'package:aral_project/Admin/ImportPage/import_file_saver.dart';
+import 'package:aral_project/Admin/ImportPage/import_files.dart';
+import 'package:file_saver/file_saver.dart';
+
 // ─────────────────────────────────────────────────────────────────────────
 // STEP 4b: screen 1 of the Import page — choose the Excel file.
 // (The button "Check file" is in the page's bottom bar, next file.)
@@ -47,6 +52,23 @@ class _ChooseFileViewState extends State<ChooseFileView> {
     final bytes = await file.readAsBytes(); // the whole file in memory
     provider.loadFile(file.name, bytes);
   }
+
+  /// Saves the empty template (just the column names) like any other export.
+  Future<void> _downloadTemplate() async {
+    const name = 'ARAL_items_template.xlsx';
+    try {
+      final path = await ImportFileSaver.save(
+        fileName: name,
+        bytes: ImportFiles.template(),
+        mimeType: MimeType.microsoftExcel,
+      );
+      if (!mounted) return; // the screen may be gone after the await
+      ImportFileSaver.notifySaved(context, name, path);
+    } catch (e) {
+      if (mounted) ImportFileSaver.notifyFailed(context, e);
+    }
+  }
+
 
   @override
   Widget build(BuildContext context) {
@@ -283,8 +305,21 @@ class _ChooseFileViewState extends State<ChooseFileView> {
               color: AppTheme.textColorSecondary,
             ),
           ),
-          // The "Download empty template" button is added in a later step
-          // (it needs its own small file that builds the .xlsx).
+
+                    const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _downloadTemplate,
+              icon: const Icon(Icons.download_rounded, size: 18),
+              label: const Text('Download empty template'),
+              style: TextButton.styleFrom(
+                foregroundColor: AppTheme.primaryColor,
+                padding: EdgeInsets.zero, // lines up with the text above
+              ),
+            ),
+          ),
+          
         ],
       ),
     );
