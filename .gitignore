@@ -46,3 +46,7 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# QR labels: generated PDFs and Firebase exports (company data, never commit)
+/labels/
+*-export.json
