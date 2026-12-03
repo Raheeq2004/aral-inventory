@@ -1,11 +1,8 @@
-import 'package:aral_project/Admin/ImportPage/import_file_saver.dart';
-import 'package:aral_project/Admin/ImportPage/import_files.dart';
 import 'package:aral_project/Admin/ImportPage/import_provider.dart';
 import 'package:aral_project/Admin/ImportPage/import_widgets.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:aral_project/connectivity/connectivity_service.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:file_saver/file_saver.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -49,22 +46,6 @@ class _ChooseFileViewState extends State<ChooseFileView> {
 
     final bytes = await file.readAsBytes(); // the whole file in memory
     await provider.loadFile(file.name, bytes);
-  }
-
-  /// Saves the empty template (just the column names) like any other export.
-  Future<void> _downloadTemplate() async {
-    const name = 'ARAL_items_template.xlsx';
-    try {
-      final path = await ImportFileSaver.save(
-        fileName: name,
-        bytes: ImportFiles.template(),
-        mimeType: MimeType.microsoftExcel,
-      );
-      if (!mounted) return; // the screen may be gone after the await
-      ImportFileSaver.notifySaved(context, name, path);
-    } catch (e) {
-      if (mounted) ImportFileSaver.notifyFailed(context, e);
-    }
   }
 
   @override
@@ -139,9 +120,6 @@ class _ChooseFileViewState extends State<ChooseFileView> {
                 const _ReadingCard()
               else
                 _uploadBox(),
-              const SizedBox(height: 14),
-
-              _columnsCard(),
               const SizedBox(height: 14),
 
               _reprintCard(p),
@@ -262,77 +240,6 @@ class _ChooseFileViewState extends State<ChooseFileView> {
             icon: const Icon(
               Icons.close_rounded,
               color: AppTheme.textColorSecondary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// "Your sheet needs these columns" + required / optional chips.
-  Widget _columnsCard() {
-    const optional = ['COLOR', 'UOM Code', 'SW', 'Stock'];
-
-    return ImportCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Your sheet needs these columns',
-            style: TextStyle(
-              fontSize: 15,
-              height: 20 / 15,
-              fontWeight: FontWeight.w500,
-              color: AppTheme.textColorPrimary,
-            ),
-          ),
-          const SizedBox(height: 12),
-          // Wrap = a row that continues on the next line when it is full.
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              const ImportChip(
-                text: 'Item Code *',
-                background: AppTheme.primaryContainer,
-                foreground: AppTheme.onPrimaryContainer,
-                bold: true,
-              ),
-              const ImportChip(
-                text: 'Length *',
-                background: AppTheme.primaryContainer,
-                foreground: AppTheme.onPrimaryContainer,
-                bold: true,
-              ),
-              for (final name in optional)
-                ImportChip(
-                  text: name,
-                  background: AppTheme.surfaceColor,
-                  foreground: AppTheme.textColorPrimary,
-                  bordered: true,
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            '* Required. Length is in metres. An empty Stock is saved as 0.',
-            style: TextStyle(
-              fontSize: 13,
-              height: 18 / 13,
-              color: AppTheme.textColorSecondary,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: _downloadTemplate,
-              icon: const Icon(Icons.download_rounded, size: 18),
-              label: const Text('Download empty template'),
-              style: TextButton.styleFrom(
-                foregroundColor: AppTheme.primaryColor,
-                padding: EdgeInsets.zero, // lines up with the text above
-              ),
             ),
           ),
         ],
