@@ -142,7 +142,8 @@ class ImportStepper extends StatelessWidget {
     final currentIndex = current.index;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      // Compact: less height, so the screens below get more room.
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
       decoration: const BoxDecoration(
         color: AppTheme.surfaceColor,
         border: Border(bottom: BorderSide(color: AppTheme.borderColor)),
@@ -194,8 +195,8 @@ class _StepItem extends StatelessWidget {
         Row(
           children: [
             Container(
-              width: 26,
-              height: 26,
+              width: 22,
+              height: 22,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: circleColor,
@@ -206,11 +207,11 @@ class _StepItem extends StatelessWidget {
                     : Border.all(color: AppTheme.borderColor, width: 1.5),
               ),
               child: isDone
-                  ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
+                  ? const Icon(Icons.check_rounded, size: 14, color: Colors.white)
                   : Text(
                       '$number',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: isActive
                             ? Colors.white
@@ -229,12 +230,12 @@ class _StepItem extends StatelessWidget {
               ),
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 3),
         Text(
           label,
           style: TextStyle(
-            fontSize: 12,
-            height: 16 / 12,
+            fontSize: 11,
+            height: 14 / 11,
             fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
             color: isActive
                 ? AppTheme.textColorPrimary

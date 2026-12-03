@@ -8,14 +8,20 @@ import 'package:provider/provider.dart';
 
 // ─────────────────────────────────────────────────────────────────────────
 // STEP 4c: screen 2 — the result of the check.
-//   file summary · three tiles (New / Exist / Errors = filters) · the rows.
+//   PINNED at the top: file summary + three tiles (New / Exist / Errors =
+//   filters). They stay in view while the rows scroll underneath.
+//   SCROLLING: the rule + "download skipped rows" link, then the rows.
 //
 // The rows use ListView.builder: it builds ONLY the rows that are on the
 // screen. A sheet with 3,000 rows then stays smooth (a plain ListView would
 // build all 3,000 at once).
 // ─────────────────────────────────────────────────────────────────────────
 class CheckRowsView extends StatelessWidget {
-  const CheckRowsView({super.key});
+  const CheckRowsView({super.key, this.onDownloadSkipped});
+
+  /// Saves the skipped rows as an Excel file. Given by the page (it owns the
+  /// "busy exporting" state); null → the link is greyed out.
+  final VoidCallback? onDownloadSkipped;
 
   @override
   Widget build(BuildContext context) {
@@ -25,21 +31,39 @@ class CheckRowsView extends StatelessWidget {
 
     final rows = p.visibleRows;
 
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-      // item 0 = the header block, then one item per row.
-      // When the filter shows nothing we add ONE item for the empty message.
-      itemCount: rows.isEmpty ? 2 : rows.length + 1,
-      itemBuilder: (context, i) {
-        if (i == 0) return _Header(provider: p, result: result);
-        if (rows.isEmpty) return const _EmptyFilter();
-        return _RowTile(row: rows[i - 1]);
-      },
+    // Column = the header on top (it never scrolls) and the list under it.
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: _Header(provider: p, result: result),
+        ),
+        // Expanded = "the list takes ALL the room that is left".
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+            // item 0 = the intro (rule + download link), then one item per
+            // row. When the filter shows nothing we add ONE item for the
+            // empty message.
+            itemCount: rows.isEmpty ? 2 : rows.length + 1,
+            itemBuilder: (context, i) {
+              if (i == 0) {
+                return _ListIntro(
+                  skipped: result.existsCount + result.errorCount,
+                  onDownload: onDownloadSkipped,
+                );
+              }
+              if (rows.isEmpty) return const _EmptyFilter();
+              return _RowTile(row: rows[i - 1]);
+            },
+          ),
+        ),
+      ],
     );
   }
 }
 
-/// File summary + the three result tiles + the rule in one line.
+/// File summary + the three result tiles (pinned at the top).
 class _Header extends StatelessWidget {
   const _Header({required this.provider, required this.result});
 
@@ -115,7 +139,7 @@ class _Header extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
 
         // Three tiles; tapping one filters the list below.
         Row(
@@ -151,18 +175,52 @@ class _Header extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        const Text(
-          'Same code and same length = already exists. '
-          'Same code with a new length = new item.',
-          style: TextStyle(
-            fontSize: 12,
-            height: 16 / 12,
-            color: AppTheme.textColorSecondary,
-          ),
-        ),
-        const SizedBox(height: 10),
       ],
+    );
+  }
+}
+
+/// First item of the list: the rule in one line + the download link.
+/// It scrolls away with the rows, so the pinned header stays small.
+class _ListIntro extends StatelessWidget {
+  const _ListIntro({required this.skipped, required this.onDownload});
+
+  final int skipped; // rows that will NOT be added (Exist + Errors)
+  final VoidCallback? onDownload;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Same code and same length = already exists. '
+            'Same code with a new length = new item.',
+            style: TextStyle(
+              fontSize: 12,
+              height: 16 / 12,
+              color: AppTheme.textColorSecondary,
+            ),
+          ),
+          if (skipped > 0)
+            TextButton.icon(
+              onPressed: onDownload, // null → greyed out
+              icon: const Icon(Icons.download_rounded, size: 18),
+              label: Text(
+                skipped == 1
+                    ? 'Download the skipped row'
+                    : 'Download the $skipped skipped rows',
+              ),
+              style: TextButton.styleFrom(
+                foregroundColor: AppTheme.primaryColor,
+                padding: EdgeInsets.zero, // lines up with the text above
+                minimumSize: const Size(0, 40),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -200,15 +258,15 @@ class _ResultTile extends StatelessWidget {
         ),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 '$count',
                 style: TextStyle(
-                  fontSize: 28,
-                  height: 32 / 28,
+                  fontSize: 24,
+                  height: 28 / 24,
                   fontWeight: FontWeight.w700,
                   color: color,
                 ),

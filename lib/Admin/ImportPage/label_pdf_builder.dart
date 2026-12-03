@@ -2,6 +2,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:aral_project/Admin/ImportPage/label_item.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
@@ -11,7 +12,7 @@ import 'package:pdf/widgets.dart' as pw;
 //   [QR]  ITM-1201          ← the QR holds ONLY "ITM-<id>"
 //         2MFMF-BT128
 //         6.3 m · MF
-// This file uses no Flutter code, only the `pdf` package.
+// This file uses no Flutter widgets, only the `pdf` package.
 // ─────────────────────────────────────────────────────────────────────────
 
 const double _mm = PdfPageFormat.mm; // 1 mm in PDF points
@@ -76,12 +77,14 @@ class LabelPdfBuilder {
   /// `Isolate.run` runs the heavy work on ANOTHER thread (an "isolate"), so
   /// the screen keeps moving while a PDF with hundreds of labels is built.
   /// The items and the format are copied to that thread (they are plain data).
+  /// In a browser (kIsWeb) isolates don't exist, so the work runs right here.
   static Future<Uint8List> build(
     List<LabelItem> items,
     LabelFormat format, {
     bool guides = false,
   }) {
-    return Isolate.run(() => _buildPdf(items, format, guides));
+    if (kIsWeb) return _buildPdf(items, format, guides); // browser: same thread
+    return Isolate.run(() => _buildPdf(items, format, guides)); // phone
   }
 
   /// "ARAL_labels_a4_1201-1245.pdf"

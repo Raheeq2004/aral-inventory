@@ -1,19 +1,17 @@
+import 'package:aral_project/Admin/ImportPage/import_file_saver.dart';
+import 'package:aral_project/Admin/ImportPage/import_files.dart';
 import 'package:aral_project/Admin/ImportPage/import_provider.dart';
 import 'package:aral_project/Admin/ImportPage/import_widgets.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:aral_project/connectivity/connectivity_service.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:file_saver/file_saver.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-
-import 'package:aral_project/Admin/ImportPage/import_file_saver.dart';
-import 'package:aral_project/Admin/ImportPage/import_files.dart';
-import 'package:file_saver/file_saver.dart';
-
 // ─────────────────────────────────────────────────────────────────────────
 // STEP 4b: screen 1 of the Import page — choose the Excel file.
-// (The button "Check file" is in the page's bottom bar, next file.)
+// (The button "Check file" is in the page's bottom bar.)
 // ─────────────────────────────────────────────────────────────────────────
 class ChooseFileView extends StatefulWidget {
   const ChooseFileView({super.key});
@@ -50,7 +48,7 @@ class _ChooseFileViewState extends State<ChooseFileView> {
     if (file == null) return;
 
     final bytes = await file.readAsBytes(); // the whole file in memory
-    provider.loadFile(file.name, bytes);
+    await provider.loadFile(file.name, bytes);
   }
 
   /// Saves the empty template (just the column names) like any other export.
@@ -69,68 +67,87 @@ class _ChooseFileViewState extends State<ChooseFileView> {
     }
   }
 
-
   @override
   Widget build(BuildContext context) {
     // `watch` → this screen redraws whenever the provider calls
     // notifyListeners().
     final p = context.watch<ImportProvider>();
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+    // Column = the title is PINNED on top (it never scrolls under the
+    // stepper), and the list takes all the room that is left (Expanded).
+    return Column(
       children: [
-        // Offline banner. ValueListenableBuilder redraws only this part
-        // when the phone goes online/offline.
-        ValueListenableBuilder<bool>(
-          valueListenable: ConnectivityService.instance.isOnline,
-          builder: (context, online, _) {
-            if (online) return const SizedBox.shrink(); // draws nothing
-            return const Padding(
-              padding: EdgeInsets.only(bottom: 14),
-              child: ImportBanner(
-                kind: ImportBannerKind.warning,
-                icon: Icons.wifi_off_rounded,
-                text: "You're offline. Importing needs the internet, so connect first.",
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Add new items from Excel',
+                style: TextStyle(
+                  fontSize: 22,
+                  height: 28 / 22,
+                  fontWeight: FontWeight.w500,
+                  color: AppTheme.textColorPrimary,
+                ),
               ),
-            );
-          },
-        ),
-
-        // A message from the provider (unreadable file, missing column...).
-        if (p.error != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: ImportBanner(kind: ImportBannerKind.error, text: p.error!),
-          ),
-
-        const Text(
-          'Add new items from Excel',
-          style: TextStyle(
-            fontSize: 22,
-            height: 28 / 22,
-            fontWeight: FontWeight.w500,
-            color: AppTheme.textColorPrimary,
+              const SizedBox(height: 4),
+              const Text(
+                'We check every row first. Nothing is saved until you confirm.',
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 20 / 14,
+                  color: AppTheme.textColorSecondary,
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 4),
-        const Text(
-          'We check every row first. Nothing is saved until you confirm.',
-          style: TextStyle(
-            fontSize: 14,
-            height: 20 / 14,
-            color: AppTheme.textColorSecondary,
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+            children: [
+              // Offline banner. ValueListenableBuilder redraws only this part
+              // when the phone goes online/offline.
+              ValueListenableBuilder<bool>(
+                valueListenable: ConnectivityService.instance.isOnline,
+                builder: (context, online, _) {
+                  if (online) return const SizedBox.shrink(); // draws nothing
+                  return const Padding(
+                    padding: EdgeInsets.only(bottom: 14),
+                    child: ImportBanner(
+                      kind: ImportBannerKind.warning,
+                      icon: Icons.wifi_off_rounded,
+                      text: "You're offline. Importing needs the internet, so connect first.",
+                    ),
+                  );
+                },
+              ),
+
+              // A message from the provider (unreadable file, missing column...).
+              if (p.error != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: ImportBanner(kind: ImportBannerKind.error, text: p.error!),
+                ),
+
+              // Upload box (no file yet), a spinner while a big file is opened,
+              // or the chosen file.
+              if (p.hasFile)
+                _fileCard(p)
+              else if (p.reading)
+                const _ReadingCard()
+              else
+                _uploadBox(),
+              const SizedBox(height: 14),
+
+              _columnsCard(),
+              const SizedBox(height: 14),
+
+              _reprintCard(p),
+            ],
           ),
         ),
-        const SizedBox(height: 14),
-
-        // Upload box (no file yet) or the chosen file.
-        if (p.hasFile) _fileCard(p) else _uploadBox(),
-        const SizedBox(height: 14),
-
-        _columnsCard(),
-        const SizedBox(height: 14),
-
-        _reprintCard(p),
       ],
     );
   }
@@ -305,8 +322,7 @@ class _ChooseFileViewState extends State<ChooseFileView> {
               color: AppTheme.textColorSecondary,
             ),
           ),
-
-                    const SizedBox(height: 4),
+          const SizedBox(height: 4),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
@@ -319,7 +335,6 @@ class _ChooseFileViewState extends State<ChooseFileView> {
               ),
             ),
           ),
-          
         ],
       ),
     );
@@ -395,6 +410,34 @@ class _ChooseFileViewState extends State<ChooseFileView> {
         labelText: label,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      ),
+    );
+  }
+}
+
+/// Shown for a moment while a big Excel file is being read.
+class _ReadingCard extends StatelessWidget {
+  const _ReadingCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return const ImportCard(
+      padding: EdgeInsets.all(20),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(strokeWidth: 2.5),
+          ),
+          SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              'Reading the file…',
+              style: TextStyle(fontSize: 15, color: AppTheme.textColorPrimary),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -1,14 +1,17 @@
+import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:aral_project/Admin/ImportPage/import_checker.dart';
 import 'package:aral_project/Admin/ImportPage/label_item.dart';
 import 'package:excel/excel.dart' as xl;
+import 'package:flutter/foundation.dart' show kIsWeb;
 
-import 'package:aral_project/Admin/ImportPage/import_checker.dart';
 // ─────────────────────────────────────────────────────────────────────────
-// STEP 5b: the two Excel files the Import page can create.
-//   • template()    → an EMPTY sheet with the right column names, so the
-//                     admin's file always matches the database.
-//   • codesSheet()  → the labelled items with their ITM codes.
+// STEP 5b: the Excel files the Import page can create.
+//   • template()     → an EMPTY sheet with the right column names, so the
+//                      admin's file always matches the database.
+//   • codesSheet()   → the labelled items with their ITM codes.
+//   • skippedRows()  → the rows that were NOT added, with the reason.
 // `as xl` = every class of the package is written xl.Something (the package
 // has its own TextSpan class that clashes with Flutter's, see the reader).
 // ─────────────────────────────────────────────────────────────────────────
@@ -28,6 +31,19 @@ class ImportFiles {
   /// The empty template.
   static Uint8List template() =>
       _build('Items', templateColumns, const [], widths: [22, 10, 12, 12, 10, 10]);
+
+  /// Same as [codesSheet], but built on ANOTHER thread (an isolate), so the
+  /// screen does not freeze with thousands of labels.
+  ///
+  /// WHY it lives here and not inside the page: this is a STATIC method, so
+  /// the function we send to the other thread cannot carry the page (State),
+  /// the BuildContext or the async machinery with it. Inside a page method
+  /// Dart tried to copy all of that and failed with "object is unsendable".
+  /// kIsWeb: a browser has no isolates, so there we work on this thread.
+  static Future<Uint8List> codesSheetOffThread(List<LabelItem> items) {
+    if (kIsWeb) return Future.value(codesSheet(items));
+    return Isolate.run(() => codesSheet(items));
+  }
 
   /// id · Item Code · Length · COLOR · QR text ("ITM-1201").
   static Uint8List codesSheet(List<LabelItem> items) {
@@ -86,7 +102,7 @@ class ImportFiles {
       widths: [22, 10, 12, 12, 10, 10, 10, 48, 16],
     );
   }
-  
+
   static Uint8List _build(
     String sheetName,
     List<String> headers,

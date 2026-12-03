@@ -1,5 +1,6 @@
 import 'package:aral_project/Admin/ImportPage/check_rows_view.dart';
 import 'package:aral_project/Admin/ImportPage/choose_file_view.dart';
+import 'package:aral_project/Admin/ImportPage/import_checker.dart';
 import 'package:aral_project/Admin/ImportPage/import_file_saver.dart';
 import 'package:aral_project/Admin/ImportPage/import_files.dart';
 import 'package:aral_project/Admin/ImportPage/import_provider.dart';
@@ -15,8 +16,6 @@ import 'package:aral_project/connectivity/connectivity_service.dart';
 import 'package:file_saver/file_saver.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-
-import 'package:aral_project/Admin/ImportPage/import_checker.dart';
 
 // ─────────────────────────────────────────────────────────────────────────
 // STEP 7: THE PAGE. It glues everything together:
@@ -102,8 +101,8 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
       // After an `await` the screen may be gone: check before using context.
       if (!mounted) return;
       ImportFileSaver.notifySaved(context, name, path);
-    } catch (e) {
-      if (mounted) ImportFileSaver.notifyFailed(context, e);
+    } catch (e, st) {
+      if (mounted) ImportFileSaver.notifyFailed(context, e, st);
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
@@ -112,8 +111,11 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
   Future<void> _exportExcel(ImportProvider p) async {
     setState(() => _exporting = true);
     try {
-      final bytes = ImportFiles.codesSheet(p.labelItems);
-      final name = _excelName(p.labelItems);
+      // Built on another thread (see ImportFiles.codesSheetOffThread: it is
+      // a static method on purpose, so nothing from this page is copied).
+      final items = p.labelItems;
+      final bytes = await ImportFiles.codesSheetOffThread(items);
+      final name = _excelName(items);
       final path = await ImportFileSaver.save(
         fileName: name,
         bytes: bytes,
@@ -121,8 +123,8 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
       );
       if (!mounted) return;
       ImportFileSaver.notifySaved(context, name, path);
-    } catch (e) {
-      if (mounted) ImportFileSaver.notifyFailed(context, e);
+    } catch (e, st) {
+      if (mounted) ImportFileSaver.notifyFailed(context, e, st);
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
@@ -143,8 +145,8 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
       );
       if (!mounted) return;
       ImportFileSaver.notifySaved(context, name, path);
-    } catch (e) {
-      if (mounted) ImportFileSaver.notifyFailed(context, e);
+    } catch (e, st) {
+      if (mounted) ImportFileSaver.notifyFailed(context, e, st);
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
@@ -185,14 +187,18 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
               // The screen that matches the current step.
               child: switch (p.step) {
                 ImportStep.choose => const ChooseFileView(),
-                ImportStep.check => const CheckRowsView(),
+                ImportStep.check => CheckRowsView(
+                  onDownloadSkipped: _exporting ? null : () => _downloadSkipped(p),
+                ),
                 ImportStep.added => const ItemsAddedView(),
                 ImportStep.labels => const LabelsView(),
               },
             ),
-            _bottomBar(p),
           ],
         ),
+        // As the Scaffold's own bottom bar, pop-ups (snackbars) float ABOVE
+        // it instead of covering the buttons.
+        bottomNavigationBar: _bottomBar(p),
       ),
     );
   }
@@ -241,29 +247,11 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
           ),
         ];
 
-            // ── step 2: the list of rows ──
+      // ── step 2: the list of rows ──
+      // (The "download skipped rows" link now lives on the screen itself, so
+      // this bar stays small: one line + one button.)
       case ImportStep.check:
         final n = p.result?.newCount ?? 0;
-        final skipped =
-            (p.result?.existsCount ?? 0) + (p.result?.errorCount ?? 0);
-
-        // "Download the skipped rows": only when some rows will be skipped.
-        // `...list` (spread) puts the items of a list inside another list.
-        final skippedButton = skipped == 0
-            ? const <Widget>[]
-            : <Widget>[
-                const SizedBox(height: 4),
-                TextButton.icon(
-                  onPressed: _exporting ? null : () => _downloadSkipped(p),
-                  icon: const Icon(Icons.download_rounded, size: 18),
-                  label: Text(
-                    skipped == 1
-                        ? 'Download the skipped row'
-                        : 'Download the $skipped skipped rows',
-                  ),
-                ),
-              ];
-
         if (n == 0) {
           // Nothing can be added: the only useful action is another file.
           return [
@@ -271,7 +259,6 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
               text: 'Nothing new to add: every row already exists or has an error.',
             ),
             _PrimaryButton(label: 'Choose another file', onPressed: p.backToChoose),
-            ...skippedButton,
           ];
         }
         return [
@@ -281,9 +268,8 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
             loading: p.busy,
             onPressed: online ? p.addItems : null,
           ),
-          ...skippedButton,
         ];
-        
+
       // ── step 3: items saved ──
       case ImportStep.added:
         return [

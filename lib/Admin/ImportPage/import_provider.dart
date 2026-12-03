@@ -1,5 +1,5 @@
 import 'dart:async';
-
+import 'dart:isolate';
 
 import 'package:aral_project/Admin/ImportPage/excel_sheet_reader.dart';
 import 'package:aral_project/Admin/ImportPage/import_checker.dart';
@@ -30,7 +30,7 @@ enum LabelSize { a4, thermal }
 
 class ImportProvider extends ChangeNotifier {
   // The initializer list (after the colon) sets the private fields.
-    ImportProvider({
+  ImportProvider({
     required this._itemsRepo,
     ItemsImportRepository? importRepo,
   }) : _importRepo = importRepo ?? ItemsImportRepository();
@@ -52,6 +52,7 @@ class ImportProvider extends ChangeNotifier {
   ImportCheckResult? _result;
   ImportFilter _filter = ImportFilter.all;
   bool _busy = false; // true while we read/save → the button shows a spinner
+  bool _reading = false; // true while the .xlsx is being read (other thread)
   String? _error; // a message for the admin (null = no problem)
   ImportSaveResult? _saved;
 
@@ -68,6 +69,7 @@ class ImportProvider extends ChangeNotifier {
   ImportCheckResult? get result => _result;
   ImportFilter get filter => _filter;
   bool get busy => _busy;
+  bool get reading => _reading;
   String? get error => _error;
   ImportSaveResult? get saved => _saved;
 
@@ -80,8 +82,22 @@ class ImportProvider extends ChangeNotifier {
   /// A4: how many sheets to print. Thermal: one sticker per label.
   int get sheetCount => (labelCount / labelsPerA4Sheet).ceil();
 
+  // A "cache": the last answer is kept, so redrawing the screen does not sort
+  // the whole list again. It is only recomputed when the result or the filter
+  // changed, so it can never show stale rows.
+  List<ImportRow>? _visibleCache;
+  ImportCheckResult? _cacheResult;
+  ImportFilter? _cacheFilter;
+
   /// The rows the Check screen shows for the chosen filter.
   List<ImportRow> get visibleRows {
+    final cached = _visibleCache;
+    if (cached != null &&
+        identical(_cacheResult, _result) && // the very same result object
+        _cacheFilter == _filter) {
+      return cached;
+    }
+
     final rows = _result?.rows ?? const <ImportRow>[];
     bool keep(ImportRow r) => switch (_filter) {
       ImportFilter.all => true,
@@ -95,7 +111,10 @@ class ImportProvider extends ChangeNotifier {
       ..sort((a, b) => a.status.index == b.status.index
           ? a.rowNumber.compareTo(b.rowNumber)
           : _severity(b.status).compareTo(_severity(a.status)));
-    return list;
+
+    _cacheResult = _result;
+    _cacheFilter = _filter;
+    return _visibleCache = list;
   }
 
   static int _severity(ImportRowStatus s) => switch (s) {
@@ -107,9 +126,22 @@ class ImportProvider extends ChangeNotifier {
   // ───────────────────── STEP 1: choose the file ─────────────────────
 
   /// Called by the screen after the file picker returns the file's bytes.
-  void loadFile(String name, Uint8List bytes) {
+  /// `async`: the reading happens on ANOTHER thread, so the screen keeps
+  /// moving (spinner) while a big file is opened.
+  Future<void> loadFile(String name, Uint8List bytes) async {
+    if (_reading) return;
+    _reading = true;
+    _error = null;
+    notifyListeners();
+
     try {
-      final sheet = ExcelSheetReader.read(bytes);
+      // Isolate.run = "run this function on a second thread and give me the
+      // result". Only plain data (the bytes, the rows) travels between them.
+      // kIsWeb = true in a browser, where isolates don't exist: there we
+      // simply run the work on the same thread.
+      final sheet = kIsWeb
+          ? ExcelSheetReader.read(bytes)
+          : await Isolate.run(() => ExcelSheetReader.read(bytes));
       _sheet = sheet;
       _fileName = name;
       _fileRowCount = sheet
@@ -117,11 +149,14 @@ class ImportProvider extends ChangeNotifier {
           .where((r) => r.any((c) => c != null && c.toString().trim().isNotEmpty))
           .length;
       _result = null;
-      _error = null;
     } on FormatException catch (e) {
       _error = e.message; // "This file could not be read..."
+    } catch (_) {
+      _error = 'This file could not be read. Please choose an .xlsx Excel file.';
+    } finally {
+      _reading = false;
+      notifyListeners();
     }
-    notifyListeners();
   }
 
   void removeFile() {
