@@ -27,9 +27,12 @@ class _SignUpPageState extends State<SignUpPage> {
 
   bool _obscurePassword = true;
   bool _isSubmitting = false;
+  bool _isGoogleSubmitting = false;
   bool _requestSent = false;
   String _submittedEmail = '';
   bool _emailAlreadyInUse = false;
+
+  bool get _isBusy => _isSubmitting || _isGoogleSubmitting;
 
   @override
   void initState() {
@@ -64,7 +67,7 @@ class _SignUpPageState extends State<SignUpPage> {
   }
 
   Future<void> _submit() async {
-    if (_isSubmitting) return;
+    if (_isBusy) return;
     if (!_formKey.currentState!.validate()) return;
 
     setState(() {
@@ -114,6 +117,50 @@ class _SignUpPageState extends State<SignUpPage> {
     } finally {
       if (mounted) {
         setState(() => _isSubmitting = false);
+      }
+    }
+  }
+
+  Future<void> _signUpWithGoogle() async {
+    if (_isBusy) return;
+
+    setState(() => _isGoogleSubmitting = true);
+
+    try {
+      final result = await _auth.signInWithGoogle();
+      if (!mounted || result == null) return;
+
+      if (result.status == StaffAccountStatus.approved) {
+        return;
+      } else if (result.status == StaffAccountStatus.rejected) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Access for ${result.email} was declined. Contact your admin.',
+            ),
+          ),
+        );
+      } else {
+        setState(() {
+          _submittedEmail = result.email;
+          _requestSent = true;
+        });
+      }
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message ?? 'Google sign-up failed.')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not sign up with Google. Try again.'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isGoogleSubmitting = false);
       }
     }
   }
@@ -191,7 +238,85 @@ class _SignUpPageState extends State<SignUpPage> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 22),
+                    const SizedBox(height: 20),
+
+                    SizedBox(
+                      height: 48,
+                      child: OutlinedButton(
+                        onPressed: _isBusy ? null : _signUpWithGoogle,
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: AppTheme.textColorPrimary,
+                          side: BorderSide(color: AppTheme.borderColor),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: _isGoogleSubmitting
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Color(0xFF162B49),
+                                ),
+                              )
+                            : Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    width: 22,
+                                    height: 22,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF8FAFC),
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(
+                                        color: const Color(0xFFE2E8F0),
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      'G',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF4285F4),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  const Text(
+                                    'Sign up with Google',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+
+                    Row(
+                      children: [
+                        Expanded(child: Divider(color: AppTheme.borderColor)),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 10),
+                          child: Text(
+                            'OR WITH EMAIL',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0.6,
+                              color: AppTheme.textColorSecondary,
+                            ),
+                          ),
+                        ),
+                        Expanded(child: Divider(color: AppTheme.borderColor)),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
 
                     const Text(
                       'YOUR NAME',
@@ -369,7 +494,7 @@ class _SignUpPageState extends State<SignUpPage> {
                     SizedBox(
                       height: 48,
                       child: ElevatedButton(
-                        onPressed: _isSubmitting ? null : _submit,
+                        onPressed: _isBusy ? null : _submit,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF162B49),
                           foregroundColor: Colors.white,
@@ -402,7 +527,7 @@ class _SignUpPageState extends State<SignUpPage> {
                           ),
                         ),
                         GestureDetector(
-                          onTap: _isSubmitting
+                          onTap: _isBusy
                               ? null
                               : () {
                                   if (widget.onGoToLogin != null) {

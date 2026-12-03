@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 enum StaffAccountStatus { pending, approved, rejected }
 
@@ -26,21 +27,30 @@ class StaffSessionResult {
     required this.email,
     this.role = StaffRole.storekeeper,
     this.user,
+    this.isNewUser = false,
   });
 
   final StaffAccountStatus status;
   final String email;
   final StaffRole role;
   final User? user;
+  final bool isNewUser;
 }
 
 class StaffAuthService {
-  StaffAuthService({FirebaseAuth? auth, FirebaseDatabase? database})
-    : _auth = auth ?? FirebaseAuth.instance,
-      _db = database ?? FirebaseDatabase.instance;
+  StaffAuthService({
+    FirebaseAuth? auth,
+    FirebaseDatabase? database,
+    GoogleSignIn? googleSignIn,
+  }) : _auth = auth ?? FirebaseAuth.instance,
+       _db = database ?? FirebaseDatabase.instance,
+       _googleSignIn = googleSignIn ?? GoogleSignIn.instance;
 
   final FirebaseAuth _auth;
   final FirebaseDatabase _db;
+  final GoogleSignIn _googleSignIn;
+
+  static Future<void>? _googleInitFuture;
 
   /// True while register/sign-in is running. RoleAuthGate uses this to ignore
   /// the temporary Firebase session so Login/SignUp pages stay mounted and can
@@ -74,6 +84,11 @@ class StaffAuthService {
     };
   }
 
+  Future<void> _ensureGoogleInitialized() {
+    _googleInitFuture ??= _googleSignIn.initialize();
+    return _googleInitFuture!;
+  }
+
   Future<StaffProfile?> fetchProfile(String uid) async {
     final snap = await _db.ref('users/$uid').get();
     if (!snap.exists || snap.value is! Map) return null;
@@ -86,19 +101,22 @@ class StaffAuthService {
     );
   }
 
-  Future<StaffProfile> _ensureProfileExists(
+  Future<({StaffProfile profile, bool created})> _ensureProfileExists(
     User user,
     String fallbackEmail,
   ) async {
     final existing = await fetchProfile(user.uid);
-    if (existing != null) return existing;
+    if (existing != null) return (profile: existing, created: false);
 
     final displayName = (user.displayName ?? '').trim();
     final parts = displayName.isEmpty
         ? <String>[]
         : displayName.split(RegExp(r'\s+'));
     final firstName = parts.isNotEmpty ? parts.first : '';
-    final lastName = parts.length > 1 ? parts.sublist(1).join(' ') : '';
+    final middleName = parts.length > 2
+        ? parts.sublist(1, parts.length - 1).join(' ')
+        : '';
+    final lastName = parts.length > 1 ? parts.last : '';
     final email = (user.email ?? fallbackEmail).trim().toLowerCase();
     final nowIso = DateTime.now().toUtc().toIso8601String();
 
@@ -106,18 +124,21 @@ class StaffAuthService {
       'uid': user.uid,
       'email': email,
       'firstName': firstName,
-      'middleName': '',
+      'middleName': middleName,
       'lastName': lastName,
       'role': 'storekeeper',
       'status': 'pending',
       'createdAt': nowIso,
     });
 
-    return StaffProfile(
-      uid: user.uid,
-      email: email,
-      role: StaffRole.storekeeper,
-      status: StaffAccountStatus.pending,
+    return (
+      profile: StaffProfile(
+        uid: user.uid,
+        email: email,
+        role: StaffRole.storekeeper,
+        status: StaffAccountStatus.pending,
+      ),
+      created: true,
     );
   }
 
@@ -212,28 +233,131 @@ class StaffAuthService {
       );
     }
 
-    final profile = await _ensureProfileExists(user, cleanEmail);
-    final role = profile.role;
-    final status = profile.status;
+    final ensured = await _ensureProfileExists(user, cleanEmail);
+    final profile = ensured.profile;
     final resolvedEmail = profile.email.isNotEmpty ? profile.email : cleanEmail;
 
-    if (status != StaffAccountStatus.approved) {
+    if (profile.status != StaffAccountStatus.approved) {
       await _auth.signOut();
       return StaffSessionResult(
-        status: status,
-        role: role,
+        status: profile.status,
+        role: profile.role,
         email: resolvedEmail,
         user: null,
+        isNewUser: ensured.created,
       );
     }
 
     return StaffSessionResult(
       status: StaffAccountStatus.approved,
-      role: role,
+      role: profile.role,
       email: resolvedEmail,
       user: user,
+      isNewUser: ensured.created,
     );
   }
 
-  Future<void> signOut() => _auth.signOut();
+  /// Returns null if the user cancelled the Google account picker.
+  /// Returns null if the user cancelled the Google sign-in flow.
+  Future<StaffSessionResult?> signInWithGoogle() =>
+      _runAuthFlow(_signInWithGoogle);
+  Future<StaffSessionResult?> _signInWithGoogle() async {
+    User? user;
+    String fallbackEmail = '';
+
+    if (kIsWeb) {
+      try {
+        final provider = GoogleAuthProvider()
+          ..setCustomParameters({'prompt': 'select_account'});
+
+        final UserCredential cred = await _auth.signInWithPopup(provider);
+        user = cred.user;
+        fallbackEmail = (user?.email ?? '').trim().toLowerCase();
+      } on FirebaseAuthException catch (e) {
+        if (e.code == 'popup-closed-by-user' ||
+            e.code == 'cancelled-popup-request') {
+          return null;
+        }
+        rethrow;
+      }
+    } else {
+      await _ensureGoogleInitialized();
+
+      // Clear any previously cached Google account so the OS picker always opens.
+      try {
+        await _googleSignIn.disconnect();
+      } catch (_) {}
+
+      const scopes = ['email', 'profile'];
+      final GoogleSignInAccount googleUser;
+      try {
+        googleUser = await _googleSignIn.authenticate(scopeHint: scopes);
+      } on GoogleSignInException catch (e) {
+        if (e.code == GoogleSignInExceptionCode.canceled) return null;
+        rethrow;
+      }
+
+      final GoogleSignInAuthentication googleAuth = googleUser.authentication;
+      final authClient = googleUser.authorizationClient;
+      final authz =
+          await authClient.authorizationForScopes(scopes) ??
+          await authClient.authorizeScopes(scopes);
+
+      final OAuthCredential credential = GoogleAuthProvider.credential(
+        accessToken: authz.accessToken,
+        idToken: googleAuth.idToken,
+      );
+
+      final UserCredential cred = await _auth.signInWithCredential(credential);
+      user = cred.user;
+      fallbackEmail = googleUser.email.trim().toLowerCase();
+    }
+
+    if (user == null) {
+      throw FirebaseAuthException(
+        code: 'google-sign-in-failed',
+        message: 'Could not complete Google sign-in.',
+      );
+    }
+
+    final ensured = await _ensureProfileExists(user, fallbackEmail);
+    final profile = ensured.profile;
+    final resolvedEmail = profile.email.isNotEmpty
+        ? profile.email
+        : fallbackEmail;
+
+    if (profile.status != StaffAccountStatus.approved) {
+      await _auth.signOut();
+      if (!kIsWeb) {
+        await _googleSignIn.signOut();
+      }
+      return StaffSessionResult(
+        status: profile.status,
+        role: profile.role,
+        email: resolvedEmail,
+        user: null,
+        isNewUser: ensured.created,
+      );
+    }
+
+    return StaffSessionResult(
+      status: StaffAccountStatus.approved,
+      role: profile.role,
+      email: resolvedEmail,
+      user: user,
+      isNewUser: ensured.created,
+    );
+  }
+
+  Future<void> sendPasswordResetEmail(String email) async {
+    final cleanEmail = email.trim().toLowerCase();
+    await _auth.sendPasswordResetEmail(email: cleanEmail);
+  }
+
+  Future<void> signOut() async {
+    await _auth.signOut();
+    if (!kIsWeb) {
+      await _googleSignIn.signOut();
+    }
+  }
 }
