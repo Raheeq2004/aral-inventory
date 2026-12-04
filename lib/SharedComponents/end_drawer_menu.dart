@@ -510,6 +510,7 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
                 },
                 decoration: InputDecoration(
                   hintText: '••••••••',
+                  hintStyle: TextStyle(color: Colors.grey),
                   prefixIcon: const Icon(Icons.lock_outline, size: 18),
                   filled: true,
                   fillColor: Colors.white,
@@ -610,6 +611,7 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
                 },
                 onSubmitted: (_) => _savePassword(),
                 decoration: InputDecoration(
+                  hintStyle: TextStyle(color: Colors.grey),
                   hintText: '••••••••',
                   prefixIcon: const Icon(Icons.lock_outline, size: 18),
                   filled: true,
