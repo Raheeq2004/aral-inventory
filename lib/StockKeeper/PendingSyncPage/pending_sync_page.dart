@@ -6,15 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
-
 class PendingSyncPage extends StatelessWidget {
   const PendingSyncPage({super.key, this.onLogout, this.onBack});
-
 
   final VoidCallback? onLogout;
 
   final VoidCallback? onBack;
-
 
   static Route<void> demoRoute() => MaterialPageRoute(
     builder: (_) => ChangeNotifierProvider(
@@ -129,7 +126,6 @@ void showSavedOfflineSnack(BuildContext context) {
     );
 }
 
-
 /// Blue strip: "Back online • Syncing transactions…      2 of 3"
 class _SyncingBanner extends StatelessWidget {
   const _SyncingBanner({required this.done, required this.total});
@@ -144,7 +140,7 @@ class _SyncingBanner extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Row(
         children: [
-          const Icon(
+          const _SpinningIcon(
             Icons.sync_rounded,
             size: 18,
             color: AppTheme.onPrimaryContainer,
@@ -175,109 +171,139 @@ class _SyncingBanner extends StatelessWidget {
   }
 }
 
-/// Big card: "2 transactions waiting" + [Sync now]
+/// Big card at the top of the list.
+///   • YELLOW → transactions are still waiting (or being sent right now)
+///   • GREEN  → everything is synced
+///
+/// The sync starts by itself when the phone is back online, so there is no
+/// button here. The colour change is animated, so you SEE the card turn
+/// green when the last transaction is sent.
 class _WaitingCard extends StatelessWidget {
   const _WaitingCard({required this.provider});
   final PendingSyncProvider provider;
 
+  // Green = "all synced" (same family as the green "Synced" chip).
+  static const Color _greenCard = Color(0xFFE3F3E6);
+  static const Color _greenBorder = Color(0xFFBFDFC8);
+  static const Color _greenCircle = Color(0xFFDDF1E3);
+
+  // Yellow circle = same yellow as the "Pending" chip.
+  static const Color _yellowCircle = Color(0xFFFFF1CC);
+
+  static const Duration _fade = Duration(milliseconds: 300);
+
   @override
   Widget build(BuildContext context) {
     final n = provider.waitingCount;
-    final busy = provider.isSyncing;
-    final canSync = n > 0 && !busy && provider.isOnline;
+    final allSynced = n == 0;
+    final syncing = provider.isSyncing;
 
-    return Container(
+    final Color cardColor = allSynced ? _greenCard : AppTheme.warningContainer;
+    final Color borderColor = allSynced ? _greenBorder : AppTheme.warningBorder;
+    final Color circleColor = allSynced ? _greenCircle : _yellowCircle;
+    final Color iconColor = allSynced
+        ? AppTheme.successColor
+        : AppTheme.warningColor;
+
+    // the icon in the circle:
+    //   sending → a rotating arrow · all synced → cloud with a tick
+    //   waiting → clock
+    final Widget icon = syncing
+        ? _SpinningIcon(Icons.sync_rounded, size: 22, color: iconColor)
+        : Icon(
+            allSynced ? Icons.cloud_done_rounded : Icons.schedule_rounded,
+            color: iconColor,
+          );
+
+    return AnimatedContainer(
+      duration: _fade,
       margin: const EdgeInsets.only(bottom: 20),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFF3F2EE), // soft warm grey from the mock-up
+        color: cardColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.borderColor),
+        border: Border.all(color: borderColor),
       ),
-      child: Column(
+      child: Row(
         children: [
-          Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppTheme.warningContainer,
-                  border: Border.all(color: AppTheme.warningBorder),
-                ),
-                child: const Icon(
-                  Icons.schedule_rounded,
-                  color: AppTheme.warningColor,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      n == 0
-                          ? 'All caught up'
-                          : '$n transaction${n == 1 ? '' : 's'} waiting',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.textColorPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      n == 0
-                          ? 'Nothing is waiting on this phone'
-                          : 'Saved on this phone while offline',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: AppTheme.textColorSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          AnimatedContainer(
+            duration: _fade,
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: circleColor,
+              border: Border.all(color: borderColor),
+            ),
+            child: icon,
           ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: FilledButton.icon(
-              onPressed: canSync
-                  ? () => context.read<PendingSyncProvider>().syncAll()
-                  : null, // disabled: nothing waiting / offline / running
-              style: FilledButton.styleFrom(
-                backgroundColor: AppTheme.primaryColor,
-                shape: const StadiumBorder(),
-              ),
-              icon: busy
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.sync_rounded, size: 20),
-              label: Text(
-                busy
-                    ? 'Syncing…'
-                    : provider.isOnline
-                    ? 'Sync now'
-                    : 'Waiting for connection',
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  allSynced
+                      ? 'All caught up'
+                      : '$n transaction${n == 1 ? '' : 's'} waiting',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.textColorPrimary,
+                  ),
                 ),
-              ),
+                const SizedBox(height: 2),
+                Text(
+                  allSynced
+                      ? 'Nothing is waiting on this phone'
+                      : syncing
+                      ? 'Sending to the server…'
+                      : 'Saved on this phone while offline',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppTheme.textColorSecondary,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// An icon that turns round and round (used for the "syncing" arrow).
+class _SpinningIcon extends StatefulWidget {
+  const _SpinningIcon(this.icon, {required this.color, this.size = 24});
+
+  final IconData icon;
+  final Color color;
+  final double size;
+
+  @override
+  State<_SpinningIcon> createState() => _SpinningIconState();
+}
+
+class _SpinningIconState extends State<_SpinningIcon>
+    with SingleTickerProviderStateMixin {
+  // one full turn every 1.1 seconds, forever (.. until the widget is removed)
+  late final AnimationController _turns = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _turns.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RotationTransition(
+      turns: _turns,
+      child: Icon(widget.icon, size: widget.size, color: widget.color),
     );
   }
 }
