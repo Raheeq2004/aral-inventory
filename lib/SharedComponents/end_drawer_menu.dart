@@ -6,68 +6,124 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+// ─────────────────────────────────────────────────────────────────────────
+// The side menu (burger icon). ONE widget for both roles:
+//
+//   WORKER (isAdmin: false)          ADMIN (isAdmin: true)
+//   ───────────────────────          ──────────────────────
+//   header: name + "Stock keeper"    header: name + "Administrator"
+//   MY PHONE   · Pending sync        INVENTORY  · Import items
+//   ACCOUNT    · Change password     ACCOUNT    · Change password
+//   Log out                          Log out
+//
+// "Pending sync" is only for workers: it counts the scans waiting on THIS
+// phone, and an admin does not scan. "Import items" is only for the admin.
+// ─────────────────────────────────────────────────────────────────────────
 class EndDrawerMenu extends StatelessWidget {
-  const EndDrawerMenu({super.key, this.authService});
+  const EndDrawerMenu({
+    super.key,
+    this.authService,
+    this.isAdmin = false,
+    this.onOpenImport,
+  });
 
   final StaffAuthService? authService;
+
+  /// true → the admin version of the menu (see the table above).
+  final bool isAdmin;
+
+  /// What the "Import items" row does. AdminRouting gives it, so this shared
+  /// file does not need to know the Admin pages. null → the row is hidden.
+  final VoidCallback? onOpenImport;
 
   @override
   Widget build(BuildContext context) {
     final auth =
         authService ?? Provider.of<StaffAuthService>(context, listen: false);
 
+    // The name was saved on the account when the user signed up
+    // (updateDisplayName). An account made by hand in the Firebase console
+    // may have none, so we fall back to the role's name.
+    final savedName = (auth.currentUser?.displayName ?? '').trim();
+    final shownName = savedName.isNotEmpty
+        ? savedName
+        : (isAdmin ? 'Admin' : 'Stock keeper');
+
     return Drawer(
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 20, 20, 12),
-              child: Text(
-                'Account',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-              ),
-            ),
+            _DrawerHeader(name: shownName, isAdmin: isAdmin),
             const Divider(height: 1),
 
-            ListTile(
-              leading: const Icon(Icons.sync_rounded),
-              title: const Text('Pending sync'),
-              // number of transactions still waiting on this phone
-              trailing: Builder(
-                builder: (context) {
-                  final n = context.watch<PendingSyncProvider>().waitingCount;
-                  return n == 0
-                      ? const SizedBox.shrink()
-                      : Badge.count(count: n);
-                },
+            // Expanded + ListView: the rows scroll if a small phone is short
+            // of room, and "Log out" stays pinned at the bottom.
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
+                children: [
+                  if (isAdmin && onOpenImport != null) ...[
+                    const _SectionLabel('INVENTORY'),
+                    ListTile(
+                      leading: const Icon(Icons.table_chart_outlined),
+                      title: const Text('Import items'),
+                      subtitle: const Text('Add from Excel · print QR labels'),
+                      onTap: () {
+                        Navigator.of(context).pop(); // close the drawer first
+                        onOpenImport!();
+                      },
+                    ),
+                  ],
+                  if (!isAdmin) ...[
+                    const _SectionLabel('MY PHONE'),
+                    ListTile(
+                      leading: const Icon(Icons.sync_rounded),
+                      title: const Text('Pending sync'),
+                      // number of transactions still waiting on this phone
+                      trailing: Builder(
+                        builder: (context) {
+                          final n = context
+                              .watch<PendingSyncProvider>()
+                              .waitingCount;
+                          return n == 0
+                              ? const SizedBox.shrink()
+                              : Badge.count(count: n);
+                        },
+                      ),
+                      onTap: () {
+                        final navigator = Navigator.of(context);
+                        navigator.pop(); // close the drawer first
+                        navigator.push(
+                          MaterialPageRoute(
+                            builder: (_) => const PendingSyncPage(),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                  const _SectionLabel('ACCOUNT'),
+                  ListTile(
+                    hoverColor: const Color(0xFFFDE6D2).withValues(alpha: 0.7),
+                    splashColor: const Color(0xFFFDE6D2),
+                    leading: const Icon(Icons.lock_reset_rounded),
+                    title: const Text('Change password'),
+                    onTap: () {
+                      final rootContext = Navigator.of(
+                        context,
+                        rootNavigator: true,
+                      ).context;
+                      Navigator.of(context).pop(); // Close the drawer first
+                      showDialog<void>(
+                        context: rootContext,
+                        builder: (_) => _ChangePasswordDialog(auth: auth),
+                      );
+                    },
+                  ),
+                ],
               ),
-              onTap: () {
-                final navigator = Navigator.of(context);
-                navigator.pop(); // close the drawer first
-                navigator.push(
-                  MaterialPageRoute(builder: (_) => const PendingSyncPage()),
-                );
-              },
             ),
-            ListTile(
-              hoverColor: const Color(0xFFFDE6D2).withValues(alpha: 0.7),
-              splashColor: const Color(0xFFFDE6D2),
-              leading: const Icon(Icons.lock_reset_rounded),
-              title: const Text('Change password'),
-              onTap: () {
-                final rootContext = Navigator.of(
-                  context,
-                  rootNavigator: true,
-                ).context;
-                Navigator.of(context).pop(); // Close the drawer first
-                showDialog<void>(
-                  context: rootContext,
-                  builder: (_) => _ChangePasswordDialog(auth: auth),
-                );
-              },
-            ),
-            const Spacer(),
+
             const Divider(height: 1),
             ListTile(
               hoverColor: Colors.red.withValues(alpha: 0.08),
@@ -107,6 +163,109 @@ class EndDrawerMenu extends StatelessWidget {
               },
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Top of the menu: a round avatar with the first letter, the name, and a
+/// small chip with the role. Blue for the admin, orange for the worker.
+class _DrawerHeader extends StatelessWidget {
+  const _DrawerHeader({required this.name, required this.isAdmin});
+
+  final String name;
+  final bool isAdmin;
+
+  @override
+  Widget build(BuildContext context) {
+    final avatarColor = isAdmin
+        ? AppTheme.primaryColor
+        : AppTheme.secondaryColor;
+    final chipBackground = isAdmin
+        ? AppTheme.primaryContainer
+        : AppTheme.secondaryContainer;
+    final chipText = isAdmin
+        ? AppTheme.onPrimaryContainer
+        : AppTheme.onSecondaryContainer;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 24,
+            backgroundColor: avatarColor,
+            child: Text(
+              String.fromCharCode(name.runes.first).toUpperCase(), // first letter
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w500,
+                color: Colors.white,
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          // Expanded: a long name ends with "..." instead of overflowing.
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w500,
+                    color: AppTheme.textColorPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: chipBackground,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    isAdmin ? 'Administrator' : 'Stock keeper',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: chipText,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The small grey group title: INVENTORY · MY PHONE · ACCOUNT.
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 11,
+          letterSpacing: 0.8,
+          fontWeight: FontWeight.w700,
+          color: AppTheme.textColorSecondary,
         ),
       ),
     );
