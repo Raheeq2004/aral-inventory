@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:aral_project/Admin/Models/item_row.dart';
 import 'package:aral_project/Admin/Models/transactions_model.dart';
 import 'package:aral_project/Theme/theme.dart';
@@ -50,10 +51,7 @@ class ItemIndex {
 class ExcelExportService {
   ExcelExportService._();
 
-  // ---------------------------------------------------------------------
   // helpers
-  // ---------------------------------------------------------------------
-
   /// The primary key of an item row.
   static int? idOf(ItemRow r) => (r.data['id'] as num?)?.toInt();
 
@@ -69,9 +67,6 @@ class ExcelExportService {
         .toList();
     return [for (var i = 0; i < 3; i++) i < parts.length ? parts[i] : ''];
   }
-
-  static String warehouseOf(String locationCode) =>
-      locationParts(locationCode)[0];
 
   /// transactions_17-10-2026.xlsx
   /// transactions_01-10-2026_17-10-2026.xlsx   (year on both dates)
@@ -105,9 +100,7 @@ class ExcelExportService {
     return t;
   }
 
-  // ---------------------------------------------------------------------
   // ITEM PROPERTIES  (every report shows ALL of them)
-  // ---------------------------------------------------------------------
 
   // shown first, in this order (if the items table has them)
   static const List<String> _firstKeys = [
@@ -150,9 +143,7 @@ class ExcelExportService {
     return xl.TextCellValue('$v');
   }
 
-  // ---------------------------------------------------------------------
   // STOCK ON A DATE
-  // ---------------------------------------------------------------------
 
   /// The `items` table keeps each item's stock RIGHT NOW (row.quantity).
   /// Stock at the end of [asOf] = stock now, minus everything that moved
@@ -187,9 +178,7 @@ class ExcelExportService {
     return lines;
   }
 
-  // ---------------------------------------------------------------------
   // building the file
-  // ---------------------------------------------------------------------
 
   /// creates excel file; returns path on mobile/desktop, null on web
   static Future<String?> _buildFile({
@@ -245,9 +234,8 @@ class ExcelExportService {
     return file.path;
   }
 
-  // ---------------------------------------------------------------------
   // REPORT 1: transaction log
-  // ---------------------------------------------------------------------
+
   static Future<bool> exportAndNotify({
     required BuildContext context,
     required List<TransactionModel> transactions,
@@ -320,9 +308,8 @@ class ExcelExportService {
     );
   }
 
-  // ---------------------------------------------------------------------
   // REPORT 2: stock on a date (every item, even with zero stock)
-  // ---------------------------------------------------------------------
+
   static Future<bool> exportStockAndNotify({
     required BuildContext context,
     required List<StockLine> lines,

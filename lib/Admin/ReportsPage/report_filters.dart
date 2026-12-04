@@ -22,6 +22,9 @@ final NumberFormat _lenFmt = NumberFormat('0.##');
 final NumberFormat _countFmt = NumberFormat('#,##0');
 final DateFormat _dayMonth = DateFormat('d MMM');
 
+/// 4 Dec 2026 -> "4 Dec"
+String fmtDayMonth(DateTime d) => _dayMonth.format(d);
+
 /// 6.3 -> "6.3", 6.0 -> "6"
 String fmtLen(double v) => _lenFmt.format(v);
 
@@ -181,7 +184,7 @@ class ReportFilters {
     return n;
   }
 
-  // ---- the text each row shows ----
+  // the text each row shows
   String periodValue(DateTime now) => period == ReportPeriod.custom
       ? formatRange(dateRange(now))
       : kPeriodLabels[period]!;

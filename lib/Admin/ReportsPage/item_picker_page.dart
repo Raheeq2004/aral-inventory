@@ -6,7 +6,6 @@ import 'package:aral_project/Admin/ReportsPage/report_widgets.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
 
-/// One searchable item: the row + everything we need pre-computed.
 class ItemEntry {
   ItemEntry(this.row)
     : code = row.code,
@@ -15,15 +14,12 @@ class ItemEntry {
 
   final ItemRow row;
   final String code;
-  final String lower; // lower-case copy, so search never calls toLowerCase
-  final String family; // first 5 letters of the code: 1MFMF, 2MFMF, 1BMBM…
+  final String lower; // lower-case copy to never call toLowerCase
+  final String family; // first 5 letters: 1MFMF, 2MFMF, 1BMBM…
 
   double get length => row.length;
 }
 
-/// The result of the picker: every item the admin ticked.
-/// An empty list = "all items"; closing with the back arrow returns
-/// null = no change.
 class ItemPick {
   const ItemPick(this.rows);
   final List<ItemRow> rows;
@@ -44,7 +40,7 @@ class ItemCatalog {
       _byFamily.putIfAbsent(e.family, () => []).add(e); // stays sorted
       _byKey[e.row.key] = e;
     }
-    // biggest families first (they become the chips)
+    // biggest families first 
     families = _byFamily.keys.toList()
       ..sort((a, b) {
         final c = _byFamily[b]!.length.compareTo(_byFamily[a]!.length);
@@ -190,12 +186,7 @@ class _ItemPickerPageState extends State<ItemPickerPage> {
             ),
           Padding(
             padding: const EdgeInsets.only(right: 16, left: 4),
-            child: Center(
-              child: Text(
-                '${fmtCount(_results.length)} items',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
+            child: Center(child: _countLabel(context)),
           ),
         ],
       ),
@@ -233,6 +224,25 @@ class _ItemPickerPageState extends State<ItemPickerPage> {
               : 'Done · ${_picked.length} selected',
           onPressed: _done,
         ),
+      ),
+    );
+  }
+
+  /// The number in the app bar. Nothing ticked → how many items the list is
+  /// showing. Something ticked → how many are selected (it follows every tap).
+  Widget _countLabel(BuildContext context) {
+    if (_picked.isEmpty) {
+      return Text(
+        '${fmtCount(_results.length)} items',
+        style: Theme.of(context).textTheme.bodySmall,
+      );
+    }
+    return Text(
+      '${fmtCount(_picked.length)} selected',
+      style: const TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        color: AppTheme.secondaryColor,
       ),
     );
   }

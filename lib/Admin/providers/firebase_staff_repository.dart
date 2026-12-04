@@ -13,9 +13,9 @@ import 'package:flutter/foundation.dart';
 ///     role        'admin' | 'worker'
 ///     status      'pending' | 'approved' | 'inactive' | 'declined'
 ///     uid
-///     decidedAt   (ADDED by this class when the admin approves, declines,
-///                  deactivates or activates; used for the "Declined ·
-///                  24 Nov 2026" log)
+///     decidedAt   (written by this class when the admin approves, declines,
+///                  deactivates or activates; shown as the "Declined ·
+///                  24 Nov 2026" / "Approved" date on the Staff page)
 ///
 /// The Staff page doesn't know any of this. It only talks to
 /// [StaffRepository], so this class is the ONLY place that knows how the
@@ -26,7 +26,7 @@ class FirebaseStaffRepository implements StaffRepository {
 
   final DatabaseReference _usersRef;
 
-  // ───────────────────────── reading (live) ─────────────────────────
+  //reading
 
   /// `onValue` = Firebase sends the whole `users` node now, and again every
   /// time ANYTHING in it changes. That is what makes a new sign-up appear
@@ -108,7 +108,7 @@ class FirebaseStaffRepository implements StaffRepository {
 
   String _text(Object? value) => value == null ? '' : '$value'.trim();
 
-  // ───────────────────────── writing ─────────────────────────
+  // writing
 
   /// Changes ONE person's status. Only these two fields are touched, so the
   /// rest of the record (email, names, role…) can't be damaged.

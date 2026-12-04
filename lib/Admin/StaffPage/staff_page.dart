@@ -1,16 +1,14 @@
 import 'package:aral_project/Admin/Models/staff_member.dart';
+import 'package:aral_project/Admin/Models/worker_stats.dart';
 import 'package:aral_project/Admin/StaffPage/staff_widgets.dart';
 import 'package:aral_project/Admin/providers/staff_provider.dart';
+import 'package:aral_project/Admin/providers/transactions_repository.dart';
+// import 'package:aral_project/SharedComponents/peach_hero_card.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:aral_project/connectivity/connectivity_service.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-/// The admin's Staff tab: approve new stock keepers, and later deactivate
-/// or activate them.
-///
-/// The title ("Staff") and the Online chip come from AdminRouting's AppBar,
-/// so this page is only the body: 3 tabs + a list.
 class StaffPage extends StatefulWidget {
   const StaffPage({super.key});
 
@@ -40,20 +38,6 @@ class _StaffPageState extends State<StaffPage>
     _tabs.dispose();
     super.dispose();
   }
-
-  // ═══════════════════════════════════════════════════════════════
-  // ACTIONS
-  //
-  // Every action follows the same 3 steps:
-  //   1) are we online? (no → red snackbar, nothing happens)
-  //   2) tell the provider to save the change
-  //   3) tell the admin what happened (with Undo for approve / decline)
-  //
-  // `messenger` and `staff` are grabbed BEFORE the first `await`, because
-  // after an await the page might be gone and its `context` is not safe to
-  // use any more. (The Undo button can be tapped after the admin has
-  // already switched to another tab.)
-  // ═══════════════════════════════════════════════════════════════
 
   /// Approve / Decline / Deactivate / Activate need the internet, like edit
   /// and reverse on the transaction detail page.
@@ -203,22 +187,20 @@ class _StaffPageState extends State<StaffPage>
     _showInfo(messenger, '${m.fullName} activated');
   }
 
-  // ═══════════════════════════════════════════════════════════════
   // SCREEN
-  // ═══════════════════════════════════════════════════════════════
-
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
-        // ---- the 3 tabs ----
+        // the 3 tabs
         Material(
           color: AppTheme.surfaceColor,
           child: TabBar(
             controller: _tabs,
             labelColor: AppTheme.primaryColor,
             unselectedLabelColor: AppTheme.textColorSecondary,
-            indicatorColor: AppTheme.primaryColor,
+            indicatorColor: AppTheme.secondaryColor,
+            indicatorWeight: 3,
             dividerColor: AppTheme.borderColor,
             labelStyle: const TextStyle(
               fontSize: 14,
@@ -236,7 +218,7 @@ class _StaffPageState extends State<StaffPage>
           ),
         ),
 
-        // ---- the 3 lists ----
+        //  the 3 lists
         Expanded(
           child: TabBarView(
             controller: _tabs,
@@ -252,10 +234,7 @@ class _StaffPageState extends State<StaffPage>
   }
 }
 
-// ═══════════════════════════════════════════════════════════════
 // Tab label: "Pending" + the peach count chip (hidden at 0)
-// ═══════════════════════════════════════════════════════════════
-
 class _PendingTabLabel extends StatelessWidget {
   const _PendingTabLabel();
 
@@ -291,10 +270,8 @@ class _PendingTabLabel extends StatelessWidget {
   }
 }
 
-// ═══════════════════════════════════════════════════════════════
 // The 3 lists. Each one only picks its list and its row widget; the
 // common work (loading / empty / scrolling) is in _StaffListView.
-// ═══════════════════════════════════════════════════════════════
 
 class _PendingTab extends StatelessWidget {
   const _PendingTab({required this.onApprove, required this.onDecline});
@@ -331,15 +308,38 @@ class _ApprovedTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final staff = context.watch<StaffProvider>();
+    final transactions = context.watch<TransactionData>();
+
+    // One pass over the transactions for ALL workers. null = still loading,
+    // so the tiles show "…" instead of a wrong 0.
+    final list = transactions.transactionDataList;
+    final stats = transactions.isLoading && list.isEmpty
+        ? null
+        : WorkerStats.byWorker(list);
+
+    final active = staff.approved
+        .where((m) => m.status == StaffStatus.approved)
+        .length;
+
     return _StaffListView(
       members: staff.approved,
       isLoading: staff.isLoading,
       loadFailed: staff.loadFailed,
       emptyIcon: Icons.groups_outlined,
       emptyText: 'No approved workers yet.',
+      // header: PeachHeroCard(
+      //   title: 'Active workers',
+      //   value: '$active',
+      //   subtitle:
+      //       '${staff.pendingCount} pending · '
+      //       '${staff.approved.length - active} deactivated · '
+      //       '${staff.declined.length} declined',
+      //   icon: Icons.groups_rounded,
+      // ),
       itemBuilder: (m) => ApprovedStaffTile(
         key: ValueKey(m.id),
         member: m,
+        stats: stats == null ? null : (stats[m.id] ?? WorkerStats.none),
         busy: staff.isBusy(m.id),
         onDeactivate: () => onDeactivate(m),
         onActivate: () => onActivate(m),
@@ -380,6 +380,7 @@ class _StaffListView extends StatelessWidget {
     required this.emptyIcon,
     required this.emptyText,
     required this.itemBuilder,
+    this.header,
   });
 
   final List<StaffMember> members;
@@ -388,6 +389,9 @@ class _StaffListView extends StatelessWidget {
   final IconData emptyIcon;
   final String emptyText;
   final Widget Function(StaffMember) itemBuilder;
+
+  /// Optional card above the first row (it scrolls away with the list).
+  final Widget? header;
 
   @override
   Widget build(BuildContext context) {
@@ -406,11 +410,15 @@ class _StaffListView extends StatelessWidget {
 
     // ListView.builder only builds the rows that are on screen, so a long
     // list stays fast.
+    final hasHeader = header != null;
     return ListView.separated(
       padding: const EdgeInsets.all(16),
-      itemCount: members.length,
+      itemCount: members.length + (hasHeader ? 1 : 0),
       separatorBuilder: (_, _) => const SizedBox(height: 12),
-      itemBuilder: (_, i) => itemBuilder(members[i]),
+      itemBuilder: (_, i) {
+        if (hasHeader && i == 0) return header!;
+        return itemBuilder(members[i - (hasHeader ? 1 : 0)]);
+      },
     );
   }
 }

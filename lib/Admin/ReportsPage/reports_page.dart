@@ -11,6 +11,7 @@ import 'package:aral_project/Admin/ReportsPage/report_widgets.dart';
 import 'package:aral_project/Admin/providers/items_repository.dart';
 import 'package:aral_project/Admin/providers/locations_repository.dart';
 import 'package:aral_project/Admin/providers/transactions_repository.dart';
+// import 'package:aral_project/SharedComponents/peach_hero_card.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -21,8 +22,6 @@ enum PreviewPlacement { mainPage, confirmPage }
 
 const PreviewPlacement kPreviewPlacement = PreviewPlacement.mainPage;
 
-final DateFormat _dayMonth = DateFormat('d MMM');
-
 class ReportsPage extends StatefulWidget {
   const ReportsPage({super.key});
 
@@ -31,29 +30,38 @@ class ReportsPage extends StatefulWidget {
 }
 
 class _ReportsPageState extends State<ReportsPage> {
-  // the SHARED repositories (registered once in main.dart)
   late final ItemsRepository _itemsRepo;
   late final LocationsRepository _locationsRepo;
 
   ReportKind _kind = ReportKind.log;
-  ReportFilters _f = const ReportFilters();
   bool _exporting = false;
 
-  // ---- items: read once, then everything below is derived ONCE ----
+  // Each report keeps its OWN filters 
+   final Map<ReportKind, ReportFilters> _filtersByKind = {
+    for (final k in ReportKind.values) k: const ReportFilters(),
+  };
+  final Map<ReportKind, List<String>> _recentKeysByKind = {
+    for (final k in ReportKind.values) k: <String>[],
+  };
+
+  /// The filters of the report that is open now.
+  ReportFilters get _f => _filtersByKind[_kind]!;
+  set _f(ReportFilters value) => _filtersByKind[_kind] = value;
+
+  /// keys of the last items picked in the open report (most recent first)
+  List<String> get _recentKeys => _recentKeysByKind[_kind]!;
+
+  // items: read once, then everything below is derived ONCE 
   List<ItemRow> _items = const [];
-  ItemIndex _index = ItemIndex(const <ItemRow>[]); // transaction -> item row
-  ItemCatalog _catalog = ItemCatalog(const <ItemRow>[]); // the picker's index
-  // Length chips are STATIC (kStandardLengths); anything else = "Custom".
-  List<String> _finishOptions = const []; // from the db (COLOR), sorted
+  ItemIndex _index = ItemIndex(const <ItemRow>[]); 
+  ItemCatalog _catalog = ItemCatalog(const <ItemRow>[]); 
+  List<String> _finishOptions = const []; 
   bool _itemsLoaded = false;
   bool _itemsRefreshing = true;
   String? _itemsError;
 
-  // ---- locations ----
+  // locations 
   LocationTree _tree = LocationTree(const <List<String>>[]);
-
-  /// keys of the last items picked (most recent first)
-  final List<String> _recentKeys = [];
 
   @override
   void initState() {
@@ -70,7 +78,6 @@ class _ReportsPageState extends State<ReportsPage> {
     final cachedPlaces = _locationsRepo.cachedParts;
     if (cachedPlaces != null) _tree = LocationTree(cachedPlaces);
 
-    // ...then refresh (the stock numbers change all the time).
     _refreshItems();
     _refreshLocations();
   }
@@ -107,7 +114,6 @@ class _ReportsPageState extends State<ReportsPage> {
   }
 
   /// Everything that depends only on the items table: computed ONCE here,
-  /// never inside build().
   void _useItems(List<ItemRow> rows) {
     _items = rows;
     _index = ItemIndex(rows);
@@ -120,10 +126,7 @@ class _ReportsPageState extends State<ReportsPage> {
     _finishOptions = finishes.toList()..sort(naturalCompare);
   }
 
-  // ---------------------------------------------------------------------
   // filtering
-  // ---------------------------------------------------------------------
-
   /// A shelf from a location code can be "7" or "07": always 2 digits.
   static String _padShelf(String s) =>
       int.tryParse(s) != null ? s.padLeft(2, '0') : s;
@@ -214,9 +217,7 @@ class _ReportsPageState extends State<ReportsPage> {
     return top;
   }
 
-  // ---------------------------------------------------------------------
   // opening the sheets / pages
-  // ---------------------------------------------------------------------
   void _apply(ReportFilters? next) {
     if (next != null && mounted) setState(() => _f = next);
   }
@@ -236,7 +237,7 @@ class _ReportsPageState extends State<ReportsPage> {
     );
   }
 
-  /// `locations` table; if it could not be read, the codes in the transactions
+  /// `locations` table
   LocationTree _treeFor(List<TransactionModel> all) => !_tree.isEmpty
       ? _tree
       : LocationTree(
@@ -316,6 +317,7 @@ class _ReportsPageState extends State<ReportsPage> {
   }
 
   void _resetAll() {
+    final kind = _kind; // Undo restores THIS report, even after a tab switch
     final before = _f;
     setState(() => _f = const ReportFilters());
     ScaffoldMessenger.of(context)
@@ -333,17 +335,15 @@ class _ReportsPageState extends State<ReportsPage> {
             label: 'Undo',
             textColor: const Color(0xFFF7A35C),
             onPressed: () {
-              if (mounted) setState(() => _f = before);
+              if (mounted) setState(() => _filtersByKind[kind] = before);
             },
           ),
         ),
       );
   }
 
-  // ---------------------------------------------------------------------
   // export
-  // ---------------------------------------------------------------------
-  Future<void> _export(
+    Future<void> _export(
     BuildContext ctx, {
     required bool isStock,
     required List<TransactionModel> logRows,
@@ -387,10 +387,8 @@ class _ReportsPageState extends State<ReportsPage> {
     }
   }
 
-  // ---------------------------------------------------------------------
   // the preview (a ReportPreview widget: see report_preview.dart)
-  // ---------------------------------------------------------------------
-  Widget _buildPreview({
+    Widget _buildPreview({
     required bool isStock,
     required List<TransactionModel> logRows,
     required List<StockLine> stockLines,
@@ -429,7 +427,7 @@ class _ReportsPageState extends State<ReportsPage> {
       rows: [
         for (final tx in _newest(logRows, limit))
           [
-            _dayMonth.format(tx.timestamp.toLocal()),
+            fmtDayMonth(tx.timestamp.toLocal()),
             _index.forTx(tx)?.code ?? tx.itemCode,
             tx.direction.toUpperCase(),
             '${tx.quantity}',
@@ -438,9 +436,8 @@ class _ReportsPageState extends State<ReportsPage> {
     );
   }
 
-  // ---------------------------------------------------------------------
-  // build
-  // ---------------------------------------------------------------------
+// build
+
   @override
   Widget build(BuildContext context) {
     return Consumer<TransactionData>(
@@ -480,6 +477,15 @@ class _ReportsPageState extends State<ReportsPage> {
             : 'Export ${rowsText(total)}';
 
         final active = _f.activeCount(_kind);
+        final asOfText = _f.asOf == null
+            ? 'Today, ${fmtDayMonth(now)}'
+            : DateFormat('d MMM yyyy').format(_f.asOf!);
+        // final heroScope = isStock ? 'As of $asOfText' : _f.periodValue(now);
+        // final heroFilters = active == 0
+        //     ? ''
+        //     : ' · $active filter${active == 1 ? '' : 's'} on';
+        // final heroSubtitle =
+        //     '${total == 1 ? 'row' : 'rows'} · $heroScope$heroFilters';
         final previewOnMain = kPreviewPlacement == PreviewPlacement.mainPage;
 
         // ONE preview widget; it is placed below, either on this page or on
@@ -498,7 +504,7 @@ class _ReportsPageState extends State<ReportsPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // ---- which report ----
+              // choose which report 
               Row(
                 children: [
                   Expanded(
@@ -524,7 +530,18 @@ class _ReportsPageState extends State<ReportsPage> {
               ),
               const SizedBox(height: 12),
 
-              // ---- All / IN / OUT (log only) ----
+              //  live summary: the row count follows the filters 
+              // PeachHeroCard(
+              //   title: isStock ? 'Stock report' : 'Transaction log',
+              //   value: ready ? fmtCount(total) : '…',
+              //   subtitle: heroSubtitle,
+              //   icon: isStock
+              //       ? Icons.inventory_2_outlined
+              //       : Icons.swap_horiz_rounded,
+              // ),
+              const SizedBox(height: 12),
+
+              //  All / IN / OUT (log only) 
               if (!isStock) ...[
                 _OperationsSwitch(
                   value: _f.operations,
@@ -534,7 +551,7 @@ class _ReportsPageState extends State<ReportsPage> {
                 const SizedBox(height: 12),
               ],
 
-              // ---- the filter rows ----
+              //  the filter rows 
               _CardShell(
                 child: Column(
                   children: [
@@ -542,9 +559,8 @@ class _ReportsPageState extends State<ReportsPage> {
                       _FilterRow(
                         icon: Icons.calendar_today_outlined,
                         label: 'Date',
-                        value: _f.asOf == null
-                            ? 'Today, ${_dayMonth.format(now)}'
-                            : DateFormat('d MMM yyyy').format(_f.asOf!),
+                        value: asOfText,
+                        accent: AppTheme.primaryColor,
                         tone: _f.asOf == null ? _Tone.normal : _Tone.set,
                         onTap: _pickAsOf,
                       )
@@ -553,6 +569,7 @@ class _ReportsPageState extends State<ReportsPage> {
                         icon: Icons.calendar_today_outlined,
                         label: 'Period',
                         value: _f.periodValue(now),
+                        accent: AppTheme.primaryColor,
                         tone: _f.period == ReportPeriod.thisMonth
                             ? _Tone.normal
                             : _Tone.set,
@@ -562,6 +579,7 @@ class _ReportsPageState extends State<ReportsPage> {
                       icon: Icons.inventory_2_outlined,
                       label: 'Item',
                       value: !_itemsLoaded ? 'Loading…' : _f.itemValue,
+                      accent: AppTheme.secondaryColor,
                       tone: _f.items.isEmpty ? _Tone.unset : _Tone.set,
                       onTap: _openItem,
                     ),
@@ -571,6 +589,7 @@ class _ReportsPageState extends State<ReportsPage> {
                         icon: Icons.location_on_outlined,
                         label: 'Location',
                         value: _f.locationValue,
+                        accent: AppTheme.successColor,
                         tone: _f.hasLocation ? _Tone.set : _Tone.unset,
                         onTap: _openLocation,
                       ),
@@ -578,6 +597,7 @@ class _ReportsPageState extends State<ReportsPage> {
                       icon: Icons.straighten,
                       label: 'Length · finish',
                       value: _f.lengthFinishValue,
+                      accent: AppTheme.warningColor,
                       tone: (_f.lengths.isNotEmpty || _f.finishes.isNotEmpty)
                           ? _Tone.set
                           : _Tone.unset,
@@ -589,6 +609,7 @@ class _ReportsPageState extends State<ReportsPage> {
                         icon: Icons.person_outline,
                         label: 'Worker',
                         value: _f.workerValue,
+                        accent: AppTheme.primaryColor,
                         tone: _f.worker == null ? _Tone.unset : _Tone.set,
                         onTap: _openWorker,
                         last: true,
@@ -597,7 +618,7 @@ class _ReportsPageState extends State<ReportsPage> {
                 ),
               ),
 
-              // ---- "N filters on · Reset all" ----
+              //  "N filters on · Reset all" 
               if (active > 0)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
@@ -628,10 +649,10 @@ class _ReportsPageState extends State<ReportsPage> {
               ],
               const SizedBox(height: 12),
 
-              // ---- preview on THIS page ----
+              //  preview on THIS page 
               if (previewOnMain) ...[preview, const SizedBox(height: 12)],
 
-              // ---- export ----
+              //  export 
               ExportButton(
                 label: exportLabel,
                 enabled: canExport,
@@ -666,9 +687,7 @@ class _ReportsPageState extends State<ReportsPage> {
   }
 }
 
-// =====================================================================
 // small widgets of the main page
-// =====================================================================
 
 /// White card with the thin border (a Material, so the ripples show).
 class _CardShell extends StatelessWidget {
@@ -688,7 +707,8 @@ class _CardShell extends StatelessWidget {
 }
 
 /// "Transaction log" / "Stock on a date".
-/// Selected = ORANGE BORDER only (white background).
+/// Selected = peach fill + orange border + orange icon bubble.
+/// Not selected = white, navy icon bubble.
 class _KindCard extends StatelessWidget {
   const _KindCard({
     required this.icon,
@@ -707,7 +727,9 @@ class _KindCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppTheme.surfaceColor,
+      color: selected
+          ? AppTheme.secondaryContainer.withValues(alpha: 0.55)
+          : AppTheme.surfaceColor,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
@@ -723,12 +745,11 @@ class _KindCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                icon,
-                size: 20,
+              _IconBubble(
+                icon: icon,
                 color: selected
                     ? AppTheme.secondaryColor
-                    : AppTheme.textColorSecondary,
+                    : AppTheme.primaryColor,
               ),
               const SizedBox(height: 8),
               Text(
@@ -779,6 +800,18 @@ class _OperationsSwitch extends StatelessWidget {
     }
   }
 
+  /// The pill behind the selected option: white / soft green / soft red.
+  // Color _pillOf(Operations o) {
+  //   switch (o) {
+  //     case Operations.all:
+  //       return Colors.white;
+  //     case Operations.inOnly:
+  //       return AppTheme.successContainer;
+  //     case Operations.outOnly:
+  //       return AppTheme.errorContainer;
+  //   }
+  // }
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -799,7 +832,7 @@ class _OperationsSwitch extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 9),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: o == value ? Colors.white : Colors.transparent,
+                    //color: o == value ? _pillOf(o) : Colors.transparent,
                     borderRadius: BorderRadius.circular(20),
                     boxShadow: o == value
                         ? const [
@@ -843,6 +876,7 @@ class _FilterRow extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
+    required this.accent,
     required this.tone,
     required this.onTap,
     this.last = false,
@@ -851,6 +885,9 @@ class _FilterRow extends StatelessWidget {
   final IconData icon;
   final String label;
   final String value;
+
+  /// Colour of the icon bubble (each row has its own).
+  final Color accent;
   final _Tone tone;
   final VoidCallback onTap;
   final bool last;
@@ -868,7 +905,7 @@ class _FilterRow extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(icon, size: 18, color: AppTheme.textColorSecondary),
+            _IconBubble(icon: icon, color: accent, filled: tone == _Tone.set),
             const SizedBox(width: 12),
             Text(
               label,
@@ -905,6 +942,33 @@ class _FilterRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A small rounded square with an icon. [filled] (= the admin set this
+/// filter) turns it solid; otherwise it is a soft tint of [color].
+class _IconBubble extends StatelessWidget {
+  const _IconBubble({
+    required this.icon,
+    required this.color,
+    this.filled = false,
+  });
+
+  final IconData icon;
+  final Color color;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 32,
+      height: 32,
+      decoration: BoxDecoration(
+        color: filled ? color : color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Icon(icon, size: 18, color: filled ? Colors.white : color),
     );
   }
 }

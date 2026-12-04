@@ -36,6 +36,10 @@ class AppTheme {
   static const Color successColor = Color(0xFF1E7A3C); // IN, synced, online
   static const Color errorColor = Color(0xFFBA1A1A); // OUT, errors, offline
 
+  // Soft tints of the status colors (chips, icon bubbles, card accents).
+  static const Color successContainer = Color(0xFFE0F2E6);
+  static const Color errorContainer = Color(0xFFFBE4E4);
+
   // Grey for a DEACTIVATED worker on the Staff page (name, avatar, empty
   // icons). Used with borderColor as its light background.
   static const Color greyColor = Color(0xFF94A3B8);
