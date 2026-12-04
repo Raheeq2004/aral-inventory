@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:aral_project/Auth/staff_auth_service.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -28,6 +30,7 @@ class _LoginPageState extends State<LoginPage> {
   bool _obscurePassword = true;
   bool _isSubmitting = false;
   bool _isGoogleSubmitting = false;
+  int _googleAttemptId = 0;
 
   bool _hasCredentialError = false;
   String? _statusBannerTitle;
@@ -35,13 +38,18 @@ class _LoginPageState extends State<LoginPage> {
   bool _isRejectedBanner = false;
   bool _isSuccessBanner = false;
 
-  bool get _isBusy => _isSubmitting || _isGoogleSubmitting;
-
   @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  void _cancelGoogleSpinner() {
+    if (_isGoogleSubmitting) {
+      _googleAttemptId++;
+      setState(() => _isGoogleSubmitting = false);
+    }
   }
 
   void _clearBanners() {
@@ -77,7 +85,8 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> _login() async {
-    if (_isBusy) return;
+    if (_isSubmitting) return;
+    _cancelGoogleSpinner();
 
     final rawEmail = _emailController.text.trim();
     final password = _passwordController.text;
@@ -122,31 +131,36 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> _loginWithGoogle() async {
-    if (_isBusy) return;
+    if (_isGoogleSubmitting) return;
 
+    final int attemptId = ++_googleAttemptId;
     setState(() {
       _isGoogleSubmitting = true;
       _clearBanners();
     });
 
     try {
-      final result = await _auth.signInWithGoogle();
-      if (!mounted || result == null) return;
+      final result = await _auth.signInWithGoogle().timeout(
+        const Duration(seconds: 5),
+      );
+      if (!mounted || attemptId != _googleAttemptId || result == null) return;
       _handleSessionResult(result);
+    } on TimeoutException {
+      if (!mounted || attemptId != _googleAttemptId) return;
     } on FirebaseAuthException catch (e) {
-      if (!mounted) return;
+      if (!mounted || attemptId != _googleAttemptId) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(e.message ?? 'Google sign-in failed.')),
       );
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || attemptId != _googleAttemptId) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Could not sign in with Google. Try again.'),
         ),
       );
     } finally {
-      if (mounted) {
+      if (mounted && attemptId == _googleAttemptId) {
         setState(() => _isGoogleSubmitting = false);
       }
     }
@@ -222,7 +236,7 @@ class _LoginPageState extends State<LoginPage> {
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
-                        color: AppTheme.textColorPrimary,
+                        color: AppTheme.primaryColor,
                       ),
                     ),
                   ),
@@ -386,7 +400,7 @@ class _LoginPageState extends State<LoginPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Welcome back',
+                              'Sign in',
                               style: TextStyle(
                                 fontSize: 24,
                                 fontWeight: FontWeight.w700,
@@ -395,7 +409,7 @@ class _LoginPageState extends State<LoginPage> {
                             ),
                             SizedBox(height: 4),
                             Text(
-                              'Log in to start scanning products and shelves.',
+                              'Please login to continue to your account.',
                               style: TextStyle(
                                 fontSize: 13,
                                 color: AppTheme.textColorSecondary,
@@ -503,7 +517,7 @@ class _LoginPageState extends State<LoginPage> {
                     keyboardType: TextInputType.emailAddress,
                     textInputAction: TextInputAction.next,
                     decoration: InputDecoration(
-                      hintText: 'email@gmail.com',
+                      hintText: 'Enter your email address',
                       hintStyle: const TextStyle(color: Colors.grey),
                       prefixIcon: const Icon(Icons.email_outlined, size: 18),
                       enabledBorder: OutlineInputBorder(
@@ -526,16 +540,20 @@ class _LoginPageState extends State<LoginPage> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'Password',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.textColorPrimary,
+                      const Flexible(
+                        child: Text(
+                          'Password',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.textColorPrimary,
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 8),
                       GestureDetector(
-                        onTap: _isBusy ? null : _openForgotPasswordDialog,
+                        onTap: _isSubmitting ? null : _openForgotPasswordDialog,
                         child: const Text(
                           'Forgot password?',
                           style: TextStyle(
@@ -588,7 +606,7 @@ class _LoginPageState extends State<LoginPage> {
                   SizedBox(
                     height: 48,
                     child: ElevatedButton(
-                      onPressed: _isBusy ? null : _login,
+                      onPressed: _isSubmitting ? null : _login,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF162B49),
                         foregroundColor: Colors.white,
@@ -633,7 +651,9 @@ class _LoginPageState extends State<LoginPage> {
                   SizedBox(
                     height: 48,
                     child: OutlinedButton(
-                      onPressed: _isBusy ? null : _loginWithGoogle,
+                      onPressed: (_isSubmitting || _isGoogleSubmitting)
+                          ? null
+                          : _loginWithGoogle,
                       style: OutlinedButton.styleFrom(
                         backgroundColor: Colors.white,
                         foregroundColor: AppTheme.textColorPrimary,
@@ -656,11 +676,15 @@ class _LoginPageState extends State<LoginPage> {
                               children: [
                                 _GoogleLogoBadge(),
                                 SizedBox(width: 10),
-                                Text(
-                                  'Continue with Google',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
+                                Flexible(
+                                  child: Text(
+                                    'Continue with Google',
+                                    overflow: TextOverflow.ellipsis,
+                                    softWrap: false,
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -672,21 +696,34 @@ class _LoginPageState extends State<LoginPage> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Text(
-                        'New here? ',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: AppTheme.textColorSecondary,
-                        ),
-                      ),
-                      GestureDetector(
-                        onTap: _isBusy ? null : widget.onOpenSignUp,
-                        child: const Text(
-                          'Create account',
+                      const Flexible(
+                        child: Text(
+                          'New here? ',
+                          overflow: TextOverflow.ellipsis,
+                          softWrap: false,
                           style: TextStyle(
                             fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFFD96B27),
+                            color: AppTheme.textColorSecondary,
+                          ),
+                        ),
+                      ),
+                      Flexible(
+                        child: GestureDetector(
+                          onTap: _isSubmitting
+                              ? null
+                              : () {
+                                  _cancelGoogleSpinner();
+                                  widget.onOpenSignUp?.call();
+                                },
+                          child: const Text(
+                            'Create account',
+                            overflow: TextOverflow.ellipsis,
+                            softWrap: false,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFFD96B27),
+                            ),
                           ),
                         ),
                       ),

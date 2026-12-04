@@ -1,4 +1,5 @@
 import 'package:aral_project/Admin/DashboardPage/admin_dashboard.dart';
+import 'package:aral_project/Admin/ImportPage/import_items_page.dart';
 import 'package:aral_project/Admin/ReportsPage/reports_page.dart';
 import 'package:aral_project/Admin/StaffPage/staff_page.dart';
 import 'package:aral_project/Admin/TransactionPage/all_transactions.dart';
@@ -33,6 +34,13 @@ class _AdminRoutingState extends State<AdminRouting> {
     setState(() {
       _currentIndex = index;
     });
+  }
+
+  /// "Import items" in the side menu: opens the Import page on top of the tabs.
+  void _openImport() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const ImportItemsPage()),
+    );
   }
 
   final List<String> _titles = [
@@ -77,7 +85,7 @@ class _AdminRoutingState extends State<AdminRouting> {
           const SizedBox(width: 10),
         ],
       ),
-      endDrawer: EndDrawerMenu(),
+      endDrawer: EndDrawerMenu(isAdmin: true, onOpenImport: _openImport),
       body: screens[_currentIndex],
 
       bottomNavigationBar: BottomNavigationBar(
