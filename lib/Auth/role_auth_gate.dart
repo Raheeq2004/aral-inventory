@@ -1,5 +1,4 @@
-import 'package:aral_project/Auth/login_page.dart';
-import 'package:aral_project/Auth/sign_up_page.dart';
+import 'package:aral_project/Auth/auth_page.dart';
 import 'package:aral_project/Auth/staff_auth_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -22,12 +21,12 @@ class RoleAuthGate extends StatefulWidget {
 
 class _RoleAuthGateState extends State<RoleAuthGate> {
   late final StaffAuthService _auth = widget.authService ?? StaffAuthService();
+
   // Must be created once. `authStateChanges` returns a NEW stream on every
   // call; passing it straight into StreamBuilder would re-subscribe on every
-  // rebuild, flash the spinner, and destroy the Login/SignUp page state.
+  // rebuild, flash the spinner, and destroy the AuthPage state.
   late final Stream<User?> _authStream = _auth.authStateChanges;
 
-  bool _showSignUp = false;
   String? _loadedUid;
   Future<StaffProfile?>? _profileFuture;
 
@@ -43,6 +42,11 @@ class _RoleAuthGateState extends State<RoleAuthGate> {
     _loadedUid = null;
     _profileFuture = null;
   }
+
+  Widget _authPage() => AuthPage(
+    authService: _auth,
+    onApprovedLogin: () => setState(_resetCachedProfile),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -63,23 +67,11 @@ class _RoleAuthGateState extends State<RoleAuthGate> {
             final user = _auth.currentUser == null ? null : authSnapshot.data;
 
             // While a sign-up / login is running, Firebase briefly holds a
-            // signed-in session. Ignore it so the Login/SignUp page keeps its
-            // state and can show "Request sent" or the approval banners.
+            // signed-in session. Ignore it so AuthPage keeps its state and
+            // can show "Request sent" or the approval banners.
             if (user == null || flowBusy) {
               if (user == null) _resetCachedProfile();
-
-              if (_showSignUp) {
-                return SignUpPage(
-                  authService: _auth,
-                  onGoToLogin: () => setState(() => _showSignUp = false),
-                );
-              }
-
-              return LoginPage(
-                authService: _auth,
-                onApprovedLogin: () => setState(() => _resetCachedProfile()),
-                onOpenSignUp: () => setState(() => _showSignUp = true),
-              );
+              return _authPage();
             }
 
             return FutureBuilder<StaffProfile?>(
@@ -101,12 +93,7 @@ class _RoleAuthGateState extends State<RoleAuthGate> {
                       _auth.signOut();
                     }
                   });
-                  return LoginPage(
-                    authService: _auth,
-                    onApprovedLogin: () =>
-                        setState(() => _resetCachedProfile()),
-                    onOpenSignUp: () => setState(() => _showSignUp = true),
-                  );
+                  return _authPage();
                 }
 
                 return profile.role == StaffRole.admin

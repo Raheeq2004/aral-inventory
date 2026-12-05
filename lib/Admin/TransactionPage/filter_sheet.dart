@@ -338,9 +338,8 @@ class _FilterBottonSheetContentState extends State<FilterBottonSheetContent> {
                       fontWeight: FontWeight.w500,
                     ),
                     hintText: 'e.g. 6.5',
-                    hintStyle: const TextStyle(
-                      color: AppTheme.textColorSecondary,
-                    ),
+                    hintStyle: const TextStyle(color: Colors.grey),
+
                     suffixText: 'm',
                     suffixStyle: const TextStyle(
                       color: AppTheme.textColorSecondary,

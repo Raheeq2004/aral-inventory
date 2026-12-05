@@ -317,9 +317,7 @@ class _ApprovedTab extends StatelessWidget {
         ? null
         : WorkerStats.byWorker(list);
 
-    final active = staff.approved
-        .where((m) => m.status == StaffStatus.approved)
-        .length;
+    staff.approved.where((m) => m.status == StaffStatus.approved).length;
 
     return _StaffListView(
       members: staff.approved,
@@ -380,8 +378,7 @@ class _StaffListView extends StatelessWidget {
     required this.emptyIcon,
     required this.emptyText,
     required this.itemBuilder,
-    this.header,
-  });
+  }) : header = null;
 
   final List<StaffMember> members;
   final bool isLoading;
