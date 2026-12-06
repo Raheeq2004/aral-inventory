@@ -3,90 +3,235 @@ import 'package:flutter/material.dart';
 /// `class AppTheme` only groups things together.
 /// Everything inside is `static` → it belongs to the CLASS itself,
 /// so we use it WITHOUT creating an object:  AppTheme.primaryColor
+///
+/// THE RULE OF THE PROJECT (design system v2):
+///   Page files never write a colour, a font size, a corner radius or an
+///   animation time by hand. They read them from HERE.
+///   Want a new look? Add a token here first, then use it in the page.
+///
+/// WHY keep the old names (primaryColor, secondaryColor …)?
+///   Dozens of pages already use them. If we keep the NAMES and only change
+///   the VALUES, the whole app re-colours itself and nothing breaks.
 class AppTheme {
   // -------------------------------------------------------------------
-  // 1) COLOR PALETTE
-  // `static const` = one fixed value, created before the app runs,
-  // shared by the whole app.
-  // Color(0xFF1F3A5F): 0xFF = fully opaque, 1F3A5F = the hex color.
+  // 1) COLOUR RAMPS (the raw ingredients, sampled from the ARAL logo)
+  // A "ramp" = one colour in 7 shades, 50 = lightest … 900 = darkest.
+  // Pages should NOT use these directly; they use the named roles in
+  // section 2. The ramps exist so the roles can be defined from them.
+  // `static const Color(0xFF0C7059)`: 0xFF = fully opaque, 0C7059 = hex.
   // -------------------------------------------------------------------
 
-  // --- Main (navy) ---
-  static const Color primaryColor = Color(0xFF1F3A5F); // navy (matches Figma)
-  static const Color primaryContainer = Color(0xFFD6E3F7); // light blue tint
-  static const Color onPrimaryContainer = Color(
-    0xFF0B1F3A,
-  ); // text on light blue
+  // Green: 500 is the logo green.
+  static const Color green50 = Color(0xFFE8F8F3);
+  static const Color green100 = Color(0xFFC4EEE1);
+  static const Color green300 = Color(0xFF6AD6B8);
+  static const Color green500 = Color(0xFF18B890); // logo green
+  static const Color green700 = Color(0xFF0C7059);
+  static const Color green800 = Color(0xFF094F40);
+  static const Color green900 = Color(0xFF06332A);
 
-  // --- Accent (burnt orange) ---
-  static const Color secondaryColor = Color(0xFFC2531C); // burnt orange
-  static const Color secondaryContainer = Color(0xFFFCE1D0); // light peach
-  static const Color onSecondaryContainer = Color(0xFF7A2E0E); // text on peach
+  // Graphite: 700 is the logo stripes.
+  static const Color graphite50 = Color(0xFFF5F6F7);
+  static const Color graphite100 = Color(0xFFE7E9EB);
+  static const Color graphite300 = Color(0xFFB6BABF);
+  static const Color graphite500 = Color(0xFF6B7076);
+  static const Color graphite700 = Color(0xFF38383C); // logo stripes
+  static const Color graphite800 = Color(0xFF26272A);
+  static const Color graphite900 = Color(0xFF17181A);
 
-  // --- Backgrounds & text (unchanged) ---
-  static const Color backgroundColor = Color(
-    0xFFF8FAFC,
-  ); // light off-white/grey
+  // -------------------------------------------------------------------
+  // 2) COLOUR ROLES (what pages use)
+  // Same names as before → only the values changed (navy/orange → green).
+  //
+  // CONTRAST RULE: white text on green500 is only 2.5 : 1 (too low).
+  //   • green700 = buttons, selected tabs, green text   (white on it = 6 : 1)
+  //   • green500 (accentColor) = fills, indicators, gradients ONLY
+  // -------------------------------------------------------------------
+
+  // --- Main (was navy) ---
+  static const Color primaryColor = green700;
+  static const Color primaryContainer = green100; // selected pill / tint
+  static const Color onPrimaryContainer = green900; // text on that tint
+
+  // --- Accent (was burnt orange) ---
+  // secondaryColor is used in ~50 places for ICONS, TEXT, BORDERS and
+  // SELECTED states. Those need to be READABLE, so for now it is green 700
+  // (the same as primary). Nothing becomes pale or unreadable.
+  // The pale logo green is available as `accentColor` below, and each page
+  // round moves the decorative bits (indicators, progress, highlights) to it.
+  static const Color secondaryColor = green700;
+  static const Color accentColor = green500; // logo green: fills/indicators only
+  static const Color secondaryContainer = green50; // soft tinted surfaces
+  static const Color onSecondaryContainer = green800; // text on that tint
+
+  // --- Backgrounds & text ---
+  static const Color backgroundColor = graphite50;
   static const Color surfaceColor = Colors.white;
-  static const Color textColorPrimary = Color(0xFF0F172A);
-  static const Color textColorSecondary = Color(0xFF64748B);
-  static const Color borderColor = Color(0xFFE2E8F0);
+  static const Color textColorPrimary = graphite900;
+  static const Color textColorSecondary = graphite500;
+  static const Color borderColor = graphite100;
 
-  // --- Status colors (meaning, not decoration) ---
-  static const Color successColor = Color(0xFF1E7A3C); // IN, synced, online
-  static const Color errorColor = Color(0xFFBA1A1A); // OUT, errors, offline
+  // --- Status colours (meaning, not decoration) ---
+  // RULE (decided with the team, option A):
+  //   • The bright logo green (accentColor) is BRAND: buttons, indicators.
+  //   • successColor is a deep FOREST green: it is the only "good" green.
+  //     It appears ONLY as: a "+" quantity, the border of an Active chip.
+  //   • errorColor appears ONLY as: a "-" quantity, the border of an
+  //     Inactive chip, and real errors (message border + icon).
+  //   • Neither colour is ever used as a big filled area.
+  // Because forest (hue 140, dark) and logo green (hue 166, bright) differ
+  // in LIGHTNESS, they can't be confused. Numbers always carry a "+" / "-"
+  // sign, so colour is never the only clue (colour-blind friendly).
+  static const Color successColor = Color(0xFF14532D); // "+" numbers, Active
+  static const Color errorColor = Color(0xFFBA1A1A); // "-" numbers, errors
 
-  // Soft tints of the status colors (chips, icon bubbles, card accents).
+  // Soft tints of the status colours (chips, icon bubbles, card accents).
   static const Color successContainer = Color(0xFFE0F2E6);
   static const Color errorContainer = Color(0xFFFBE4E4);
 
-  // Grey for a DEACTIVATED worker on the Staff page (name, avatar, empty
-  // icons). Used with borderColor as its light background.
-  static const Color greyColor = Color(0xFF94A3B8);
+  // Grey for a DEACTIVATED worker or a disabled thing. Not for readable text.
+  static const Color greyColor = graphite300;
 
-  // Dark amber → text + icons on yellow backgrounds (readable, not bright).
+  // YELLOW = "waiting / needs attention" (Pending staff, offline banner,
+  // items waiting to sync).
+  //   warningColor     → dark amber for TEXT and ICONS on yellow (readable)
+  //   warningContainer → the pale yellow fill of a chip / banner
+  //   warningBorder    → the stronger yellow outline (and badge fill)
   static const Color warningColor = Color(0xFF7A6000);
-  // Soft cream background (was #FFF0B8, too bright next to the red card).
-  static const Color warningContainer = Color(0xFFFFF8E6);
-  // NEW: a thin border around the cream box so it's still visible
-  // on the light page background (#F8FAFC) without being loud.
-  static const Color warningBorder = Color(0xFFF2DFA6);
+  static const Color warningContainer = Color(0xFFFFF6D6);
+  static const Color warningBorder = Color(0xFFD9A800);
 
-  // Light backgrounds for status chips / tiles (Import page design).
-  static const Color onSuccessContainer = Color(0xFF17642F); // text on it
-  // --- Gradients (match the "Gradients" row in Figma) ---
+  // Text on the success tint (Import page chips / tiles).
+  static const Color onSuccessContainer = Color(0xFF17642F);
+
+  // -------------------------------------------------------------------
+  // 3) GRADIENTS: ONE colour in different shades (no second hue)
   //
   // LinearGradient = a smooth blend between colours along a line.
   //   begin / end → the direction of that line.
-  //     topLeft → bottomRight = diagonal (135° in Figma).
-  //   colors → the colours, in order along the line.
-  //   stops  → WHERE each colour sits on the line (0.0 = start, 1.0 = end).
-  //            Must have the same number of items as `colors`.
+  //   colors      → the colours, in order along the line.
+  //   stops       → WHERE each colour sits (0.0 = start, 1.0 = end); needs
+  //                 the same number of items as `colors`.
   //
-  // `static const` works because every part (Alignment, Color, numbers) is
-  // a constant → Flutter creates the gradient ONCE and reuses it.
-  //
-  // Use it in any box:  BoxDecoration(gradient: AppTheme.peachGradient)
+  // WHERE gradients are allowed: splash, login header, drawer header, ONE
+  // hero card per screen. NEVER behind lists, tables, forms or reports.
+  // -------------------------------------------------------------------
 
-  /// Strong orange: the splash logo.
-  static const LinearGradient sunriseGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFFF7A35C), Color(0xFFE06A2B), Color(0xFFB0461A)],
-    stops: [0.0, 0.45, 1.0],
+  /// Dark green, top to bottom. White text/logo on it.
+  /// (Splash, login header, drawer header.)
+  static const LinearGradient brandGradient = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [green900, green800, green700],
+    stops: [0.0, 0.5, 1.0],
   );
 
-  /// Light peach: the admin dashboard hero card.
-  /// It's light → put DARK text on it (onSecondaryContainer), not white.
-  static const LinearGradient peachGradient = LinearGradient(
+  /// Mid green, diagonal. White text on it.
+  static const LinearGradient heroGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFFFFE3CC), Color(0xFFF9BE8E), Color(0xFFF3A26C)],
-    stops: [0.0, 0.65, 1.0],
+    colors: [green700, green500],
+    stops: [0.0, 1.0],
+  );
+
+  /// Very light green. Put DARK text on it (onSecondaryContainer).
+  static const LinearGradient tintGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [green50, green100],
+    stops: [0.0, 1.0],
+  );
+
+  // OLD NAMES kept so existing pages still compile. They now point at the
+  // new green gradients. Each page round will switch to the new names, then
+  // these two lines can be deleted.
+  static const LinearGradient sunriseGradient = brandGradient;
+  static const LinearGradient peachGradient = tintGradient;
+
+  // -------------------------------------------------------------------
+  // 4) SHAPE: one radius scale (buttons and fields share the same one)
+  //   sm 8  → fields, buttons, chips
+  //   md 12 → cards, list rows, dialogs
+  //   lg 20 → login sheet, bottom sheets (top corners)
+  //   full  → status badges and avatars only
+  // `Radius.circular(8)` = quarter-circle of radius 8 on a corner.
+  // `BorderRadius.all(...)` = the same radius on all four corners.
+  // -------------------------------------------------------------------
+  static const double radiusSm = 8;
+  static const double radiusMd = 12;
+  static const double radiusLg = 20;
+  static const double radiusFull = 999; // bigger than any box → pill shape
+
+  static const BorderRadius borderRadiusSm = BorderRadius.all(
+    Radius.circular(radiusSm),
+  );
+  static const BorderRadius borderRadiusMd = BorderRadius.all(
+    Radius.circular(radiusMd),
+  );
+  static const BorderRadius borderRadiusLg = BorderRadius.all(
+    Radius.circular(radiusLg),
+  );
+  static const BorderRadius borderRadiusFull = BorderRadius.all(
+    Radius.circular(radiusFull),
   );
 
   // -------------------------------------------------------------------
-  // 2) THE THEME
+  // 5) SPACING: multiples of 4. Use these in EdgeInsets / SizedBox.
+  //   Example:  Padding(padding: EdgeInsets.all(AppTheme.spaceLg))
+  // -------------------------------------------------------------------
+  static const double spaceXs = 4;
+  static const double spaceSm = 8;
+  static const double spaceMd = 12;
+  static const double spaceLg = 16;
+  static const double spaceXl = 24;
+  static const double space2xl = 32;
+
+  // Height of buttons and text fields on phones (44 is the minimum touch
+  // target, 48 is comfortable with gloves in the warehouse).
+  static const double controlHeight = 48;
+
+  // Icon sizes. `sm` sits inside chips, `md` is the normal icon,
+  // `lg` is app-bar / navigation size.
+  static const double iconSm = 16;
+  static const double iconMd = 20;
+  static const double iconLg = 24;
+
+  // Diameter of the round IN / OUT badge (DirectionBadge widget).
+  static const double badgeSm = 28; // dashboard "today" card
+  static const double badgeMd = 44; // list rows
+  static const double badgeLg = 64; // top of the Transaction detail page
+
+  // Line thickness for outlines. Colour-on-border rules use these.
+  static const double borderThin = 1; // cards, fields
+  static const double borderMedium = 1.5; // chips, outlined buttons
+  static const double borderThick = 2; // selected / error outline
+
+  // -------------------------------------------------------------------
+  // 6) MOTION: short, purposeful, never looping forever.
+  // Duration = how long. Curve = how it speeds up / slows down.
+  //   easeOutCubic → starts fast, ends gently (things APPEARING)
+  //   easeInCubic  → starts gently, ends fast (things LEAVING)
+  //   easeInOutCubic → gentle both ends (things MOVING)
+  // Use with implicit widgets, e.g.
+  //   AnimatedContainer(duration: AppTheme.durBase, curve: AppTheme.easeEnter)
+  // When the phone has "reduce motion" on, pages should use Duration.zero
+  // (check MediaQuery.of(context).disableAnimations).
+  // -------------------------------------------------------------------
+  static const Duration durFast = Duration(milliseconds: 120); // press, ripple
+  static const Duration durBase = Duration(milliseconds: 200); // fades, chips
+  static const Duration durMedium = Duration(milliseconds: 300); // pages, sheets
+  static const Duration durSlow = Duration(milliseconds: 500); // splash, count-up
+  // One full slow "breath" of a background (glow brightening and fading,
+  // soft colour patches drifting). Used ONLY on the splash screen, and only
+  // while it is visible. Turned off when the phone has "reduce motion" on.
+  static const Duration durAmbient = Duration(seconds: 12);
+
+  static const Curve easeEnter = Curves.easeOutCubic;
+  static const Curve easeExit = Curves.easeInCubic;
+  static const Curve easeMove = Curves.easeInOutCubic;
+
+  // -------------------------------------------------------------------
+  // 7) THE THEME
   // `static ThemeData get lightTheme` is a GETTER: it looks like a
   // variable (AppTheme.lightTheme) but runs this code and RETURNS a
   // ThemeData object. main.dart passes it to MaterialApp(theme: ...).
@@ -97,10 +242,10 @@ class AppTheme {
       brightness: Brightness.light,
       primaryColor: primaryColor,
       scaffoldBackgroundColor: backgroundColor, // every Scaffold's background
-      // ColorScheme = the named color ROLES Material widgets use
+      // ColorScheme = the named colour ROLES Material widgets use
       // automatically (buttons use `primary`, chips use `secondaryContainer`…).
-      // fromSeed builds a full matching palette from one color, then we
-      // OVERRIDE the roles we care about so they match Figma exactly.
+      // fromSeed builds a full matching palette from one colour, then we
+      // OVERRIDE the roles we care about so they match the design exactly.
       colorScheme: ColorScheme.fromSeed(
         seedColor: primaryColor,
         primary: primaryColor,
@@ -113,82 +258,173 @@ class AppTheme {
         onSecondaryContainer: onSecondaryContainer,
         surface: surfaceColor,
         error: errorColor,
+        // Material 3 normally tints surfaces with the seed colour when
+        // content scrolls under them. Transparent = keep surfaces clean.
+        surfaceTint: Colors.transparent,
       ),
 
-      // --- AppBar: white, navy-dark text, no shadow ---
+      // --- AppBar: white, dark text, no shadow, no scroll tint ---
+      // Title sits on the LEFT (every page the same), 22 bold.
+      // `shape` with a bottom BorderSide = a thin line under the bar, so
+      // the bar is separated from the page without a shadow.
       appBarTheme: const AppBarTheme(
         backgroundColor: surfaceColor,
         foregroundColor: textColorPrimary,
         elevation: 0,
-        centerTitle: true,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        shape: Border(bottom: BorderSide(color: borderColor)),
         titleTextStyle: TextStyle(
           color: textColorPrimary,
-          fontSize: 18,
+          fontSize: 22,
           fontWeight: FontWeight.bold,
         ),
       ),
 
-      // --- Cards: white with a thin border, no shadow ---
+      // --- Cards: white with a thin border, no shadow (radius md = 12) ---
       cardTheme: CardThemeData(
         color: surfaceColor,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: borderRadiusMd,
           side: const BorderSide(color: borderColor, width: 1),
         ),
       ),
 
-      // --- Main buttons: NAVY (orange is only for small accents) ---
+      // --- Main buttons: bright logo green + DARK text, radius sm, 48 high ---
+      // White on bright green is only 2.5 : 1 (hard to read in sunlight);
+      // graphite 900 on it is 7 : 1.
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: primaryColor,
-          foregroundColor: Colors.white,
+          backgroundColor: accentColor,
+          foregroundColor: textColorPrimary,
           elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          minimumSize: const Size(64, controlHeight),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+          shape: RoundedRectangleBorder(borderRadius: borderRadiusSm),
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: primaryColor,
-          foregroundColor: Colors.white,
+          backgroundColor: accentColor,
+          foregroundColor: textColorPrimary,
+          minimumSize: const Size(64, controlHeight),
+          shape: RoundedRectangleBorder(borderRadius: borderRadiusSm),
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        ),
+      ),
+      // Secondary button (e.g. Cancel): white, dark border, dark text.
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: textColorPrimary,
+          minimumSize: const Size(64, controlHeight),
+          side: const BorderSide(color: textColorPrimary, width: borderMedium),
+          shape: RoundedRectangleBorder(borderRadius: borderRadiusSm),
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        ),
+      ),
+      // Text button (e.g. "Forgot password?"): just dark text.
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: textColorPrimary,
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
       ),
 
-      // --- Floating action button (e.g. Export Excel): soft peach ---
-      floatingActionButtonTheme: const FloatingActionButtonThemeData(
+      // --- Floating action button (e.g. Export Excel): soft green tint ---
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: secondaryContainer,
         foregroundColor: onSecondaryContainer,
         elevation: 2,
+        shape: RoundedRectangleBorder(borderRadius: borderRadiusMd),
       ),
 
-      // --- Chips (filters): selected = peach, like Figma ---
+      // --- Chips (filters): selected = soft green tint ---
       chipTheme: ChipThemeData(
         selectedColor: secondaryContainer,
         checkmarkColor: onSecondaryContainer,
         side: const BorderSide(color: borderColor),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        shape: RoundedRectangleBorder(borderRadius: borderRadiusSm),
       ),
 
-      // --- Bottom navigation bar (admin): orange = active tab ---
-      // Before, these colors were hard-coded inside admin_routing.dart.
-      // Now they live HERE, so the bar follows the theme automatically.
-      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-        backgroundColor: Color(0xFFF1F5F9), // light grey bar
-        selectedItemColor: secondaryColor, // active tab = burnt orange
-        unselectedItemColor: Color(0xFF475569), // slate grey
-        selectedIconTheme: IconThemeData(size: 26),
-        unselectedIconTheme: IconThemeData(size: 24),
-        type: BottomNavigationBarType.fixed,
+      // --- Bottom bar (NavigationBar, Material 3) ---
+      // The selected tab gets a soft mint PILL behind its icon and a bold
+      // dark label. Unselected = grey. No green text (low contrast).
+      // WidgetStateProperty.resolveWith = "give me a different value
+      // depending on the widget's state" (here: selected or not).
+      navigationBarTheme: NavigationBarThemeData(
+        height: 72,
+        backgroundColor: backgroundColor,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        indicatorColor: primaryContainer,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final bool selected = states.contains(WidgetState.selected);
+          return TextStyle(
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+            color: selected ? textColorPrimary : textColorSecondary,
+          );
+        }),
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          final bool selected = states.contains(WidgetState.selected);
+          return IconThemeData(
+            size: iconLg,
+            color: selected ? textColorPrimary : textColorSecondary,
+          );
+        }),
       ),
 
-      // --- Loading spinners: navy ---
+      // --- Tabs (e.g. Staff: All / Pending / Active / Inactive) ---
+      // A 3 px bright-green underline under the selected tab; dark label.
+      tabBarTheme: const TabBarThemeData(
+        labelColor: textColorPrimary,
+        unselectedLabelColor: textColorSecondary,
+        indicatorColor: accentColor,
+        dividerColor: borderColor,
+        indicatorSize: TabBarIndicatorSize.tab,
+        labelStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+        unselectedLabelStyle: TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+
+      // --- Loading spinners: green 700 ---
       progressIndicatorTheme: const ProgressIndicatorThemeData(
         color: primaryColor,
       ),
 
-      // --- Text fields: thin border, ORANGE border when focused ---
+      // --- Dialogs: white, radius md ---
+      dialogTheme: DialogThemeData(
+        backgroundColor: surfaceColor,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: borderRadiusMd),
+      ),
+
+      // --- Bottom sheets: white, radius lg on the TOP corners only ---
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: surfaceColor,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(radiusLg)),
+        ),
+      ),
+
+      // --- Snackbars (toasts): dark graphite, floating, radius md ---
+      // Errors are drawn by showAppSnackBar (white + red border).
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: graphite900,
+        contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: borderRadiusMd),
+      ),
+
+      // --- Dividers: the same thin border colour ---
+      dividerTheme: const DividerThemeData(color: borderColor, thickness: 1),
+
+      // --- Text fields: thin border, GREEN border when focused ---
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: surfaceColor,
@@ -197,21 +433,34 @@ class AppTheme {
           vertical: 14,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: borderRadiusSm,
           borderSide: const BorderSide(color: borderColor),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: borderRadiusSm,
           borderSide: const BorderSide(color: borderColor),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: secondaryColor, width: 2),
+          borderRadius: borderRadiusSm,
+          borderSide: const BorderSide(color: primaryColor, width: 2),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: borderRadiusSm,
+          borderSide: const BorderSide(color: errorColor, width: 1.5),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: borderRadiusSm,
+          borderSide: const BorderSide(color: errorColor, width: 2),
         ),
         labelStyle: const TextStyle(color: textColorSecondary),
       ),
 
-      // --- Text styles (unchanged) ---
+      // --- Text styles: six sizes cover every screen ---
+      //   display 32 · headline 24 · title 18 · body 16 · label 14 · caption 12
+      // displayMedium / displaySmall keep their old sizes (28 / 24) so the
+      // pages that already use them do not move.
+      // ThemeData MERGES this with Flutter's defaults, so styles we do not
+      // list here still exist.
       textTheme: const TextTheme(
         displayLarge: TextStyle(
           fontSize: 32,
@@ -228,6 +477,24 @@ class AppTheme {
           fontWeight: FontWeight.bold,
           color: textColorPrimary,
         ),
+        // NEW: headline = page titles, title = card/section titles.
+        headlineMedium: TextStyle(
+          fontSize: 24,
+          fontWeight: FontWeight.bold,
+          color: textColorPrimary,
+        ),
+        titleLarge: TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+          color: textColorPrimary,
+        ),
+        titleMedium: TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          color: textColorPrimary,
+        ),
+        // NEW: label = buttons, chips, tabs.
+        labelLarge: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         bodyLarge: TextStyle(fontSize: 16, color: textColorPrimary),
         bodyMedium: TextStyle(fontSize: 14, color: textColorSecondary),
         bodySmall: TextStyle(fontSize: 12, color: textColorSecondary),
