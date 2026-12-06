@@ -2,8 +2,11 @@ import 'dart:async';
 
 import 'package:aral_project/Auth/auth_widgets.dart';
 import 'package:aral_project/Auth/staff_auth_service.dart';
+import 'package:aral_project/SharedComponents/app_snackbar.dart';
+import 'package:aral_project/Theme/theme.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// One page for both "Log in" and "Sign up".
 ///
@@ -27,11 +30,13 @@ class AuthPage extends StatefulWidget {
 }
 
 class _AuthPageState extends State<AuthPage>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
+  // TickerProviderStateMixin (not Single...) because this page owns TWO
+  // animation controllers: the mode switch and the opening.
   StaffAuthService get _auth => widget.authService;
 
-  // 0 = login, 1 = sign up. One controller drives the wave, the tab colors
-  // and the show/hide of the sign-up-only fields, so they always stay in sync.
+  // 0 = login, 1 = sign up. One controller drives the switch thumb and the
+  // show/hide of the sign-up-only fields, so they always stay in sync.
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 560),
@@ -41,6 +46,14 @@ class _AuthPageState extends State<AuthPage>
     parent: _controller,
     curve: Curves.easeInOutCubic,
   );
+
+  // The opening: header parts, then the switch, the fields, the buttons
+  // appear one after another (see AuthTiming in auth_widgets.dart).
+  late final AnimationController _intro = AnimationController(
+    vsync: this,
+    duration: AuthTiming.timeline.duration,
+  );
+  bool _introStarted = false;
 
   // Shared controllers (kept across mode switches).
   final _emailCtrl = TextEditingController();
@@ -80,7 +93,21 @@ class _AuthPageState extends State<AuthPage>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_introStarted) return; // run only the first time
+    _introStarted = true;
+    // The phone's "reduce motion" setting: show everything at once.
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _intro.value = 1.0;
+    } else {
+      _intro.forward();
+    }
+  }
+
+  @override
   void dispose() {
+    _intro.dispose();
     _controller.dispose();
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
@@ -137,8 +164,7 @@ class _AuthPageState extends State<AuthPage>
   }
 
   void _showSnack(String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    showAppSnackBar(context, message, isError: true);
   }
 
   // ── Results shared by email and Google flows ───────────────────────────────
@@ -367,210 +393,268 @@ class _AuthPageState extends State<AuthPage>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 300),
-        layoutBuilder: (current, previous) => Stack(
-          fit: StackFit.passthrough,
-          children: [...previous, if (current != null) current],
+    // The header is dark, so the phone's status-bar icons must be light.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        // The light page colour: the wave in the header is cut in this colour.
+        backgroundColor: AppTheme.backgroundColor,
+        body: AnimatedSwitcher(
+          duration: AppTheme.durMedium,
+          layoutBuilder: (current, previous) => Stack(
+            fit: StackFit.passthrough,
+            children: [...previous, if (current != null) current],
+          ),
+          child: _requestSent
+              ? AuthRequestSentView(
+                  key: const ValueKey('sent'),
+                  email: _submittedEmail,
+                  onGoToLogin: _goToLoginFromRequestSent,
+                )
+              : _buildForm(),
         ),
-        child: _requestSent
-            ? AuthRequestSentView(
-                key: const ValueKey('sent'),
-                email: _submittedEmail,
-                onGoToLogin: _goToLoginFromRequestSent,
-              )
-            : _buildForm(),
       ),
     );
   }
 
   Widget _buildForm() {
     final busy = _isSubmitting;
+    final TextTheme text = Theme.of(context).textTheme;
 
-    return SingleChildScrollView(
+    // CustomScrollView + SliverFillRemaining: the page scrolls when the
+    // keyboard or a long form needs it, and otherwise the light sheet simply
+    // stretches down to the bottom of the screen.
+    return CustomScrollView(
       key: const ValueKey('form'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AuthHeader(
-            mode: _mode,
-            progress: _progress,
-            onModeSelected: _switchMode,
-          ),
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: AuthLayout.maxWidth),
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-                  child: Form(
-                    key: _formKey,
-                    autovalidateMode: _autovalidate,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        AuthBannerSlot(data: _banner),
-
-                        // Sign-up only: name fields + "Your account" label.
-                        AuthCollapsible(
-                          animation: _progress,
+      physics: const ClampingScrollPhysics(),
+      slivers: [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AuthHeader(
+                title: _isLogin ? 'Welcome back' : 'Create your account',
+                subtitle: _isLogin
+                    ? 'Sign in to continue managing your inventory.'
+                    : 'Join ARAL and start managing your inventory.',
+                intro: _intro,
+                progress: _progress,
+                onModeSelected: _switchMode,
+              ),
+              Expanded(
+                child: AuthBody(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // ── Fields ──
+                      AuthReveal(
+                        intro: _intro,
+                        startMs: AuthTiming.fields,
+                        child: Form(
+                          key: _formKey,
+                          autovalidateMode: _autovalidate,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              const AuthSectionLabel('Your name'),
-                              const SizedBox(height: 10),
-                              AuthField(
-                                label: 'First name',
-                                controller: _firstCtrl,
-                                hint: 'Enter your first name',
-                                icon: Icons.person_outline,
-                                textInputAction: TextInputAction.next,
-                                validator: _required('Enter your first name'),
-                              ),
-                              const SizedBox(height: 12),
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(
-                                    child: AuthField(
-                                      label: 'Middle name',
-                                      controller: _middleCtrl,
-                                      hint: 'Middle name',
-                                      icon: Icons.person_outline,
+                              AuthBannerSlot(data: _banner),
+
+                              // Sign-up only: the three name fields.
+                              AuthCollapsible(
+                                animation: _progress,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    AuthField(
+                                      label: 'First name',
+                                      controller: _firstCtrl,
+                                      hint: 'Enter your first name',
                                       textInputAction: TextInputAction.next,
                                       validator: _required(
-                                        'Enter your middle name',
+                                        'Enter your first name',
                                       ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: AuthField(
-                                      label: 'Last name',
-                                      controller: _lastCtrl,
-                                      hint: 'Last name',
-                                      icon: Icons.person_outline,
-                                      textInputAction: TextInputAction.next,
-                                      validator: _required(
-                                        'Enter your last name',
-                                      ),
+                                    const SizedBox(height: AppTheme.spaceMd),
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          child: AuthField(
+                                            label: 'Middle name',
+                                            controller: _middleCtrl,
+                                            hint: 'Middle name',
+                                            textInputAction:
+                                                TextInputAction.next,
+                                            validator: _required(
+                                              'Enter your middle name',
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(
+                                          width: AppTheme.spaceMd,
+                                        ),
+                                        Expanded(
+                                          child: AuthField(
+                                            label: 'Last name',
+                                            controller: _lastCtrl,
+                                            hint: 'Last name',
+                                            textInputAction:
+                                                TextInputAction.next,
+                                            validator: _required(
+                                              'Enter your last name',
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 18),
-                              const AuthSectionLabel('Your account'),
-                              const SizedBox(height: 10),
-                            ],
-                          ),
-                        ),
-
-                        // Shared fields.
-                        AuthField(
-                          label: 'Email',
-                          controller: _emailCtrl,
-                          hint: 'Enter your email address',
-                          icon: Icons.email_outlined,
-                          hasError: _credentialError,
-                          keyboardType: TextInputType.emailAddress,
-                          textInputAction: TextInputAction.next,
-                          validator: _validateEmail,
-                        ),
-                        const SizedBox(height: 12),
-                        AuthField(
-                          label: 'Password',
-                          controller: _passwordCtrl,
-                          hint: _isLogin
-                              ? 'Enter your password'
-                              : 'Create a password',
-                          icon: Icons.lock_outline,
-                          isPassword: true,
-                          hasError: _credentialError,
-                          textInputAction: _isLogin
-                              ? TextInputAction.done
-                              : TextInputAction.next,
-                          onSubmitted: _isLogin ? (_) => _submit() : null,
-                          validator: _validatePassword,
-                          labelTrailing: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 180),
-                            child: _isLogin
-                                ? AuthTextLink(
-                                    key: const ValueKey('forgot'),
-                                    text: 'Forgot password?',
-                                    onTap: busy ? null : _openForgotPassword,
-                                  )
-                                : const SizedBox.shrink(
-                                    key: ValueKey('no-forgot'),
-                                  ),
-                          ),
-                        ),
-
-                        // Sign-up only: strength bar + confirm password.
-                        AuthCollapsible(
-                          animation: _progress,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              const SizedBox(height: 8),
-                              AuthPasswordStrength(controller: _passwordCtrl),
-                              const SizedBox(height: 12),
-                              AuthField(
-                                label: 'Confirm password',
-                                controller: _confirmCtrl,
-                                hint: 'Re-enter your password',
-                                icon: Icons.lock_outline,
-                                isPassword: true,
-                                textInputAction: TextInputAction.done,
-                                onSubmitted: (_) => _submit(),
-                                validator: _validateConfirm,
-                              ),
-                            ],
-                          ),
-                        ),
-
-                        const SizedBox(height: 20),
-                        AuthPrimaryButton(
-                          label: _isLogin ? 'Log in' : 'Create account',
-                          showArrow: true,
-                          loading: busy,
-                          onPressed: _submit,
-                        ),
-                        const SizedBox(height: 16),
-                        const AuthDivider(),
-                        const SizedBox(height: 16),
-                        AuthGoogleButton(
-                          label: _isLogin
-                              ? 'Continue with Google'
-                              : 'Sign up with Google',
-                          loading: _isGoogleSubmitting,
-                          onPressed: (busy || _isGoogleSubmitting)
-                              ? null
-                              : _google,
-                        ),
-                        const SizedBox(height: 16),
-                        AuthFooterLink(
-                          prompt: _isLogin
-                              ? 'New here?'
-                              : 'Already have an account?',
-                          action: _isLogin ? 'Create account' : 'Log in',
-                          onTap: busy
-                              ? null
-                              : () => _switchMode(
-                                  _isLogin ? AuthMode.signUp : AuthMode.login,
+                                    const SizedBox(height: AppTheme.spaceMd),
+                                  ],
                                 ),
+                              ),
+
+                              // Shared fields.
+                              AuthField(
+                                label: 'Email',
+                                controller: _emailCtrl,
+                                hint: 'Enter your email address',
+                                hasError: _credentialError,
+                                keyboardType: TextInputType.emailAddress,
+                                textInputAction: TextInputAction.next,
+                                validator: _validateEmail,
+                              ),
+                              const SizedBox(height: AppTheme.spaceMd),
+                              AuthField(
+                                label: 'Password',
+                                controller: _passwordCtrl,
+                                hint: _isLogin
+                                    ? 'Enter your password'
+                                    : 'Create a password',
+                                isPassword: true,
+                                hasError: _credentialError,
+                                textInputAction: _isLogin
+                                    ? TextInputAction.done
+                                    : TextInputAction.next,
+                                onSubmitted: _isLogin
+                                    ? (_) => _submit()
+                                    : null,
+                                validator: _validatePassword,
+                                labelTrailing: AnimatedSwitcher(
+                                  duration: AppTheme.durBase,
+                                  child: _isLogin
+                                      ? AuthTextLink(
+                                          key: const ValueKey('forgot'),
+                                          text: 'Forgot password?',
+                                          onTap: busy
+                                              ? null
+                                              : _openForgotPassword,
+                                        )
+                                      : const SizedBox.shrink(
+                                          key: ValueKey('no-forgot'),
+                                        ),
+                                ),
+                              ),
+
+                              // Sign-up only: strength bar + confirm password.
+                              AuthCollapsible(
+                                animation: _progress,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    const SizedBox(height: AppTheme.spaceSm),
+                                    AuthPasswordStrength(
+                                      controller: _passwordCtrl,
+                                    ),
+                                    const SizedBox(height: AppTheme.spaceMd),
+                                    AuthField(
+                                      label: 'Confirm password',
+                                      controller: _confirmCtrl,
+                                      hint: 'Re-enter your password',
+                                      isPassword: true,
+                                      textInputAction: TextInputAction.done,
+                                      onSubmitted: (_) => _submit(),
+                                      validator: _validateConfirm,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ],
-                    ),
+                      ),
+
+                      // ── Buttons ──
+                      AuthReveal(
+                        intro: _intro,
+                        startMs: AuthTiming.actions,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const SizedBox(height: AppTheme.spaceXl),
+                            AuthPrimaryButton(
+                              label: _isLogin ? 'Log in' : 'Create account',
+                              showArrow: true,
+                              loading: busy,
+                              onPressed: _submit,
+                            ),
+
+                            // Sign-up only: tell the person what happens next.
+                            AuthCollapsible(
+                              animation: _progress,
+                              child: Padding(
+                                padding: const EdgeInsets.only(
+                                  top: AppTheme.spaceMd,
+                                ),
+                                child: Text(
+                                  'An admin approves new accounts before first use.',
+                                  textAlign: TextAlign.center,
+                                  style: text.bodySmall?.copyWith(
+                                    color: AppTheme.textColorSecondary,
+                                  ),
+                                ),
+                              ),
+                            ),
+
+                            const SizedBox(height: AppTheme.spaceLg),
+                            const AuthDivider(),
+                            const SizedBox(height: AppTheme.spaceLg),
+                            AuthGoogleButton(
+                              label: _isLogin
+                                  ? 'Continue with Google'
+                                  : 'Sign up with Google',
+                              loading: _isGoogleSubmitting,
+                              onPressed: (busy || _isGoogleSubmitting)
+                                  ? null
+                                  : _google,
+                            ),
+                            const SizedBox(height: AppTheme.spaceMd),
+                            AuthFooterLink(
+                              prompt: _isLogin
+                                  ? 'New here?'
+                                  : 'Already have an account?',
+                              action: _isLogin ? 'Create account' : 'Log in',
+                              onTap: busy
+                                  ? null
+                                  : () => _switchMode(
+                                      _isLogin
+                                          ? AuthMode.signUp
+                                          : AuthMode.login,
+                                    ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

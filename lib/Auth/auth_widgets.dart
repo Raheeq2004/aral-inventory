@@ -1,196 +1,379 @@
 import 'dart:math' as math;
 
+import 'package:aral_project/Landing/aral_logo.dart';
+import 'package:aral_project/SharedComponents/staged_reveal.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Shared tokens
+// THE PIECES OF THE LOG IN / SIGN UP PAGES  ·  design "A"
+//
+//   ┌──────────────────────────┐
+//   │  dark green header       │  logo, ARAL INVENTORY, title, sentence
+//   │   ╭──╮  Log in | Sign up │  a wave; the crest slides under the tab
+//   │──╯  ╰───────────────────│
+//   │  light page              │  fields, buttons, Google, footer link
+//   └──────────────────────────┘
+//
+// Colours, radii and sizes all come from AppTheme. The logic (what happens
+// when you press a button) stays in auth_page.dart.
 // ─────────────────────────────────────────────────────────────────────────────
-
-abstract final class AuthColors {
-  static const navy = Color(0xFF162B49);
-  static const orange = Color(0xFFD96B27);
-  static const pageBackground = Color(0xFFF4F6FA);
-}
 
 enum AuthMode { login, signUp }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Layout
-// ─────────────────────────────────────────────────────────────────────────────
-
 abstract final class AuthLayout {
-  /// Content (and the wave) is capped to this width on wide screens; the navy
-  /// header background still spans the full width.
+  /// On wide screens the content is capped to this width; the dark header
+  /// background still spans the full width.
   static const double maxWidth = 480;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Header with curved Log in / Sign up switcher
-// ─────────────────────────────────────────────────────────────────────────────
+/// When each part of the page appears, in milliseconds from the start of the
+/// opening (same idea and same rhythm as the splash screen).
+abstract final class AuthTiming {
+  static const RevealTimeline timeline = RevealTimeline(1700);
 
-class AuthHeader extends StatelessWidget {
-  const AuthHeader({
+  static const int logo = 0;
+  static const int name = 150;
+  static const int title = 300;
+  static const int switcher = 500;
+  static const int fields = 650;
+  static const int actions = 850;
+
+  /// How long ONE part takes to fade in.
+  static const int part = 600;
+}
+
+/// Fades a part of the page in, at one of the moments in [AuthTiming].
+/// `intro` is the controller that counts 0 → 1 over AuthTiming.timeline.
+class AuthReveal extends StatelessWidget {
+  const AuthReveal({
     super.key,
-    required this.mode,
-    required this.progress,
-    required this.onModeSelected,
+    required this.intro,
+    required this.startMs,
+    required this.child,
+    this.rise = AppTheme.spaceMd,
   });
 
-  /// Current mode (drives the title text).
-  final AuthMode mode;
-
-  /// 0 = login, 1 = sign up. Drives the wave, ripple and tab colors.
-  final Animation<double> progress;
-  final ValueChanged<AuthMode> onModeSelected;
-
-  static const double _tabsHeight = 56;
+  final Animation<double> intro;
+  final int startMs;
+  final double rise;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final isLogin = mode == AuthMode.login;
+    return StagedReveal.ms(
+      animation: intro,
+      timeline: AuthTiming.timeline,
+      startMs: startMs,
+      durationMs: AuthTiming.part,
+      rise: rise,
+      child: child,
+    );
+  }
+}
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ColoredBox(
-          color: AuthColors.navy,
-          child: SafeArea(
-            bottom: false,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: AuthLayout.maxWidth,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 10),
-                  child: Row(
-                    children: [
-                      const _LogoTile(),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 260),
-                          layoutBuilder: (current, previous) => Stack(
-                            alignment: Alignment.centerLeft,
-                            children: [
-                              ...previous,
-                              if (current != null) current,
-                            ],
-                          ),
-                          child: Column(
-                            key: ValueKey(mode),
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Text(
-                                'ARAL INVENTORY',
-                                style: TextStyle(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 1.4,
-                                  color: AuthColors.orange,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                isLogin
-                                    ? 'Welcome back'
-                                    : 'Create your account',
-                                style: const TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                isLogin
-                                    ? 'Sign in to continue managing your inventory.'
-                                    : 'Join ARAL and start managing your inventory.',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.white70,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        SizedBox(
-          height: _tabsHeight,
-          child: AnimatedBuilder(
-            animation: progress,
-            builder: (context, _) {
-              final p = progress.value;
-              return Stack(
-                children: [
-                  Positioned.fill(child: CustomPaint(painter: _WavePainter(p))),
-                  Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: AuthLayout.maxWidth,
+// ─────────────────────────────────────────────────────────────────────────────
+// Header: ONE dark green surface with the logo, the title and a wavy edge
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// The top of the page. It is a single surface:
+///   • a dark gradient (graphite at the top → deep green at the bottom),
+///     with a green glow behind the logo,
+///   • the logo, "ARAL INVENTORY", a title and a sentence,
+///   • a wavy bottom edge. The light page is "cut" into the dark surface by
+///     that wave, so the gradient flows behind the tabs without any seam.
+///
+/// If [progress] is given, the "Log in" and "Sign up" tabs sit on the wave and
+/// the wave's crest slides under the chosen tab (0 = Log in, 1 = Sign up).
+/// If [progress] is null there are no tabs: a calm, still wave (used on the
+/// "Request sent" screen).
+class AuthHeader extends StatelessWidget {
+  const AuthHeader({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.intro,
+    this.progress,
+    this.onModeSelected,
+  });
+
+  final String title;
+  final String subtitle;
+
+  /// The opening animation (see AuthTiming).
+  final Animation<double> intro;
+
+  /// 0 = Log in, 1 = Sign up. Null = no tabs.
+  final Animation<double>? progress;
+  final ValueChanged<AuthMode>? onModeSelected;
+
+  static const double _logoSize = 52;
+  static const double _tabsHeight = 56;
+  static const double _plainWaveHeight = 36;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme text = Theme.of(context).textTheme;
+    final Animation<double> p = progress ?? const AlwaysStoppedAnimation(0.5);
+    final double waveHeight = progress == null ? _plainWaveHeight : _tabsHeight;
+
+    return ClipRect(
+      // ClipRect: the glows are bigger than the header; cut them at its edge.
+      child: Stack(
+        children: [
+          // ── Layer 1: the dark gradient and the two green glows ──
+          Positioned.fill(child: _HeaderBackground(progress: p)),
+
+          // ── Layer 2: logo + words, then the wave (and tabs) ──
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // SafeArea keeps the words below the phone's status bar, while
+              // the dark colour above still reaches the top of the screen.
+              SafeArea(
+                bottom: false,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: AuthLayout.maxWidth,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppTheme.spaceXl,
+                        AppTheme.spaceXl,
+                        AppTheme.spaceXl,
+                        AppTheme.spaceXs,
                       ),
                       child: Row(
                         children: [
-                          Expanded(
-                            child: _TabLabel(
-                              label: 'Log in',
-                              color: Color.lerp(
-                                AuthColors.navy,
-                                Colors.white,
-                                p,
-                              )!,
-                              onTap: () => onModeSelected(AuthMode.login),
+                          AuthReveal(
+                            intro: intro,
+                            startMs: AuthTiming.logo,
+                            rise: AppTheme.spaceLg,
+                            child: const AralLogo(
+                              size: _logoSize,
+                              stripeColor: AppTheme.surfaceColor,
                             ),
                           ),
+                          const SizedBox(width: AppTheme.spaceLg),
                           Expanded(
-                            child: _TabLabel(
-                              label: 'Sign up',
-                              color: Color.lerp(
-                                Colors.white,
-                                AuthColors.navy,
-                                p,
-                              )!,
-                              onTap: () => onModeSelected(AuthMode.signUp),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                AuthReveal(
+                                  intro: intro,
+                                  startMs: AuthTiming.name,
+                                  child: Text(
+                                    'ARAL INVENTORY',
+                                    style: text.labelSmall?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: 2,
+                                      color: AppTheme.green300,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: AppTheme.spaceXs),
+                                AuthReveal(
+                                  intro: intro,
+                                  startMs: AuthTiming.title,
+                                  // When the title changes, the old words
+                                  // fade out while the new ones fade in.
+                                  child: AnimatedSwitcher(
+                                    duration: AppTheme.durMedium,
+                                    alignment: Alignment.centerLeft,
+                                    child: Column(
+                                      key: ValueKey(title),
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          title,
+                                          style: text.titleLarge?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                            color: AppTheme.surfaceColor,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          subtitle,
+                                          style: text.bodySmall?.copyWith(
+                                            color: AppTheme.surfaceColor
+                                                .withValues(alpha: 0.72),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ),
                     ),
                   ),
-                ],
-              );
-            },
+                ),
+              ),
+
+              // ── The wave, with the tabs on top of it ──
+              AuthReveal(
+                intro: intro,
+                startMs: AuthTiming.switcher,
+                rise: 0,
+                child: SizedBox(
+                  height: waveHeight,
+                  child: AnimatedBuilder(
+                    animation: p,
+                    builder: (context, _) {
+                      final double v = p.value;
+                      return Stack(
+                        children: [
+                          Positioned.fill(
+                            child: CustomPaint(painter: _WavePainter(v)),
+                          ),
+                          if (progress != null)
+                            Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: AuthLayout.maxWidth,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: _TabLabel(
+                                        label: 'Log in',
+                                        selected: v < 0.5,
+                                        // dark on the light crest → white
+                                        // when the crest moves away
+                                        color: Color.lerp(
+                                          AppTheme.graphite900,
+                                          AppTheme.surfaceColor,
+                                          v,
+                                        )!,
+                                        onTap: () =>
+                                            onModeSelected?.call(AuthMode.login),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: _TabLabel(
+                                        label: 'Sign up',
+                                        selected: v >= 0.5,
+                                        color: Color.lerp(
+                                          AppTheme.surfaceColor,
+                                          AppTheme.graphite900,
+                                          v,
+                                        )!,
+                                        onTap: () => onModeSelected?.call(
+                                          AuthMode.signUp,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ],
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
 
-class _LogoTile extends StatelessWidget {
-  const _LogoTile();
+/// The header's background: graphite → deep green, a big green glow behind
+/// the logo (top-left) and a smaller one under the tab that is NOT selected.
+/// The small glow slides across when the tab changes, together with the wave.
+class _HeaderBackground extends StatelessWidget {
+  const _HeaderBackground({required this.progress});
+
+  final Animation<double> progress;
+
+  /// The deep green at the bottom of the gradient (graphite + a bit of green).
+  static const Color _deepGreen = Color(0xFF0F2A22);
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 46,
-      height: 46,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(13),
-        gradient: AppTheme.sunriseGradient,
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [AppTheme.graphite900, _deepGreen],
+        ),
       ),
-      child: const Icon(Icons.crop_free, color: Colors.white, size: 24),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          // Glow 1: behind the logo.
+          Positioned(
+            left: -70,
+            top: -40,
+            child: const _Glow(size: 280, alpha: 0.38),
+          ),
+          // Glow 2: centred on the bottom edge, following the wave.
+          // LayoutBuilder tells us the width, so we can place it by hand.
+          Positioned.fill(
+            child: LayoutBuilder(
+              builder: (context, box) {
+                return AnimatedBuilder(
+                  animation: progress,
+                  builder: (context, _) {
+                    // t: 0 = left edge … 1 = right edge. It starts on the
+                    // right (under "Sign up") while "Log in" is selected and
+                    // moves to the left when "Sign up" is chosen.
+                    final double t = 0.88 - 0.70 * progress.value;
+                    const double size = 190;
+                    return Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned(
+                          left: box.maxWidth * t - size / 2,
+                          bottom: -size / 2,
+                          child: const _Glow(size: size, alpha: 0.30),
+                        ),
+                      ],
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A soft green circle: opaque green in the middle, clear at the edge.
+class _Glow extends StatelessWidget {
+  const _Glow({required this.size, required this.alpha});
+
+  final double size;
+  final double alpha;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            colors: [
+              AppTheme.accentColor.withValues(alpha: alpha),
+              AppTheme.accentColor.withValues(alpha: 0.0),
+            ],
+          ),
+        ),
+        child: SizedBox(width: size, height: size),
+      ),
     );
   }
 }
@@ -198,11 +381,13 @@ class _LogoTile extends StatelessWidget {
 class _TabLabel extends StatelessWidget {
   const _TabLabel({
     required this.label,
+    required this.selected,
     required this.color,
     required this.onTap,
   });
 
   final String label;
+  final bool selected;
   final Color color;
   final VoidCallback onTap;
 
@@ -210,16 +395,16 @@ class _TabLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
+      selected: selected,
       label: label,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Align(
-          alignment: const Alignment(0, -0.2),
+          alignment: const Alignment(0, 0.2),
           child: Text(
             label,
-            style: TextStyle(
-              fontSize: 14,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
               fontWeight: FontWeight.w600,
               color: color,
             ),
@@ -230,10 +415,13 @@ class _TabLabel extends StatelessWidget {
   }
 }
 
-/// Paints the NAVY area above a wavy edge (the page body below stays plain
-/// white, so there is no white-over-navy seam). The crest slides from under
-/// "Log in" (p = 0) to under "Sign up" (p = 1) while a ripple travels across
-/// the edge, fading out at both ends. Redraws only when [p] changes.
+/// Paints the wavy edge. What it draws is the LIGHT page below the wave (the
+/// dark gradient behind it shows through everywhere else), plus a thin green
+/// line with a soft glow along the edge.
+///   p = 0 → the crest is under "Log in", p = 1 → under "Sign up",
+///   and a small ripple travels along the edge while it moves.
+/// CustomPainter = we draw on a canvas ourselves. It redraws only when `p`
+/// changes (shouldRepaint).
 class _WavePainter extends CustomPainter {
   const _WavePainter(this.p);
 
@@ -241,39 +429,92 @@ class _WavePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    final contentW = math.min(w, AuthLayout.maxWidth);
-    final left = (w - contentW) / 2;
+    final double w = size.width;
+    final double h = size.height;
+    // The content is capped to AuthLayout.maxWidth on wide screens, so the
+    // crest positions are measured inside that centred column.
+    final double contentW = w < AuthLayout.maxWidth ? w : AuthLayout.maxWidth;
+    final double left = (w - contentW) / 2;
 
-    final baseY = h * 0.80;
-    final crestY = h * 0.10;
-    final crestX = left + contentW * (0.25 + 0.5 * p);
-    final reach = contentW * 0.36;
-    final rippleAmp = 4.5 * math.sin(math.pi * p); // 0 at both ends
+    final double baseY = h * 0.80; // the edge, away from the crest
+    final double crestY = h * 0.10; // the edge, at the crest
+    final double crestX = left + contentW * (0.25 + 0.5 * p);
+    final double reach = contentW * 0.36; // how wide the crest is
+    final double rippleAmp = 4.5 * math.sin(math.pi * p); // 0 at both ends
 
-    // Start above the box (overdraw) so it merges with the header block.
-    final path = Path()
-      ..moveTo(0, -2)
-      ..lineTo(w, -2);
-
-    const steps = 72;
-    for (var i = steps; i >= 0; i--) {
-      final x = w * i / steps;
-      final u = ((x - crestX) / reach).clamp(-1.0, 1.0);
-      final bump = 0.5 + 0.5 * math.cos(math.pi * u);
-      final ripple =
+    // The edge as a list of points, left to right.
+    final Path edge = Path();
+    const int steps = 72;
+    for (int i = 0; i <= steps; i++) {
+      final double x = w * i / steps;
+      // u: -1 … 1 across the crest, 0 exactly at its centre.
+      final double u = ((x - crestX) / reach).clamp(-1.0, 1.0);
+      final double bump = 0.5 + 0.5 * math.cos(math.pi * u);
+      final double ripple =
           rippleAmp * math.sin(2 * math.pi * (x / contentW - p) * 1.4);
-      final y = baseY - (baseY - crestY) * bump + ripple;
-      path.lineTo(x, y);
+      final double y = baseY - (baseY - crestY) * bump + ripple;
+      if (i == 0) {
+        edge.moveTo(x, y);
+      } else {
+        edge.lineTo(x, y);
+      }
     }
-    path.close();
 
-    canvas.drawPath(path, Paint()..color = AuthColors.navy);
+    // 1) The light page: the edge, then down and back along the bottom.
+    final Path page = Path.from(edge)
+      ..lineTo(w, h + 2)
+      ..lineTo(0, h + 2)
+      ..close();
+    canvas.drawPath(page, Paint()..color = AppTheme.backgroundColor);
+
+    // 2) A wide faint stroke (the glow) and a thin bright one (the line).
+    final Paint glow = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 7
+      ..color = AppTheme.accentColor.withValues(alpha: 0.16);
+    final Paint line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 1.6
+      ..color = AppTheme.accentColor;
+    canvas.drawPath(edge, glow);
+    canvas.drawPath(edge, line);
   }
 
   @override
   bool shouldRepaint(_WavePainter old) => old.p != p;
+}
+
+/// The light area under the header that holds the form (and the buttons).
+/// It only adds padding and the maximum width; the colour comes from the
+/// page background, which the wave above already matches.
+class AuthBody extends StatelessWidget {
+  const AuthBody({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: AuthLayout.maxWidth),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppTheme.spaceXl,
+              AppTheme.spaceSm,
+              AppTheme.spaceXl,
+              AppTheme.spaceXl,
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -316,32 +557,12 @@ class AuthCollapsible extends StatelessWidget {
 // Form pieces
 // ─────────────────────────────────────────────────────────────────────────────
 
-class AuthSectionLabel extends StatelessWidget {
-  const AuthSectionLabel(this.text, {super.key});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text.toUpperCase(),
-      style: const TextStyle(
-        fontSize: 10.5,
-        fontWeight: FontWeight.w800,
-        letterSpacing: 0.8,
-        color: AuthColors.orange,
-      ),
-    );
-  }
-}
-
 class AuthField extends StatefulWidget {
   const AuthField({
     super.key,
     required this.label,
     required this.controller,
     required this.hint,
-    required this.icon,
     this.isPassword = false,
     this.hasError = false,
     this.keyboardType,
@@ -354,7 +575,6 @@ class AuthField extends StatefulWidget {
   final String label;
   final TextEditingController controller;
   final String hint;
-  final IconData icon;
   final bool isPassword;
 
   /// Forces the red border (e.g. wrong credentials) without showing text.
@@ -374,17 +594,24 @@ class AuthField extends StatefulWidget {
 class _AuthFieldState extends State<AuthField> {
   late bool _obscure = widget.isPassword;
 
-  OutlineInputBorder _border(Color color, [double width = 1]) {
+  /// The theme's field border, with the rounder "md" corners of this page and
+  /// a slightly darker idle line so the field stands out on the grey sheet.
+  OutlineInputBorder _border(Color color, double width) {
     return OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: AppTheme.borderRadiusMd,
       borderSide: BorderSide(color: color, width: width),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final idleColor = widget.hasError ? Colors.red : AppTheme.borderColor;
-    final focusColor = widget.hasError ? Colors.red : AuthColors.navy;
+    final TextTheme text = Theme.of(context).textTheme;
+    final Color idle = widget.hasError
+        ? AppTheme.errorColor
+        : AppTheme.graphite300;
+    final Color focus = widget.hasError
+        ? AppTheme.errorColor
+        : AppTheme.primaryColor;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -395,17 +622,16 @@ class _AuthFieldState extends State<AuthField> {
               child: Text(
                 widget.label,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 12.5,
+                style: text.labelLarge?.copyWith(
                   fontWeight: FontWeight.w600,
-                  color: AppTheme.textColorPrimary,
+                  color: AppTheme.graphite700,
                 ),
               ),
             ),
             if (widget.labelTrailing != null) widget.labelTrailing!,
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: AppTheme.spaceSm - 2),
         TextFormField(
           controller: widget.controller,
           obscureText: _obscure,
@@ -413,34 +639,34 @@ class _AuthFieldState extends State<AuthField> {
           textInputAction: widget.textInputAction,
           onFieldSubmitted: widget.onSubmitted,
           validator: widget.validator,
-          style: const TextStyle(fontSize: 14),
+          style: text.bodyMedium?.copyWith(color: AppTheme.textColorPrimary),
           decoration: InputDecoration(
-            isDense: true,
-            contentPadding: const EdgeInsets.symmetric(
-              vertical: 13,
-              horizontal: 12,
-            ),
             hintText: widget.hint,
-            hintStyle: TextStyle(fontSize: 13, color: Colors.grey.shade400),
-            errorStyle: const TextStyle(fontSize: 11),
-            prefixIcon: Icon(widget.icon, size: 18),
+            hintStyle: text.bodyMedium?.copyWith(
+              color: AppTheme.textColorSecondary.withValues(alpha: 0.75),
+            ),
+            errorStyle: text.bodySmall?.copyWith(color: AppTheme.errorColor),
             suffixIcon: widget.isPassword
                 ? IconButton(
-                    visualDensity: VisualDensity.compact,
+                    tooltip: _obscure ? 'Show password' : 'Hide password',
                     onPressed: () => setState(() => _obscure = !_obscure),
                     icon: Icon(
                       _obscure
                           ? Icons.visibility_outlined
                           : Icons.visibility_off_outlined,
-                      size: 18,
+                      size: AppTheme.iconMd,
+                      color: AppTheme.textColorSecondary,
                     ),
                   )
                 : null,
-            enabledBorder: _border(idleColor),
-            border: _border(idleColor),
-            focusedBorder: _border(focusColor, 1.5),
-            errorBorder: _border(Colors.red),
-            focusedErrorBorder: _border(Colors.red, 1.5),
+            enabledBorder: _border(idle, AppTheme.borderThin),
+            border: _border(idle, AppTheme.borderThin),
+            focusedBorder: _border(focus, AppTheme.borderThick),
+            errorBorder: _border(AppTheme.errorColor, AppTheme.borderMedium),
+            focusedErrorBorder: _border(
+              AppTheme.errorColor,
+              AppTheme.borderThick,
+            ),
           ),
         ),
       ],
@@ -450,6 +676,8 @@ class _AuthFieldState extends State<AuthField> {
 
 /// 4-segment strength bar. Listens to [controller] itself, so only this bar
 /// rebuilds while typing (not the whole page).
+///   weak / fair   → yellow (needs attention)
+///   good / strong → forest green
 class AuthPasswordStrength extends StatelessWidget {
   const AuthPasswordStrength({super.key, required this.controller});
 
@@ -471,11 +699,9 @@ class AuthPasswordStrength extends StatelessWidget {
       valueListenable: controller,
       builder: (context, value, _) {
         final strength = score(value.text);
-        final barColor = strength <= 1
-            ? Colors.red
-            : strength == 2
-            ? Colors.orange
-            : Colors.green;
+        final barColor = strength <= 2
+            ? AppTheme.warningBorder
+            : AppTheme.successColor;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -484,22 +710,21 @@ class AuthPasswordStrength extends StatelessWidget {
               children: List.generate(4, (i) {
                 return Expanded(
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
+                    duration: AppTheme.durBase,
                     height: 4,
                     margin: EdgeInsets.only(right: i < 3 ? 4 : 0),
                     decoration: BoxDecoration(
-                      color: i < strength ? barColor : const Color(0xFFE5E7EB),
-                      borderRadius: BorderRadius.circular(2),
+                      color: i < strength ? barColor : AppTheme.graphite100,
+                      borderRadius: AppTheme.borderRadiusFull,
                     ),
                   ),
                 );
               }),
             ),
-            const SizedBox(height: 4),
-            const Text(
+            const SizedBox(height: AppTheme.spaceXs),
+            Text(
               'At least 8 characters, with a number',
-              style: TextStyle(
-                fontSize: 11,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: AppTheme.textColorSecondary,
               ),
             ),
@@ -512,6 +737,9 @@ class AuthPasswordStrength extends StatelessWidget {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Banners
+//   error   → white, red border + icon, dark text (never a red fill)
+//   warning → yellow
+//   success → white, forest-green border + icon
 // ─────────────────────────────────────────────────────────────────────────────
 
 enum AuthBannerKind { error, warning, success }
@@ -533,13 +761,13 @@ class AuthBannerSlot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedSize(
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOut,
+      duration: AppTheme.durBase,
+      curve: AppTheme.easeEnter,
       alignment: Alignment.topCenter,
       child: data == null
           ? const SizedBox(width: double.infinity)
           : Padding(
-              padding: const EdgeInsets.only(bottom: 16),
+              padding: const EdgeInsets.only(bottom: AppTheme.spaceLg),
               child: _AuthBanner(data: data!),
             ),
     );
@@ -553,43 +781,46 @@ class _AuthBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (bg, border, fg, accent, icon) = switch (data.kind) {
+    final TextTheme text = Theme.of(context).textTheme;
+
+    // (fill, border, text colour, icon colour, icon)
+    final (fill, border, fg, iconColor, icon) = switch (data.kind) {
       AuthBannerKind.error => (
-        const Color(0xFFFDF2F2),
-        Colors.red.shade300,
-        const Color(0xFF991B1B),
-        Colors.red,
-        Icons.error_outline,
+        AppTheme.surfaceColor,
+        AppTheme.errorColor,
+        AppTheme.textColorPrimary,
+        AppTheme.errorColor,
+        Icons.error_outline_rounded,
       ),
       AuthBannerKind.success => (
-        const Color(0xFFF0FDF4),
-        Colors.green.shade300,
-        const Color(0xFF166534),
-        Colors.green,
+        AppTheme.surfaceColor,
+        AppTheme.successColor,
+        AppTheme.textColorPrimary,
+        AppTheme.successColor,
         Icons.mark_email_read_outlined,
       ),
       AuthBannerKind.warning => (
-        const Color(0xFFFFFBEB),
-        const Color(0xFFF59E0B),
-        const Color(0xFF92400E),
-        const Color(0xFFD97706),
-        Icons.hourglass_empty,
+        AppTheme.warningContainer,
+        AppTheme.warningBorder,
+        AppTheme.warningColor,
+        AppTheme.warningColor,
+        Icons.hourglass_empty_rounded,
       ),
     };
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(AppTheme.spaceMd),
       decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: border),
+        color: fill,
+        borderRadius: AppTheme.borderRadiusMd,
+        border: Border.all(color: border, width: AppTheme.borderMedium),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: accent, size: 20),
-          const SizedBox(width: 10),
+          Icon(icon, color: iconColor, size: AppTheme.iconMd),
+          const SizedBox(width: AppTheme.spaceMd - 2),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -597,15 +828,14 @@ class _AuthBanner extends StatelessWidget {
                 if (data.title != null) ...[
                   Text(
                     data.title!,
-                    style: TextStyle(
-                      fontSize: 13,
+                    style: text.bodyMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                       color: fg,
                     ),
                   ),
                   const SizedBox(height: 2),
                 ],
-                Text(data.message, style: TextStyle(fontSize: 12, color: fg)),
+                Text(data.message, style: text.bodySmall?.copyWith(color: fg)),
               ],
             ),
           ),
@@ -619,6 +849,24 @@ class _AuthBanner extends StatelessWidget {
 // Buttons and small bits
 // ─────────────────────────────────────────────────────────────────────────────
 
+/// A small dark spinner for buttons that are busy.
+class _ButtonSpinner extends StatelessWidget {
+  const _ButtonSpinner();
+
+  @override
+  Widget build(BuildContext context) {
+    return const SizedBox(
+      width: AppTheme.iconMd,
+      height: AppTheme.iconMd,
+      child: CircularProgressIndicator(
+        strokeWidth: 2,
+        color: AppTheme.textColorPrimary,
+      ),
+    );
+  }
+}
+
+/// The main button: bright logo green with dark text, pill-shaped.
 class AuthPrimaryButton extends StatelessWidget {
   const AuthPrimaryButton({
     super.key,
@@ -636,45 +884,33 @@ class AuthPrimaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 48,
+      height: AppTheme.controlHeight + AppTheme.spaceXs,
       child: ElevatedButton(
         onPressed: loading ? null : onPressed,
         style: ElevatedButton.styleFrom(
-          backgroundColor: AuthColors.navy,
-          foregroundColor: Colors.white,
-          disabledBackgroundColor: AuthColors.navy.withValues(alpha: 0.75),
-          disabledForegroundColor: Colors.white,
+          backgroundColor: AppTheme.accentColor,
+          foregroundColor: AppTheme.textColorPrimary,
+          // While loading, keep the green (a bit softer) instead of grey.
+          disabledBackgroundColor: AppTheme.accentColor.withValues(alpha: 0.7),
+          disabledForegroundColor: AppTheme.textColorPrimary,
           elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
+          shape: const StadiumBorder(),
         ),
         child: loading
-            ? const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
-              )
+            ? const _ButtonSpinner()
             : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
-                    child: Text(
-                      label,
-                      key: ValueKey(label),
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                    duration: AppTheme.durBase,
+                    child: Text(label, key: ValueKey(label)),
                   ),
                   if (showArrow) ...[
-                    const SizedBox(width: 8),
-                    const Icon(Icons.arrow_forward, size: 16),
+                    const SizedBox(width: AppTheme.spaceSm),
+                    const Icon(
+                      Icons.arrow_forward_rounded,
+                      size: AppTheme.iconMd,
+                    ),
                   ],
                 ],
               ),
@@ -683,6 +919,7 @@ class AuthPrimaryButton extends StatelessWidget {
   }
 }
 
+/// "Continue with Google": white pill with a dark outline.
 class AuthGoogleButton extends StatelessWidget {
   const AuthGoogleButton({
     super.key,
@@ -698,43 +935,40 @@ class AuthGoogleButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 48,
+      height: AppTheme.controlHeight + AppTheme.spaceXs,
       child: OutlinedButton(
         onPressed: onPressed,
         style: OutlinedButton.styleFrom(
-          backgroundColor: Colors.white,
+          backgroundColor: AppTheme.surfaceColor,
           foregroundColor: AppTheme.textColorPrimary,
-          side: BorderSide(color: AppTheme.borderColor),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
+          side: const BorderSide(
+            color: AppTheme.textColorPrimary,
+            width: AppTheme.borderMedium,
           ),
+          shape: const StadiumBorder(),
         ),
         child: loading
-            ? const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: AuthColors.navy,
-                ),
-              )
+            ? const _ButtonSpinner()
             : Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const _GoogleBadge(),
-                  const SizedBox(width: 10),
+                  // The "G" keeps Google's own blue: it is their mark.
+                  Text(
+                    'G',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: const Color(0xFF4285F4),
+                    ),
+                  ),
+                  const SizedBox(width: AppTheme.spaceSm + 2),
                   Flexible(
                     child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 200),
+                      duration: AppTheme.durBase,
                       child: Text(
                         label,
                         key: ValueKey(label),
                         overflow: TextOverflow.ellipsis,
                         softWrap: false,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
                       ),
                     ),
                   ),
@@ -745,34 +979,8 @@ class AuthGoogleButton extends StatelessWidget {
   }
 }
 
-class _GoogleBadge extends StatelessWidget {
-  const _GoogleBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 22,
-      height: 22,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: const Text(
-        'G',
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w800,
-          color: Color(0xFF4285F4),
-        ),
-      ),
-    );
-  }
-}
-
 class AuthDivider extends StatelessWidget {
-  const AuthDivider({super.key, this.label = 'OR'});
+  const AuthDivider({super.key, this.label = 'or'});
 
   final String label;
 
@@ -780,20 +988,17 @@ class AuthDivider extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Expanded(child: Divider(color: AppTheme.borderColor)),
+        const Expanded(child: Divider()),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.symmetric(horizontal: AppTheme.spaceMd),
           child: Text(
             label,
-            style: const TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.6,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: AppTheme.textColorSecondary,
             ),
           ),
         ),
-        Expanded(child: Divider(color: AppTheme.borderColor)),
+        const Expanded(child: Divider()),
       ],
     );
   }
@@ -814,9 +1019,11 @@ class AuthFooterLink extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final TextStyle? base = Theme.of(context).textTheme.bodyMedium;
+
     return Center(
       child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 200),
+        duration: AppTheme.durBase,
         child: Row(
           key: ValueKey(action),
           mainAxisSize: MainAxisSize.min,
@@ -826,20 +1033,26 @@ class AuthFooterLink extends StatelessWidget {
                 '$prompt ',
                 overflow: TextOverflow.ellipsis,
                 softWrap: false,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  color: AppTheme.textColorSecondary,
-                ),
+                style: base?.copyWith(color: AppTheme.textColorSecondary),
               ),
             ),
-            GestureDetector(
-              onTap: onTap,
-              child: Text(
-                action,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: AuthColors.orange,
+            Semantics(
+              button: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onTap,
+                // Vertical padding makes the touch area taller than the text.
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: AppTheme.spaceSm,
+                  ),
+                  child: Text(
+                    action,
+                    style: base?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.primaryColor,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -858,14 +1071,17 @@ class AuthTextLink extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: AuthColors.orange,
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Text(
+          text,
+          style: Theme.of(context).textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+            color: AppTheme.primaryColor,
+          ),
         ),
       ),
     );
@@ -874,9 +1090,10 @@ class AuthTextLink extends StatelessWidget {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // "Request sent" view (shown after sign-up)
+// Same look as the form page: dark header on top, light sheet below.
 // ─────────────────────────────────────────────────────────────────────────────
 
-class AuthRequestSentView extends StatelessWidget {
+class AuthRequestSentView extends StatefulWidget {
   const AuthRequestSentView({
     super.key,
     required this.email,
@@ -887,92 +1104,123 @@ class AuthRequestSentView extends StatelessWidget {
   final VoidCallback onGoToLogin;
 
   @override
+  State<AuthRequestSentView> createState() => _AuthRequestSentViewState();
+}
+
+class _AuthRequestSentViewState extends State<AuthRequestSentView>
+    with SingleTickerProviderStateMixin {
+  // Its own opening: the header parts, then the card, then the button.
+  late final AnimationController _intro = AnimationController(
+    vsync: this,
+    duration: AuthTiming.timeline.duration,
+  );
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _intro.value = 1.0;
+    } else {
+      _intro.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _intro.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 64,
-                    height: 64,
-                    decoration: BoxDecoration(
-                      gradient: AppTheme.sunriseGradient,
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: const Icon(
-                      Icons.crop_free,
-                      color: Colors.white,
-                      size: 34,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                const Text(
-                  'Request sent',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.textColorPrimary,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Your admin needs to approve $email before you can start scanning.',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: AppTheme.textColorSecondary,
-                  ),
-                ),
-                const SizedBox(height: 22),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppTheme.borderColor),
-                  ),
-                  child: const Column(
+    final TextTheme text = Theme.of(context).textTheme;
+
+    return CustomScrollView(
+      physics: const ClampingScrollPhysics(),
+      slivers: [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AuthHeader(
+                title: 'Request sent',
+                subtitle: 'Waiting for your admin.',
+                intro: _intro,
+              ),
+              Expanded(
+                child: AuthBody(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _StatusRow(
-                        icon: Icons.check_circle,
-                        color: Colors.green,
-                        text: 'Account created',
+                      AuthReveal(
+                        intro: _intro,
+                        startMs: AuthTiming.switcher,
+                        child: Text(
+                          'Your admin needs to approve ${widget.email} before you can start scanning.',
+                          textAlign: TextAlign.center,
+                          style: text.bodyMedium?.copyWith(
+                            color: AppTheme.textColorSecondary,
+                          ),
+                        ),
                       ),
-                      SizedBox(height: 12),
-                      _StatusRow(
-                        icon: Icons.schedule,
-                        color: AuthColors.orange,
-                        text: 'Waiting for admin approval',
+                      const SizedBox(height: AppTheme.spaceXl),
+                      AuthReveal(
+                        intro: _intro,
+                        startMs: AuthTiming.fields,
+                        child: Container(
+                          padding: const EdgeInsets.all(AppTheme.spaceLg),
+                          decoration: BoxDecoration(
+                            color: AppTheme.surfaceColor,
+                            borderRadius: AppTheme.borderRadiusMd,
+                            border: Border.all(color: AppTheme.borderColor),
+                          ),
+                          child: const Column(
+                            children: [
+                              _StatusRow(
+                                icon: Icons.check_circle_rounded,
+                                color: AppTheme.successColor,
+                                text: 'Account created',
+                              ),
+                              SizedBox(height: AppTheme.spaceMd),
+                              _StatusRow(
+                                icon: Icons.schedule_rounded,
+                                color: AppTheme.warningColor,
+                                text: 'Waiting for admin approval',
+                                bold: true,
+                              ),
+                              SizedBox(height: AppTheme.spaceMd),
+                              _StatusRow(
+                                icon: Icons.qr_code_scanner_rounded,
+                                color: AppTheme.textColorSecondary,
+                                text: 'Start scanning',
+                                muted: true,
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                      SizedBox(height: 12),
-                      _StatusRow(
-                        icon: Icons.qr_code_scanner,
-                        color: Colors.grey,
-                        text: 'Start scanning',
-                        muted: true,
+                      const SizedBox(height: AppTheme.spaceXl),
+                      AuthReveal(
+                        intro: _intro,
+                        startMs: AuthTiming.actions,
+                        child: AuthPrimaryButton(
+                          label: 'Go to log in',
+                          onPressed: widget.onGoToLogin,
+                        ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 22),
-                AuthPrimaryButton(
-                  label: 'Go to log in',
-                  onPressed: onGoToLogin,
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -983,20 +1231,30 @@ class _StatusRow extends StatelessWidget {
     required this.color,
     required this.text,
     this.muted = false,
+    this.bold = false,
   });
 
   final IconData icon;
   final Color color;
   final String text;
   final bool muted;
+  final bool bold;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, color: color, size: 18),
-        const SizedBox(width: 10),
-        Text(text, style: TextStyle(color: muted ? Colors.grey : null)),
+        Icon(icon, color: color, size: AppTheme.iconMd),
+        const SizedBox(width: AppTheme.spaceMd - 2),
+        Text(
+          text,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            fontWeight: bold ? FontWeight.w700 : null,
+            color: muted
+                ? AppTheme.textColorSecondary
+                : AppTheme.textColorPrimary,
+          ),
+        ),
       ],
     );
   }
@@ -1077,33 +1335,30 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final TextTheme text = Theme.of(context).textTheme;
+
     return AlertDialog(
-      backgroundColor: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       title: Row(
         children: [
+          // Mint tile with the lock icon.
           Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: AuthColors.orange.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(9),
+            width: 40,
+            height: 40,
+            decoration: const BoxDecoration(
+              color: AppTheme.primaryContainer,
+              borderRadius: AppTheme.borderRadiusSm,
             ),
             child: const Icon(
-              Icons.lock_reset,
-              color: AuthColors.orange,
-              size: 20,
+              Icons.lock_reset_rounded,
+              color: AppTheme.onPrimaryContainer,
+              size: AppTheme.iconMd,
             ),
           ),
-          const SizedBox(width: 10),
-          const Expanded(
+          const SizedBox(width: AppTheme.spaceMd),
+          Expanded(
             child: Text(
               'Reset password',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: AuthColors.navy,
-              ),
+              style: text.titleLarge?.copyWith(fontWeight: FontWeight.w700),
             ),
           ),
         ],
@@ -1114,14 +1369,13 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
+            Text(
               "Enter your account email and we'll send you a link to reset your password.",
-              style: TextStyle(
-                fontSize: 13,
+              style: text.bodyMedium?.copyWith(
                 color: AppTheme.textColorSecondary,
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: AppTheme.spaceLg),
             TextFormField(
               controller: _controller,
               keyboardType: TextInputType.emailAddress,
@@ -1136,52 +1390,37 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
                 }
                 return null;
               },
-              decoration: InputDecoration(
+              decoration: const InputDecoration(
                 hintText: 'email@gmail.com',
-                prefixIcon: const Icon(Icons.email_outlined, size: 18),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
+                prefixIcon: Icon(Icons.email_outlined, size: AppTheme.iconMd),
               ),
             ),
             if (_error != null) ...[
-              const SizedBox(height: 10),
-              Text(
-                _error!,
-                style: const TextStyle(fontSize: 12, color: Colors.red),
+              const SizedBox(height: AppTheme.spaceMd),
+              _AuthBanner(
+                data: AuthBannerData(
+                  kind: AuthBannerKind.error,
+                  message: _error!,
+                ),
               ),
             ],
           ],
         ),
       ),
-      actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+      actionsPadding: const EdgeInsets.fromLTRB(
+        AppTheme.spaceXl,
+        0,
+        AppTheme.spaceXl,
+        AppTheme.spaceLg,
+      ),
       actions: [
         TextButton(
           onPressed: _isSending ? null : () => Navigator.of(context).pop(),
-          child: const Text(
-            'Cancel',
-            style: TextStyle(color: AppTheme.textColorSecondary),
-          ),
+          child: const Text('Cancel'),
         ),
         ElevatedButton(
           onPressed: _isSending ? null : _submit,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AuthColors.navy,
-            foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-          child: _isSending
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
-                  ),
-                )
-              : const Text('Send reset link'),
+          child: _isSending ? const _ButtonSpinner() : const Text('Send reset link'),
         ),
       ],
     );
