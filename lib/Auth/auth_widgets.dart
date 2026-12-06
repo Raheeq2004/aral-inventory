@@ -182,7 +182,16 @@ class AuthHeader extends StatelessWidget {
                                   // fade out while the new ones fade in.
                                   child: AnimatedSwitcher(
                                     duration: AppTheme.durMedium,
-                                    alignment: Alignment.centerLeft,
+                                    // While two titles overlap (old fading
+                                    // out, new fading in), keep both on the
+                                    // left edge instead of the centre.
+                                    layoutBuilder: (current, previous) => Stack(
+                                      alignment: Alignment.centerLeft,
+                                      children: [
+                                        ...previous,
+                                        if (current != null) current,
+                                      ],
+                                    ),
                                     child: Column(
                                       key: ValueKey(title),
                                       crossAxisAlignment:
