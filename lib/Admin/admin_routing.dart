@@ -59,7 +59,7 @@ class _AdminRoutingState extends State<AdminRouting> {
       const StaffPage(), // approve / decline / deactivate stock keepers
     ];
 
-    // The red number on the Staff tab = accounts waiting for approval.
+    // The yellow number on the Staff tab = accounts waiting for approval.
     // `select` = rebuild this screen ONLY when that one number changes.
     final pendingCount = context.select<StaffProvider, int>(
       (s) => s.pendingCount,
@@ -71,7 +71,7 @@ class _AdminRoutingState extends State<AdminRouting> {
         title: Text(_titles[_currentIndex]),
         actions: [
           const ConnectivityBadge(),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppTheme.spaceSm),
           Builder(
             builder: (buttonContext) {
               return IconButton(
@@ -82,39 +82,55 @@ class _AdminRoutingState extends State<AdminRouting> {
               );
             },
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: AppTheme.spaceMd),
         ],
       ),
       endDrawer: EndDrawerMenu(isAdmin: true, onOpenImport: _openImport),
       body: screens[_currentIndex],
 
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
-        items: <BottomNavigationBarItem>[
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.grid_view_rounded),
+      // NavigationBar = Material 3's bottom bar. Its look (mint pill behind
+      // the selected icon, bold dark label) comes from `navigationBarTheme`
+      // in theme.dart, so nothing is styled here.
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _currentIndex,
+        onDestinationSelected: _onTabChanged,
+        destinations: <NavigationDestination>[
+          const NavigationDestination(
+            icon: Icon(Icons.grid_view_outlined),
+            selectedIcon: Icon(Icons.grid_view_rounded),
             label: 'Dashboard',
           ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.list_alt_rounded),
+          const NavigationDestination(
+            icon: Icon(Icons.list_alt_outlined),
+            selectedIcon: Icon(Icons.list_alt_rounded),
             label: 'Transactions',
           ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.bar_chart_rounded),
+          const NavigationDestination(
+            icon: Icon(Icons.bar_chart_outlined),
+            selectedIcon: Icon(Icons.bar_chart_rounded),
             label: 'Reports',
           ),
-          BottomNavigationBarItem(
-            // Badge = the small red circle. Hidden when nobody is waiting.
+          NavigationDestination(
+            // Badge = the small bubble with the number. YELLOW now (= waiting
+            // for approval, the same meaning as a Pending chip) with dark text.
+            // Hidden when nobody is waiting.
             icon: Badge(
               isLabelVisible: pendingCount > 0,
-              backgroundColor: AppTheme.errorColor,
+              backgroundColor: AppTheme.warningBorder,
+              textColor: AppTheme.textColorPrimary,
+              label: Text('$pendingCount'),
+              child: const Icon(Icons.groups_outlined),
+            ),
+            selectedIcon: Badge(
+              isLabelVisible: pendingCount > 0,
+              backgroundColor: AppTheme.warningBorder,
+              textColor: AppTheme.textColorPrimary,
               label: Text('$pendingCount'),
               child: const Icon(Icons.groups_rounded),
             ),
             label: 'Staff',
           ),
         ],
-        onTap: _onTabChanged,
       ),
     );
   }

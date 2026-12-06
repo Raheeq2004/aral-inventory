@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
 
 import 'connectivity_service.dart';
@@ -50,32 +51,63 @@ class _ConnectivityBadgeState extends State<ConnectivityBadge> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: _isOnline
-            ? Colors.green.withValues(alpha: 0.15)
-            : Colors.red.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            _isOnline ? Icons.cloud_done : Icons.cloud_off,
-            size: 16,
-            color: _isOnline ? Colors.green : Colors.red,
+    // Online → calm: white pill, thin grey outline, dark text, a small dot.
+    // Offline → something is wrong: RED outline + a cloud-off icon.
+    // (Colour is never the only clue: the word and the icon change too.)
+    final bool online = _isOnline;
+
+    // `disableAnimationsOf` = true when the phone's "reduce motion" is on.
+    final Duration fade = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : AppTheme.durBase;
+
+    return Semantics(
+      label: online ? 'Online' : 'Offline',
+      excludeSemantics: true,
+      // AnimatedContainer = a Container that glides between two looks
+      // (here: the outline colour/width) instead of jumping.
+      child: AnimatedContainer(
+        duration: fade,
+        curve: AppTheme.easeEnter,
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppTheme.spaceMd,
+          vertical: AppTheme.spaceSm - 1,
+        ),
+        decoration: BoxDecoration(
+          color: AppTheme.surfaceColor,
+          borderRadius: AppTheme.borderRadiusFull,
+          border: Border.all(
+            color: online ? AppTheme.greyColor : AppTheme.errorColor,
+            width: online ? AppTheme.borderThin : AppTheme.borderMedium,
           ),
-          const SizedBox(width: 6),
-          Text(
-            _isOnline ? 'Online' : 'Offline',
-            style: TextStyle(
-              color: _isOnline ? Colors.green.shade800 : Colors.red.shade800,
-              fontWeight: FontWeight.bold,
-              fontSize: 12,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (online)
+              Container(
+                width: AppTheme.spaceSm,
+                height: AppTheme.spaceSm,
+                decoration: const BoxDecoration(
+                  color: AppTheme.textColorPrimary,
+                  shape: BoxShape.circle,
+                ),
+              )
+            else
+              const Icon(
+                Icons.cloud_off_rounded,
+                size: AppTheme.iconSm,
+                color: AppTheme.errorColor,
+              ),
+            const SizedBox(width: AppTheme.spaceSm),
+            Text(
+              online ? 'Online' : 'Offline',
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: AppTheme.textColorPrimary,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

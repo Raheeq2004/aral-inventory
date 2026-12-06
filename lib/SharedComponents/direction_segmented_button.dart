@@ -1,6 +1,11 @@
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
 
+/// The IN · Store / OUT · Withdraw switch.
+///
+/// Decision A: no green / red. The selected side is solid dark with white
+/// text; the other side is white. The arrows (down = IN, up = OUT) match the
+/// DirectionBadge, so the whole app speaks one visual language.
 class DirectionSegmentedButton extends StatelessWidget {
   final String value; // 'IN' or 'OUT'
   final ValueChanged<String>? onChanged; // null disables the control
@@ -13,48 +18,46 @@ class DirectionSegmentedButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isIn = value == 'IN';
-
     return SizedBox(
       width: double.infinity,
       child: SegmentedButton<String>(
+        // We already draw our own arrow icons, so hide Material's tick mark.
+        showSelectedIcon: false,
         style: ButtonStyle(
-          minimumSize: WidgetStateProperty.all(const Size.fromHeight(52)),
-          shape: WidgetStateProperty.all(const StadiumBorder()),
+          minimumSize: WidgetStateProperty.all(
+            const Size.fromHeight(AppTheme.controlHeight),
+          ),
+          shape: WidgetStateProperty.all(
+            RoundedRectangleBorder(borderRadius: AppTheme.borderRadiusSm),
+          ),
+          // resolveWith = pick a value depending on the state (selected?).
           backgroundColor: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.selected)) {
-              return isIn
-                  ? AppTheme.successColor.withValues(alpha: 0.16)
-                  : AppTheme.errorColor.withValues(alpha: 0.14);
-            }
-            return AppTheme.surfaceColor;
+            return states.contains(WidgetState.selected)
+                ? AppTheme.textColorPrimary
+                : AppTheme.surfaceColor;
           }),
           foregroundColor: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.selected)) {
-              return isIn ? AppTheme.successColor : AppTheme.errorColor;
-            }
-            return AppTheme.textColorPrimary;
+            return states.contains(WidgetState.selected)
+                ? AppTheme.surfaceColor
+                : AppTheme.textColorPrimary;
           }),
           side: WidgetStateProperty.all(
-            const BorderSide(color: AppTheme.borderColor),
+            const BorderSide(color: AppTheme.greyColor),
+          ),
+          textStyle: WidgetStateProperty.all(
+            Theme.of(context).textTheme.labelLarge,
           ),
         ),
         segments: const [
           ButtonSegment(
             value: 'IN',
-            icon: Icon(Icons.arrow_downward_rounded, size: 18),
-            label: Text(
-              'IN · Store',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
+            icon: Icon(Icons.arrow_downward_rounded, size: AppTheme.iconMd),
+            label: Text('IN · Store'),
           ),
           ButtonSegment(
             value: 'OUT',
-            icon: Icon(Icons.arrow_upward_rounded, size: 18),
-            label: Text(
-              'OUT · Withdraw',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
+            icon: Icon(Icons.arrow_upward_rounded, size: AppTheme.iconMd),
+            label: Text('OUT · Withdraw'),
           ),
         ],
         selected: {value},

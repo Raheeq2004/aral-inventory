@@ -1,4 +1,5 @@
 import 'package:aral_project/Auth/staff_auth_service.dart';
+import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/StockKeeper/PendingSyncPage/pending_sync_page.dart';
 import 'package:aral_project/StockKeeper/providers/pending_sync_provider.dart';
 import 'package:aral_project/Theme/theme.dart';
@@ -18,6 +19,10 @@ import 'package:provider/provider.dart';
 //
 // "Pending sync" is only for workers: it counts the scans waiting on THIS
 // phone, and an admin does not scan. "Import items" is only for the admin.
+//
+// DESIGN (v2): the header is one of the few "brand moments", so it gets the
+// dark-green gradient. Everything else is white with dark text. No colours
+// are written in this file: they all come from AppTheme.
 // ─────────────────────────────────────────────────────────────────────────
 class EndDrawerMenu extends StatelessWidget {
   const EndDrawerMenu({
@@ -50,91 +55,97 @@ class EndDrawerMenu extends StatelessWidget {
         : (isAdmin ? 'Admin' : 'Stock keeper');
 
     return Drawer(
-      child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _DrawerHeader(name: shownName, isAdmin: isAdmin),
-            const Divider(height: 1),
+      // NOTE: no SafeArea around everything any more. The gradient header
+      // must reach the very top of the screen (behind the status bar), so the
+      // header adds the top gap itself, and only the Log out row is wrapped
+      // in a SafeArea at the bottom.
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _DrawerHeader(name: shownName, isAdmin: isAdmin),
 
-            // Expanded + ListView: the rows scroll if a small phone is short
-            // of room, and "Log out" stays pinned at the bottom.
-            Expanded(
-              child: ListView(
-                padding: EdgeInsets.zero,
-                children: [
-                  if (isAdmin && onOpenImport != null) ...[
-                    const _SectionLabel('INVENTORY'),
-                    ListTile(
-                      leading: const Icon(Icons.table_chart_outlined),
-                      title: const Text('Import items'),
-                      subtitle: const Text('Add from Excel · print QR labels'),
-                      onTap: () {
-                        Navigator.of(context).pop(); // close the drawer first
-                        onOpenImport!();
-                      },
-                    ),
-                  ],
-                  if (!isAdmin) ...[
-                    const _SectionLabel('MY PHONE'),
-                    ListTile(
-                      leading: const Icon(Icons.sync_rounded),
-                      title: const Text('Pending sync'),
-                      // number of transactions still waiting on this phone
-                      trailing: Builder(
-                        builder: (context) {
-                          final n = context
-                              .watch<PendingSyncProvider>()
-                              .waitingCount;
-                          return n == 0
-                              ? const SizedBox.shrink()
-                              : Badge.count(count: n);
-                        },
-                      ),
-                      onTap: () {
-                        final navigator = Navigator.of(context);
-                        navigator.pop(); // close the drawer first
-                        navigator.push(
-                          MaterialPageRoute(
-                            builder: (_) => const PendingSyncPage(),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                  const _SectionLabel('ACCOUNT'),
+          // Expanded + ListView: the rows scroll if a small phone is short
+          // of room, and "Log out" stays pinned at the bottom.
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.zero,
+              children: [
+                if (isAdmin && onOpenImport != null) ...[
+                  const _SectionLabel('INVENTORY'),
                   ListTile(
-                    hoverColor: const Color(0xFFFDE6D2).withValues(alpha: 0.7),
-                    splashColor: const Color(0xFFFDE6D2),
-                    leading: const Icon(Icons.lock_reset_rounded),
-                    title: const Text('Change password'),
+                    leading: const Icon(Icons.table_chart_outlined),
+                    title: const Text('Import items'),
+                    subtitle: const Text('Add from Excel · print QR labels'),
                     onTap: () {
-                      final rootContext = Navigator.of(
-                        context,
-                        rootNavigator: true,
-                      ).context;
-                      Navigator.of(context).pop(); // Close the drawer first
-                      showDialog<void>(
-                        context: rootContext,
-                        builder: (_) => _ChangePasswordDialog(auth: auth),
+                      Navigator.of(context).pop(); // close the drawer first
+                      onOpenImport!();
+                    },
+                  ),
+                ],
+                if (!isAdmin) ...[
+                  const _SectionLabel('MY PHONE'),
+                  ListTile(
+                    leading: const Icon(Icons.sync_rounded),
+                    title: const Text('Pending sync'),
+                    // number of transactions still waiting on this phone
+                    trailing: Builder(
+                      builder: (context) {
+                        final n = context
+                            .watch<PendingSyncProvider>()
+                            .waitingCount;
+                        // Yellow = "waiting", the same meaning as everywhere.
+                        return n == 0
+                            ? const SizedBox.shrink()
+                            : Badge.count(
+                                count: n,
+                                backgroundColor: AppTheme.warningBorder,
+                                textColor: AppTheme.textColorPrimary,
+                              );
+                      },
+                    ),
+                    onTap: () {
+                      final navigator = Navigator.of(context);
+                      navigator.pop(); // close the drawer first
+                      navigator.push(
+                        MaterialPageRoute(
+                          builder: (_) => const PendingSyncPage(),
+                        ),
                       );
                     },
                   ),
                 ],
-              ),
-            ),
-
-            const Divider(height: 1),
-            ListTile(
-              hoverColor: Colors.red.withValues(alpha: 0.08),
-              splashColor: Colors.red.withValues(alpha: 0.15),
-              leading: const Icon(Icons.logout_rounded, color: Colors.red),
-              title: const Text(
-                'Log out',
-                style: TextStyle(
-                  color: Colors.red,
-                  fontWeight: FontWeight.w600,
+                const _SectionLabel('ACCOUNT'),
+                ListTile(
+                  leading: const Icon(Icons.lock_reset_rounded),
+                  title: const Text('Change password'),
+                  onTap: () {
+                    final rootContext = Navigator.of(
+                      context,
+                      rootNavigator: true,
+                    ).context;
+                    Navigator.of(context).pop(); // Close the drawer first
+                    showDialog<void>(
+                      context: rootContext,
+                      builder: (_) => _ChangePasswordDialog(auth: auth),
+                    );
+                  },
                 ),
+              ],
+            ),
+          ),
+
+          const Divider(height: 1),
+          // SafeArea(top: false) = keep the row above the phone's bottom
+          // gesture bar, but do not add a gap at the top.
+          SafeArea(
+            top: false,
+            child: ListTile(
+              // Log out is NOT red: red is kept for real errors and negative
+              // numbers. A normal action gets a normal dark look.
+              leading: const Icon(Icons.logout_rounded),
+              title: Text(
+                'Log out',
+                style: Theme.of(context).textTheme.titleMedium,
               ),
               onTap: () async {
                 final rootNavigator = Navigator.of(
@@ -142,9 +153,7 @@ class EndDrawerMenu extends StatelessWidget {
                   rootNavigator: true,
                 );
                 final drawerNavigator = Navigator.of(context);
-                final scaffoldMessenger = ScaffoldMessenger.of(
-                  rootNavigator.context,
-                );
+                final rootContext = rootNavigator.context;
 
                 if (drawerNavigator.canPop()) {
                   drawerNavigator.pop();
@@ -154,23 +163,23 @@ class EndDrawerMenu extends StatelessWidget {
                   await auth.signOut();
                   rootNavigator.popUntil((route) => route.isFirst);
                 } catch (_) {
-                  scaffoldMessenger.showSnackBar(
-                    const SnackBar(
-                      content: Text('Could not log out. Try again.'),
-                    ),
+                  showAppSnackBar(
+                    rootContext,
+                    'Could not log out. Try again.',
+                    isError: true,
                   );
                 }
               },
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// Top of the menu: a round avatar with the first letter, the name, and a
-/// small chip with the role. Blue for the admin, orange for the worker.
+/// Top of the menu: dark-green gradient, a round white avatar with the first
+/// letter, the name, and a small mint chip with the role.
 class _DrawerHeader extends StatelessWidget {
   const _DrawerHeader({required this.name, required this.isAdmin});
 
@@ -179,33 +188,31 @@ class _DrawerHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final avatarColor = isAdmin
-        ? AppTheme.primaryColor
-        : AppTheme.secondaryColor;
-    final chipBackground = isAdmin
-        ? AppTheme.primaryContainer
-        : AppTheme.secondaryContainer;
-    final chipText = isAdmin
-        ? AppTheme.onPrimaryContainer
-        : AppTheme.onSecondaryContainer;
+    final TextTheme text = Theme.of(context).textTheme;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
+    return Container(
+      // The gradient lives in the theme (brandGradient): one colour in three
+      // shades, dark at the top → lighter at the bottom.
+      decoration: const BoxDecoration(gradient: AppTheme.brandGradient),
+      // `MediaQuery.paddingOf(context).top` = height of the status bar, so
+      // the content starts BELOW it while the gradient fills behind it.
+      padding: EdgeInsets.fromLTRB(
+        AppTheme.spaceXl - 4,
+        MediaQuery.paddingOf(context).top + AppTheme.spaceXl,
+        AppTheme.spaceXl - 4,
+        AppTheme.spaceXl - 4,
+      ),
       child: Row(
         children: [
           CircleAvatar(
-            radius: 24,
-            backgroundColor: avatarColor,
+            radius: AppTheme.spaceXl,
+            backgroundColor: AppTheme.surfaceColor,
             child: Text(
               String.fromCharCode(name.runes.first).toUpperCase(), // first letter
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w500,
-                color: Colors.white,
-              ),
+              style: text.titleLarge,
             ),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: AppTheme.spaceLg),
           // Expanded: a long name ends with "..." instead of overflowing.
           Expanded(
             child: Column(
@@ -215,28 +222,25 @@ class _DrawerHeader extends StatelessWidget {
                   name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w500,
-                    color: AppTheme.textColorPrimary,
+                  style: text.titleLarge?.copyWith(
+                    color: AppTheme.surfaceColor,
                   ),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: AppTheme.spaceXs),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 2,
+                    horizontal: AppTheme.spaceMd - 2,
+                    vertical: AppTheme.spaceXs / 2,
                   ),
                   decoration: BoxDecoration(
-                    color: chipBackground,
-                    borderRadius: BorderRadius.circular(999),
+                    color: AppTheme.primaryContainer,
+                    borderRadius: AppTheme.borderRadiusFull,
                   ),
                   child: Text(
                     isAdmin ? 'Administrator' : 'Stock keeper',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: chipText,
+                    style: text.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.onPrimaryContainer,
                     ),
                   ),
                 ),
@@ -258,14 +262,17 @@ class _SectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+      padding: const EdgeInsets.fromLTRB(
+        AppTheme.spaceXl - 4,
+        AppTheme.spaceLg,
+        AppTheme.spaceXl - 4,
+        AppTheme.spaceXs,
+      ),
       child: Text(
         text,
-        style: const TextStyle(
-          fontSize: 11,
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
           letterSpacing: 0.8,
           fontWeight: FontWeight.w700,
-          color: AppTheme.textColorSecondary,
         ),
       ),
     );
@@ -338,10 +345,9 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
     final user = widget.auth.currentUser;
     if (user == null) {
       if (!mounted) return;
+      final rootContext = Navigator.of(context, rootNavigator: true).context;
       Navigator.of(context).pop();
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('You are not signed in.')));
+      showAppSnackBar(rootContext, 'You are not signed in.', isError: true);
       return;
     }
 
@@ -353,12 +359,14 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
     try {
       await user.updatePassword(newPassword);
       if (!mounted) return;
-      final messenger = ScaffoldMessenger.of(
-        Navigator.of(context, rootNavigator: true).context,
-      );
+      // Take the root context BEFORE closing the dialog: the dialog's own
+      // context is gone once it is popped.
+      final rootContext = Navigator.of(context, rootNavigator: true).context;
       Navigator.of(context).pop();
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Password updated successfully')),
+      showAppSnackBar(
+        rootContext,
+        'Password updated successfully',
+        isSuccess: true,
       );
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
@@ -379,16 +387,20 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final TextTheme text = Theme.of(context).textTheme;
     final pwd = _passwordController.text;
     final strength = _passwordStrength(pwd);
     final hasMinLength = pwd.length >= 8;
     final hasNumber = RegExp(r'\d').hasMatch(pwd);
+    final bool rulesMet = hasMinLength && hasNumber;
 
-    final barColor = strength <= 1
-        ? Colors.red
-        : strength == 2
-        ? Colors.orange
-        : Colors.green;
+    // Strength colours follow the app's meaning:
+    //   weak / fair  → yellow  ("needs attention")
+    //   good / strong → forest green ("good")
+    // Red is NOT used: a weak password is not an error yet.
+    final Color barColor = strength <= 2
+        ? AppTheme.warningBorder
+        : AppTheme.successColor;
 
     final strengthLabel = switch (strength) {
       0 => 'At least 8 characters, with a number',
@@ -398,105 +410,96 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
       _ => 'Strong password',
     };
 
+    // No shape / colour here: the Dialog takes white + radius 12 from the
+    // theme (dialogTheme in theme.dart).
     return Dialog(
-      backgroundColor: Colors.white,
-      surfaceTintColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      insetPadding: const EdgeInsets.symmetric(
+        horizontal: AppTheme.spaceXl - 4,
+        vertical: AppTheme.spaceXl,
+      ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 400),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(22),
+          padding: const EdgeInsets.all(AppTheme.spaceXl - 2),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Header matching Login / SignUp branding
+              // Header: a mint square with a dark-green icon, title, hint.
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
-                    width: 44,
-                    height: 44,
+                    width: AppTheme.badgeMd,
+                    height: AppTheme.badgeMd,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFD96B27),
-                      borderRadius: BorderRadius.circular(12),
+                      color: AppTheme.primaryContainer,
+                      borderRadius: AppTheme.borderRadiusMd,
                     ),
                     child: const Icon(
                       Icons.lock_reset_rounded,
-                      color: Colors.white,
-                      size: 24,
+                      color: AppTheme.onPrimaryContainer,
+                      size: AppTheme.iconLg,
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  const Expanded(
+                  const SizedBox(width: AppTheme.spaceMd),
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'Change password',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textColorPrimary,
-                          ),
-                        ),
-                        SizedBox(height: 2),
+                        Text('Change password', style: text.titleLarge),
+                        const SizedBox(height: AppTheme.spaceXs / 2),
                         Text(
                           'Choose a strong password to keep your account secure.',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: AppTheme.textColorSecondary,
-                          ),
+                          style: text.bodySmall,
                         ),
                       ],
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: AppTheme.spaceLg + 2),
 
+              // ERROR message: white box, red outline, red icon, DARK text.
               if (_errorText != null) ...[
                 Container(
-                  padding: const EdgeInsets.all(11),
+                  padding: const EdgeInsets.all(AppTheme.spaceMd),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFDF2F2),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.red.shade300),
+                    color: AppTheme.surfaceColor,
+                    borderRadius: AppTheme.borderRadiusSm,
+                    border: Border.all(
+                      color: AppTheme.errorColor,
+                      width: AppTheme.borderMedium,
+                    ),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Icon(
-                        Icons.error_outline,
-                        color: Colors.red,
-                        size: 18,
+                        Icons.error_outline_rounded,
+                        color: AppTheme.errorColor,
+                        size: AppTheme.iconMd,
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: AppTheme.spaceSm),
                       Expanded(
                         child: Text(
                           _errorText!,
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            color: Color(0xFF991B1B),
+                          style: text.bodyMedium?.copyWith(
+                            color: AppTheme.textColorPrimary,
                           ),
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: AppTheme.spaceMd + 2),
               ],
 
-              const Text(
-                'New password',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.textColorPrimary,
-                ),
-              ),
-              const SizedBox(height: 6),
+              Text('New password', style: text.labelLarge),
+              const SizedBox(height: AppTheme.spaceSm - 2),
+              // The field's look (border, fill, green focus ring) comes from
+              // inputDecorationTheme in theme.dart. Here we only add the
+              // hint, the icons.
               TextField(
                 controller: _passwordController,
                 obscureText: _obscureNewPassword,
@@ -510,31 +513,19 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
                 },
                 decoration: InputDecoration(
                   hintText: '••••••••',
-                  hintStyle: TextStyle(color: Colors.grey),
-                  prefixIcon: const Icon(Icons.lock_outline, size: 18),
-                  filled: true,
-                  fillColor: Colors.white,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 14,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: AppTheme.borderColor),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: const BorderSide(
-                      width: 1.5,
-                      color: Color(0xFFD96B27),
-                    ),
+                  prefixIcon: const Icon(
+                    Icons.lock_outline_rounded,
+                    size: AppTheme.iconMd,
                   ),
                   suffixIcon: IconButton(
+                    tooltip: _obscureNewPassword
+                        ? 'Show password'
+                        : 'Hide password',
                     icon: Icon(
                       _obscureNewPassword
                           ? Icons.visibility_outlined
                           : Icons.visibility_off_outlined,
-                      size: 18,
+                      size: AppTheme.iconMd,
                     ),
                     onPressed: () {
                       setState(() {
@@ -544,61 +535,58 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
                   ),
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppTheme.spaceSm),
 
               // 4-dash password strength bar underneath the first field
               Row(
                 children: List.generate(4, (index) {
                   final active = index < strength;
                   return Expanded(
-                    child: Container(
-                      height: 4,
-                      margin: EdgeInsets.only(right: index < 3 ? 5 : 0),
+                    child: AnimatedContainer(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : AppTheme.durBase,
+                      height: AppTheme.spaceXs,
+                      margin: EdgeInsets.only(
+                        right: index < 3 ? AppTheme.spaceXs + 1 : 0,
+                      ),
                       decoration: BoxDecoration(
-                        color: active ? barColor : const Color(0xFFE5E7EB),
-                        borderRadius: BorderRadius.circular(2),
+                        color: active ? barColor : AppTheme.borderColor,
+                        borderRadius: AppTheme.borderRadiusFull,
                       ),
                     ),
                   );
                 }),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: AppTheme.spaceSm - 2),
               Row(
                 children: [
                   Icon(
-                    (hasMinLength && hasNumber)
+                    rulesMet
                         ? Icons.check_circle_rounded
                         : Icons.info_outline_rounded,
-                    size: 14,
-                    color: (hasMinLength && hasNumber)
-                        ? Colors.green
+                    size: AppTheme.iconSm,
+                    color: rulesMet
+                        ? AppTheme.successColor
                         : AppTheme.textColorSecondary,
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: AppTheme.spaceSm - 2),
                   Expanded(
                     child: Text(
                       strengthLabel,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: (hasMinLength && hasNumber)
-                            ? Colors.green.shade700
+                      style: text.bodySmall?.copyWith(
+                        color: rulesMet
+                            ? AppTheme.successColor
                             : AppTheme.textColorSecondary,
                       ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: AppTheme.spaceMd + 2),
 
-              const Text(
-                'Confirm new password',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.textColorPrimary,
-                ),
-              ),
-              const SizedBox(height: 6),
+              Text('Confirm new password', style: text.labelLarge),
+              const SizedBox(height: AppTheme.spaceSm - 2),
               TextField(
                 controller: _confirmController,
                 obscureText: _obscureConfirmPassword,
@@ -611,32 +599,20 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
                 },
                 onSubmitted: (_) => _savePassword(),
                 decoration: InputDecoration(
-                  hintStyle: TextStyle(color: Colors.grey),
                   hintText: '••••••••',
-                  prefixIcon: const Icon(Icons.lock_outline, size: 18),
-                  filled: true,
-                  fillColor: Colors.white,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 14,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: AppTheme.borderColor),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: const BorderSide(
-                      width: 1.5,
-                      color: Color(0xFFD96B27),
-                    ),
+                  prefixIcon: const Icon(
+                    Icons.lock_outline_rounded,
+                    size: AppTheme.iconMd,
                   ),
                   suffixIcon: IconButton(
+                    tooltip: _obscureConfirmPassword
+                        ? 'Show password'
+                        : 'Hide password',
                     icon: Icon(
                       _obscureConfirmPassword
                           ? Icons.visibility_outlined
                           : Icons.visibility_off_outlined,
-                      size: 18,
+                      size: AppTheme.iconMd,
                     ),
                     onPressed: () {
                       setState(() {
@@ -646,52 +622,34 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
                   ),
                 ),
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: AppTheme.spaceXl - 2),
 
+              // Buttons: NO style here. Outlined = Cancel, Elevated = Save;
+              // both get their look (and 48 px height) from the theme.
               Row(
                 children: [
                   Expanded(
-                    child: SizedBox(
-                      height: 44,
-                      child: OutlinedButton(
-                        onPressed: _isSaving
-                            ? null
-                            : () => Navigator.of(context).pop(),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.textColorPrimary,
-                          side: BorderSide(color: AppTheme.borderColor),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        child: const Text('Cancel'),
-                      ),
+                    child: OutlinedButton(
+                      onPressed: _isSaving
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                      child: const Text('Cancel'),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: AppTheme.spaceMd),
                   Expanded(
-                    child: SizedBox(
-                      height: 44,
-                      child: ElevatedButton(
-                        onPressed: _isSaving ? null : _savePassword,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF162B49),
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        child: _isSaving
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Text('Save'),
-                      ),
+                    child: ElevatedButton(
+                      onPressed: _isSaving ? null : _savePassword,
+                      child: _isSaving
+                          ? const SizedBox(
+                              width: AppTheme.iconMd,
+                              height: AppTheme.iconMd,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppTheme.textColorPrimary,
+                              ),
+                            )
+                          : const Text('Save'),
                     ),
                   ),
                 ],
