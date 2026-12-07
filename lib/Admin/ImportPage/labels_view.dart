@@ -1,4 +1,5 @@
 import 'package:aral_project/Admin/ImportPage/import_provider.dart';
+import 'package:aral_project/Admin/ImportPage/import_widgets.dart';
 import 'package:aral_project/Admin/ImportPage/label_item.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
@@ -27,82 +28,60 @@ class LabelsView extends StatelessWidget {
     final isA4 = p.labelSize == LabelSize.a4;
     final shown = items.take(_previewCount).toList();
 
-    // "IDs 1201 to 1245" (or a single id).
+    final TextTheme text = Theme.of(context).textTheme;
+
+    // "ITM-1201 to ITM-1245": the codes printed on the stickers. The admin
+    // never sees the database IDs, so we speak in sticker codes.
     final range = items.isEmpty
         ? ''
         : items.first.id == items.last.id
-        ? 'ID ${items.first.id}'
-        : 'IDs ${items.first.id} to ${items.last.id}';
+        ? items.first.qrText
+        : '${items.first.qrText} to ${items.last.qrText}';
+    final count = p.labelCount;
     final subtitle = p.labelSource == LabelSource.newItems
-        ? '${p.labelCount} new items · $range'
-        : 'Existing items · $range';
+        ? '$count new ${count == 1 ? 'item' : 'items'} · $range'
+        : '$count ${count == 1 ? 'item' : 'items'} · $range';
 
     final sheetInfo = isA4
-        ? '${p.labelCount} labels on ${p.sheetCount} '
+        ? '$count labels on ${p.sheetCount} '
               '${p.sheetCount == 1 ? 'sheet' : 'sheets'} (24 per sheet)'
-        : '${p.labelCount} labels, one per sticker';
+        : '$count labels, one per sticker';
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppTheme.spaceLg),
       children: [
-        const Text(
-          'QR labels ready',
-          style: TextStyle(
-            fontSize: 22,
-            height: 28 / 22,
-            fontWeight: FontWeight.w500,
-            color: AppTheme.textColorPrimary,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          subtitle,
-          style: const TextStyle(
-            fontSize: 14,
-            height: 20 / 14,
-            color: AppTheme.textColorSecondary,
-          ),
-        ),
-        const SizedBox(height: 16),
+        Text('QR labels ready', style: text.titleLarge),
+        const SizedBox(height: AppTheme.spaceXs),
+        Text(subtitle, style: text.bodyMedium),
+        const SizedBox(height: AppTheme.spaceLg),
 
         // ── preview grid: 2 columns, each cell has the sticker's real shape.
         // childAspectRatio = width / height, so A4 is 70:37, thermal 50:30.
         GridView.count(
           crossAxisCount: 2,
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
+          mainAxisSpacing: AppTheme.spaceSm,
+          crossAxisSpacing: AppTheme.spaceSm,
           childAspectRatio: isA4 ? 70 / 37 : 50 / 30,
           shrinkWrap: true, // the grid is only as tall as its cells…
-          physics: const NeverScrollableScrollPhysics(), // …the ListView scrolls
+          physics:
+              const NeverScrollableScrollPhysics(), // …the ListView scrolls
           children: [for (final item in shown) _LabelPreview(item: item)],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppTheme.spaceSm),
         Text(
           'Showing ${shown.length} of ${items.length} labels',
           textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontSize: 13,
-            color: AppTheme.textColorSecondary,
-          ),
+          style: text.bodySmall,
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppTheme.spaceLg),
 
         // ── print settings card
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: AppTheme.surfaceColor,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppTheme.borderColor),
-          ),
+        ImportCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Label size',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
-              ),
-              const SizedBox(height: 12),
+              Text('Label size', style: text.titleMedium),
+              const SizedBox(height: AppTheme.spaceMd),
               Row(
                 children: [
                   _SizeButton(
@@ -113,7 +92,7 @@ class LabelsView extends StatelessWidget {
                       LabelSize.a4,
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppTheme.spaceSm),
                   _SizeButton(
                     title: 'Thermal',
                     subtitle: '50 × 30 mm',
@@ -124,27 +103,29 @@ class LabelsView extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              Text(sheetInfo, style: const TextStyle(fontSize: 14)),
+              const SizedBox(height: AppTheme.spaceMd),
+              Text(
+                sheetInfo,
+                style: text.bodyMedium?.copyWith(
+                  color: AppTheme.textColorPrimary,
+                ),
+              ),
 
               // Cut guides only make sense on an A4 sheet (many labels per page).
               if (isA4) ...[
-                const SizedBox(height: 12),
-                const Divider(height: 1, color: AppTheme.borderColor),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppTheme.spaceMd),
+                const Divider(height: 1),
+                const SizedBox(height: AppTheme.spaceSm),
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Cut guides', style: TextStyle(fontSize: 14)),
+                          Text('Cut guides', style: text.bodyLarge),
                           Text(
                             'Thin lines to cut along',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppTheme.textColorSecondary,
-                            ),
+                            style: text.bodySmall,
                           ),
                         ],
                       ),
@@ -153,17 +134,10 @@ class LabelsView extends StatelessWidget {
                       value: p.cutGuides,
                       onChanged: (_) =>
                           context.read<ImportProvider>().toggleCutGuides(),
-                      // WidgetStateProperty = "a value that depends on the
-                      // widget's state" (here: switched on or off).
-                      thumbColor: const WidgetStatePropertyAll(Colors.white),
-                      trackColor: WidgetStateProperty.resolveWith(
-                        (states) => states.contains(WidgetState.selected)
-                            ? AppTheme.primaryColor
-                            : AppTheme.greyColor,
-                      ),
-                      trackOutlineColor: const WidgetStatePropertyAll(
-                        Colors.transparent,
-                      ),
+                      // The only colour we set: the track is brand green when
+                      // the switch is ON. Everything else is the Material
+                      // default (white thumb, grey outline when OFF).
+                      activeTrackColor: AppTheme.primaryColor,
                     ),
                   ],
                 ),
@@ -171,27 +145,23 @@ class LabelsView extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppTheme.spaceLg),
 
         // ── the printing tip
-        const Row(
+        Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
+            const Icon(
               Icons.info_outline,
-              size: 18,
+              size: AppTheme.iconMd,
               color: AppTheme.textColorSecondary,
             ),
-            SizedBox(width: 10),
+            const SizedBox(width: AppTheme.spaceMd),
             Expanded(
               child: Text(
                 'Print at 100% (Actual size), not Fit to page, '
                 'so every QR keeps its size.',
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 18 / 13,
-                  color: AppTheme.textColorSecondary,
-                ),
+                style: text.bodySmall,
               ),
             ),
           ],
@@ -202,8 +172,17 @@ class LabelsView extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
+// PRINT colours. A sticker is paper + black ink, whatever the app theme is,
+// and the QR must stay pure dark on white to be scanned reliably. So these
+// are NOT theme colours on purpose; they are named here so nobody "fixes"
+// them by mistake.
+// ─────────────────────────────────────────────────────────────────────────
+const Color _paper = Colors.white;
+const Color _ink = Color(0xFF0B0F14);
+const Color _inkSoft = Color(0xFF4A5260);
+
+// ─────────────────────────────────────────────────────────────────────────
 // One sticker in the preview: white card, QR on the left, text on the right.
-// (A sticker is always white, even if the app theme changes.)
 // ─────────────────────────────────────────────────────────────────────────
 class _LabelPreview extends StatelessWidget {
   const _LabelPreview({required this.item});
@@ -213,11 +192,11 @@ class _LabelPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(8),
+      padding: const EdgeInsets.all(AppTheme.spaceSm),
       clipBehavior: Clip.hardEdge, // a long code can never leave the card
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
+        color: _paper,
+        borderRadius: AppTheme.borderRadiusSm,
         border: Border.all(color: AppTheme.borderColor),
       ),
       child: Row(
@@ -227,7 +206,7 @@ class _LabelPreview extends StatelessWidget {
             aspectRatio: 1,
             child: CustomPaint(painter: _QrPainter(item.qrText)),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppTheme.spaceSm),
           Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -240,20 +219,20 @@ class _LabelPreview extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF0B0F14),
+                    color: _ink,
                   ),
                 ),
                 Text(
                   item.code,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11, color: Color(0xFF0B0F14)),
+                  style: const TextStyle(fontSize: 11, color: _ink),
                 ),
                 Text(
                   item.lengthAndColor, // "6 m · MF"
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11, color: Color(0xFF4A5260)),
+                  style: const TextStyle(fontSize: 11, color: _inkSoft),
                 ),
               ],
             ),
@@ -280,7 +259,7 @@ class _QrPainter extends CustomPainter {
     final qr = pw.Barcode.qrCode(
       errorCorrectLevel: pw.BarcodeQRCorrectionLevel.high,
     );
-    final ink = Paint()..color = const Color(0xFF0B0F14);
+    final ink = Paint()..color = _ink;
 
     for (final e in qr.make(data, width: size.width, height: size.height)) {
       if (e is pw.BarcodeBar && e.black) {
@@ -295,7 +274,8 @@ class _QrPainter extends CustomPainter {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// One of the two size buttons (A4 / Thermal). Selected = blue outline + tint.
+// One of the two size buttons (A4 / Thermal).
+// Selected = light-green fill + green outline (the app-wide "selected" look).
 // ─────────────────────────────────────────────────────────────────────────
 class _SizeButton extends StatelessWidget {
   const _SizeButton({
@@ -312,44 +292,29 @@ class _SizeButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final TextTheme text = Theme.of(context).textTheme;
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: AppTheme.borderRadiusMd,
       side: BorderSide(
         color: selected ? AppTheme.primaryColor : AppTheme.borderColor,
-        width: selected ? 2 : 1,
+        width: selected ? AppTheme.borderMedium : AppTheme.borderThin,
       ),
     );
     return Expanded(
       child: Material(
-        color: selected ? AppTheme.primaryContainer : AppTheme.surfaceColor,
+        color: selected ? AppTheme.secondaryContainer : AppTheme.surfaceColor,
         shape: shape,
         child: InkWell(
           customBorder: shape,
           onTap: onTap,
           child: SizedBox(
-            height: 56,
+            height: AppTheme.controlHeight,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: selected
-                        ? AppTheme.onPrimaryContainer
-                        : AppTheme.textColorPrimary,
-                  ),
-                ),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: selected
-                        ? AppTheme.onPrimaryContainer
-                        : AppTheme.textColorSecondary,
-                  ),
-                ),
+                // The words stay dark; only the box shows what is selected.
+                Text(title, style: text.labelLarge),
+                Text(subtitle, style: text.bodySmall),
               ],
             ),
           ),

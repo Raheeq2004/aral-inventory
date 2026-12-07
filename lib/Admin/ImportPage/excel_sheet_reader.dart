@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:excel/excel.dart';
 
-
 // ─────────────────────────────────────────────────────────────────────────
 // STEP 2a of the Import page: read the .xlsx file into PLAIN rows.
 //
@@ -39,7 +38,8 @@ class ExcelSheetReader {
     // Nested "collection for": for every row, a list of its plain cells.
     // `cell?.value` → a cell can be null (never touched in Excel).
     return [
-      for (final row in sheet.rows) [for (final cell in row) _plain(cell?.value)],
+      for (final row in sheet.rows)
+        [for (final cell in row) _plain(cell?.value)],
     ];
   }
 
@@ -49,7 +49,7 @@ class ExcelSheetReader {
     // `is` checks the type AND lets us use the type's own fields after it.
     if (v is IntCellValue) return v.value;
     if (v is DoubleCellValue) return v.value;
-      if (v is TextCellValue) {
+    if (v is TextCellValue) {
       // The package keeps text as its own rich-text object (it can hold
       // bold/colour parts). `toString()` joins all its parts into the plain
       // text we need.

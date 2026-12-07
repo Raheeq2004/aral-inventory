@@ -6,8 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 // ─────────────────────────────────────────────────────────────────────────
-// STEP 4d: screen 3 — "45 items added".
+// Screen 3: "45 items added".
 // The buttons (Make QR labels / Done) are in the page's bottom bar.
+//
+// The admin never sees the database ID numbers, but he DOES see the codes
+// printed on the stickers ("ITM-1201"), so this screen speaks in those
+// codes, not in "IDs".
 // ─────────────────────────────────────────────────────────────────────────
 class ItemsAddedView extends StatelessWidget {
   const ItemsAddedView({super.key});
@@ -19,78 +23,73 @@ class ItemsAddedView extends StatelessWidget {
     final result = p.result;
     if (saved == null || result == null) return const SizedBox.shrink();
 
+    final TextTheme text = Theme.of(context).textTheme;
+
+    // "ITM-1201" or "ITM-1201 to ITM-1245": the codes on the new stickers.
+    final String codes = saved.firstId == saved.lastId
+        ? productLabel(saved.firstId)
+        : '${productLabel(saved.firstId)} to ${productLabel(saved.lastId)}';
+
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+      padding: const EdgeInsets.all(AppTheme.spaceLg),
       children: [
-        // The big confirmation.
+        // The big confirmation: a SOLID brand-green circle with a white check.
         ImportCard(
-          padding: const EdgeInsets.fromLTRB(16, 28, 16, 24),
+          padding: const EdgeInsets.fromLTRB(
+            AppTheme.spaceLg,
+            AppTheme.space2xl,
+            AppTheme.spaceLg,
+            AppTheme.spaceXl,
+          ),
           child: Column(
             children: [
               Container(
-                width: 72,
-                height: 72,
+                width: AppTheme.badgeLg,
+                height: AppTheme.badgeLg,
                 decoration: const BoxDecoration(
-                  color: AppTheme.successContainer,
+                  color: AppTheme.primaryColor,
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
                   Icons.check_rounded,
-                  size: 38,
-                  color: AppTheme.onSuccessContainer,
+                  size: AppTheme.iconLg + AppTheme.spaceSm, // 32
+                  color: Colors.white,
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: AppTheme.spaceLg),
               Text(
                 '${saved.count} ${saved.count == 1 ? 'item' : 'items'} added',
-                style: const TextStyle(
-                  fontSize: 26,
-                  height: 32 / 26,
-                  fontWeight: FontWeight.w500,
+                style: text.headlineMedium?.copyWith(
                   color: AppTheme.textColorPrimary,
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                saved.firstId == saved.lastId
-                    ? 'ID ${saved.firstId}'
-                    : 'IDs ${saved.firstId} to ${saved.lastId}',
-                style: const TextStyle(
-                  fontSize: 15,
-                  height: 20 / 15,
-                  color: AppTheme.textColorSecondary,
-                ),
-              ),
+              const SizedBox(height: AppTheme.spaceXs),
+              Text(codes, style: text.bodyMedium),
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: AppTheme.spaceMd),
 
-        // What happened to every row of the file.
+        // What happened to every row of the file. Icons are plain grey and
+        // the numbers are dark: the words say what each line means.
         ImportCard(
           padding: EdgeInsets.zero,
           child: Column(
             children: [
               _SummaryLine(
                 icon: Icons.check_rounded,
-                background: AppTheme.successContainer,
-                color: AppTheme.onSuccessContainer,
                 label: 'New items saved',
                 value: result.newCount,
                 showDivider: true,
               ),
               _SummaryLine(
                 icon: Icons.drag_handle_rounded,
-                background: AppTheme.warningContainer,
-                color: AppTheme.warningColor,
                 label: 'Skipped, already exist',
                 value: result.existsCount,
                 showDivider: true,
               ),
               _SummaryLine(
-                icon: Icons.priority_high_rounded,
-                background: AppTheme.errorContainer,
-                color: AppTheme.errorColor,
+                icon: Icons.error_outline_rounded,
                 label: 'Rows with an error',
                 value: result.errorCount,
                 showDivider: false,
@@ -98,32 +97,27 @@ class ItemsAddedView extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: AppTheme.spaceMd),
 
-        // Why every item has its own QR.
+        // One short line about the QR labels (the long explanation is gone).
         Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
+          padding: const EdgeInsets.all(AppTheme.spaceMd),
+          decoration: const BoxDecoration(
             color: AppTheme.secondaryContainer,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: AppTheme.borderRadiusMd,
           ),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Icon(
                 Icons.qr_code_2_rounded,
-                size: 20,
+                size: AppTheme.iconMd,
                 color: AppTheme.onSecondaryContainer,
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: AppTheme.spaceMd),
               Expanded(
                 child: Text(
-                  'Every item gets its own QR, from ${productLabel(saved.firstId)}'
-                  '${saved.firstId == saved.lastId ? '' : ' to ${productLabel(saved.lastId)}'}. '
-                  'It holds only the ID, so it never changes.',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    height: 20 / 14,
+                  'Each item gets its own QR label.',
+                  style: text.bodyMedium?.copyWith(
                     color: AppTheme.onSecondaryContainer,
                   ),
                 ),
@@ -139,24 +133,22 @@ class ItemsAddedView extends StatelessWidget {
 class _SummaryLine extends StatelessWidget {
   const _SummaryLine({
     required this.icon,
-    required this.background,
-    required this.color,
     required this.label,
     required this.value,
     required this.showDivider,
   });
 
   final IconData icon;
-  final Color background;
-  final Color color;
   final String label;
   final int value;
   final bool showDivider;
 
   @override
   Widget build(BuildContext context) {
+    final TextTheme text = Theme.of(context).textTheme;
+
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(AppTheme.spaceMd),
       decoration: BoxDecoration(
         border: showDivider
             ? const Border(bottom: BorderSide(color: AppTheme.borderColor))
@@ -165,28 +157,23 @@ class _SummaryLine extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(color: background, shape: BoxShape.circle),
-            child: Icon(icon, size: 16, color: color),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              label,
-              style: const TextStyle(
-                fontSize: 15,
-                color: AppTheme.textColorPrimary,
-              ),
+            width: AppTheme.badgeSm,
+            height: AppTheme.badgeSm,
+            decoration: const BoxDecoration(
+              color: AppTheme.borderColor, // light grey circle
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              icon,
+              size: AppTheme.iconSm,
+              color: AppTheme.textColorSecondary,
             ),
           ),
+          const SizedBox(width: AppTheme.spaceMd),
+          Expanded(child: Text(label, style: text.bodyLarge)),
           Text(
             '$value',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w500,
-              color: color,
-            ),
+            style: text.titleMedium?.copyWith(color: AppTheme.textColorPrimary),
           ),
         ],
       ),

@@ -29,8 +29,12 @@ class ImportFiles {
   ];
 
   /// The empty template.
-  static Uint8List template() =>
-      _build('Items', templateColumns, const [], widths: [22, 10, 12, 12, 10, 10]);
+  static Uint8List template() => _build(
+    'Items',
+    templateColumns,
+    const [],
+    widths: [22, 10, 12, 12, 10, 10],
+  );
 
   /// Same as [codesSheet], but built on ANOTHER thread (an isolate), so the
   /// screen does not freeze with thousands of labels.
@@ -80,8 +84,15 @@ class ImportFiles {
     return _build(
       'Skipped rows',
       const [
-        'Item Code', 'Length', 'COLOR', 'UOM Code', 'SW', 'Stock',
-        'Status', 'Reason', 'Row in your file',
+        'Item Code',
+        'Length',
+        'COLOR',
+        'UOM Code',
+        'SW',
+        'Stock',
+        'Status',
+        'Reason',
+        'Row in your file',
       ],
       [
         for (final r in rows)
