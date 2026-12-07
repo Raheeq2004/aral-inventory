@@ -82,7 +82,15 @@ class EndDrawerMenu extends StatelessWidget {
       await auth.signOut();
       rootNavigator.popUntil((route) => route.isFirst);
     } catch (_) {
-      showAppSnackBar(rootContext, 'Could not log out. Try again.', isError: true);
+      // The toast is shown after an `await`, so first check the screen is
+      // still there.
+      if (rootContext.mounted) {
+        showAppSnackBar(
+          rootContext,
+          'Could not log out. Try again.',
+          isError: true,
+        );
+      }
     }
   }
 
@@ -247,11 +255,18 @@ class _MenuRow extends StatelessWidget {
                   color: AppTheme.secondaryContainer,
                   borderRadius: AppTheme.borderRadiusMd,
                 ),
-                child: Icon(icon, size: AppTheme.iconMd, color: AppTheme.primaryColor),
+                child: Icon(
+                  icon,
+                  size: AppTheme.iconMd,
+                  color: AppTheme.primaryColor,
+                ),
               ),
               const SizedBox(width: AppTheme.spaceMd),
               Expanded(
-                child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
               ),
               if (badge != null) ...[
                 badge!,
@@ -299,7 +314,8 @@ class _DrawerHeader extends StatelessWidget {
             radius: AppTheme.badgeMd / 2,
             backgroundColor: AppTheme.surfaceColor,
             child: Text(
-              String.fromCharCode(name.runes.first).toUpperCase(), // first letter
+              String.fromCharCode(name.runes.first)
+                  .toUpperCase(), // first letter
               style: text.titleLarge,
             ),
           ),
@@ -428,11 +444,13 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
       // context is gone once it is popped.
       final rootContext = Navigator.of(context, rootNavigator: true).context;
       Navigator.of(context).pop();
-      showAppSnackBar(
-        rootContext,
-        'Password updated successfully',
-        isSuccess: true,
-      );
+      if (rootContext.mounted) {
+        showAppSnackBar(
+          rootContext,
+          'Password updated successfully',
+          isSuccess: true,
+        );
+      }
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
       setState(() {
