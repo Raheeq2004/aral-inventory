@@ -15,6 +15,7 @@ import 'package:aral_project/StockKeeper/components/step_progress_bar.dart';
 import 'package:aral_project/StockKeeper/components/transaction_result_dialogs.dart';
 import 'package:aral_project/StockKeeper/models/pending_transaction.dart';
 import 'package:aral_project/StockKeeper/models/scan_labels.dart';
+import 'package:aral_project/StockKeeper/models/scan_session.dart';
 import 'package:aral_project/StockKeeper/providers/pending_sync_provider.dart';
 import 'package:aral_project/StockKeeper/providers/scan_flow_provider.dart';
 import 'package:aral_project/Theme/theme.dart';
@@ -246,11 +247,21 @@ class _QuantityPageState extends State<QuantityPage> {
     );
   }
 
+  /// true while a save is running: every control is locked meanwhile.
+  bool get _busy => _isSubmitting || _submitLock;
+
   @override
   Widget build(BuildContext context) {
-    final session = context.watch<ScanFlowProvider>().session;
-    final item = session.item;
-    final location = session.locationCode;
+    // The text styles come from the theme (theme.dart), not typed by hand.
+    final TextTheme text = Theme.of(context).textTheme;
+
+    // `select` = rebuild this page only when the SESSION changes (not on
+    // every other change of the provider).
+    final session = context.select<ScanFlowProvider, ScanSession>(
+      (flow) => flow.session,
+    );
+    final ItemRow? item = session.item;
+    final String? location = session.locationCode;
     final int? availableStock = item?.quantity;
 
     return Form(
@@ -260,49 +271,44 @@ class _QuantityPageState extends State<QuantityPage> {
         children: [
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 16.0,
-                vertical: 14.0,
-              ),
+              padding: const EdgeInsets.all(AppTheme.spaceLg),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const StepProgressBar(currentStep: 3),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppTheme.spaceLg),
 
                   if (!_online)
                     const OfflineBanner(
                       message: 'Transaction will be saved on this phone and synced when back online.',
                     ),
 
-                  SummaryInfoCard(
-                    icon: Icons.qr_code_2_rounded,
-                    categoryLabel: 'PRODUCT',
-                    title: item?.code ?? '—',
-                    subtitle: item == null ? '' : productSubtitle(item),
+                  // Product + Location in ONE box (was two boxes with two
+                  // green ticks). productSubtitle already ends with
+                  // "· 177 in stock", so no separate stock row is needed.
+                  SummaryInfoPanel(
+                    rows: [
+                      SummaryInfoRow(
+                        icon: Icons.qr_code_2_rounded,
+                        categoryLabel: 'PRODUCT',
+                        title: item?.code ?? '—',
+                        subtitle: item == null ? '' : productSubtitle(item),
+                      ),
+                      SummaryInfoRow(
+                        icon: Icons.location_on_outlined,
+                        categoryLabel: 'LOCATION',
+                        title: location == null ? '—' : locationTitle(location),
+                        subtitle: location ?? '',
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: AppTheme.spaceLg),
 
-                  SummaryInfoCard(
-                    icon: Icons.location_on_outlined,
-                    categoryLabel: 'LOCATION',
-                    title: location == null ? '—' : locationTitle(location),
-                    subtitle: location ?? '',
-                  ),
-                  const SizedBox(height: 16),
-
-                  const Text(
-                    'Operation',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.textColorPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
+                  Text('Operation', style: text.labelLarge),
+                  const SizedBox(height: AppTheme.spaceSm),
                   DirectionSegmentedButton(
                     value: _selectedOperation,
-                    onChanged: (_isSubmitting || _submitLock)
+                    onChanged: _busy
                         ? null
                         : (val) {
                             setState(() {
@@ -312,99 +318,63 @@ class _QuantityPageState extends State<QuantityPage> {
                             _formKey.currentState?.validate();
                           },
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppTheme.spaceLg),
 
                   TransactionTypeDropdown(
                     direction: _selectedOperation,
                     value: _selectedType,
-                    enabled: !(_isSubmitting || _submitLock),
+                    enabled: !_busy,
                     onChanged: (label) {
                       if (label != null) {
                         setState(() => _selectedType = label);
                       }
                     },
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppTheme.spaceLg),
 
-                  const Text(
-                    'Quantity',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.textColorPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
+                  Text('Quantity', style: text.labelLarge),
+                  const SizedBox(height: AppTheme.spaceSm),
 
+                  // − [ 101 pcs ] +
+                  // crossAxisAlignment.start: when the red error text
+                  // appears UNDER the field, the round buttons stay put.
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: AppTheme.borderColor),
-                          color: AppTheme.surfaceColor,
-                        ),
-                        child: IconButton(
-                          onPressed: (_isSubmitting || _submitLock)
-                              ? null
-                              : () => _updateQuantity(
-                                  -1,
-                                  maxStock: availableStock,
-                                ),
-                          icon: const Icon(Icons.remove),
-                          color: AppTheme.textColorPrimary,
-                          iconSize: 22,
-                          constraints: const BoxConstraints.tightFor(
-                            width: 56,
-                            height: 56,
-                          ),
-                        ),
+                      _RoundStepButton(
+                        icon: Icons.remove,
+                        tooltip: 'Less',
+                        onPressed: _busy
+                            ? null
+                            : () =>
+                                  _updateQuantity(-1, maxStock: availableStock),
                       ),
-                      const SizedBox(width: 14),
+                      const SizedBox(width: AppTheme.spaceMd),
                       Expanded(
                         child: TextFormField(
                           controller: _quantityController,
                           focusNode: _quantityFocus,
-                          readOnly: _isSubmitting || _submitLock,
+                          readOnly: _busy,
                           textAlign: TextAlign.center,
                           keyboardType: TextInputType.number,
                           inputFormatters: [
                             FilteringTextInputFormatter.digitsOnly,
                           ],
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.textColorPrimary,
+                          // 18 bold (was 22): smaller, like the buttons.
+                          style: text.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
                           ),
+                          // Fill, borders and the green focus line come
+                          // from the theme. Only the height is set here.
                           decoration: InputDecoration(
-                            filled: true,
-                            fillColor: AppTheme.surfaceColor,
+                            isDense: true,
                             contentPadding: const EdgeInsets.symmetric(
-                              vertical: 16,
-                              horizontal: 12,
+                              vertical: AppTheme.spaceMd,
+                              horizontal: AppTheme.spaceMd,
                             ),
                             errorMaxLines: 2,
-                            suffixText: 'pieces',
-                            suffixStyle: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.normal,
-                              color: AppTheme.textColorSecondary,
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: const BorderSide(
-                                color: AppTheme.primaryColor,
-                                width: 1.5,
-                              ),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: const BorderSide(
-                                color: AppTheme.secondaryColor,
-                                width: 2,
-                              ),
-                            ),
+                            suffixText: 'pcs',
+                            suffixStyle: text.bodyMedium,
                           ),
                           validator: (value) => validateTransactionQuantity(
                             value,
@@ -414,70 +384,35 @@ class _QuantityPageState extends State<QuantityPage> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 14),
-                      Container(
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: AppTheme.primaryColor,
-                        ),
-                        child: IconButton(
-                          onPressed: (_isSubmitting || _submitLock)
-                              ? null
-                              : () => _updateQuantity(
-                                  1,
-                                  maxStock: availableStock,
-                                ),
-                          icon: const Icon(Icons.add),
-                          color: Colors.white,
-                          iconSize: 22,
-                          constraints: const BoxConstraints.tightFor(
-                            width: 56,
-                            height: 56,
-                          ),
-                        ),
+                      const SizedBox(width: AppTheme.spaceMd),
+                      _RoundStepButton(
+                        icon: Icons.add,
+                        tooltip: 'More',
+                        onPressed: _busy
+                            ? null
+                            : () =>
+                                  _updateQuantity(1, maxStock: availableStock),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppTheme.spaceMd),
 
+                  // +10 +50 +100 +150 (no "Quick add:" label: the + sign
+                  // already says what they do).
                   Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    runSpacing: 8,
+                    spacing: AppTheme.spaceSm,
+                    runSpacing: AppTheme.spaceSm,
                     children: [
-                      const Text(
-                        'Quick add:',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: AppTheme.textColorSecondary,
-                        ),
-                      ),
-                      for (final step in [10, 50, 100, 150])
+                      for (final step in const [10, 50, 100, 150])
                         QuickAddButton(
                           label: '+$step',
-                          onTap: () =>
-                              _updateQuantity(step, maxStock: availableStock),
+                          onTap: _busy
+                              ? null
+                              : () => _updateQuantity(
+                                  step,
+                                  maxStock: availableStock,
+                                ),
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.inventory_2_outlined,
-                        size: 18,
-                        color: AppTheme.textColorSecondary,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'In stock: ${item?.quantity ?? 0} pcs',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: AppTheme.textColorSecondary,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
                     ],
                   ),
                 ],
@@ -485,52 +420,83 @@ class _QuantityPageState extends State<QuantityPage> {
             ),
           ),
 
-          Container(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          // ---- pinned bottom bar: white, thin line on top ----
+          DecoratedBox(
             decoration: const BoxDecoration(
               color: AppTheme.surfaceColor,
-              border: Border(
-                top: BorderSide(color: AppTheme.borderColor, width: 1),
-              ),
+              border: Border(top: BorderSide(color: AppTheme.borderColor)),
             ),
             child: SafeArea(
               top: false,
-              child: SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primaryColor,
-                    foregroundColor: Colors.white,
-                    shape: const StadiumBorder(),
-                  ),
-                  onPressed: (_isSubmitting || _submitLock)
-                      ? null
-                      : () => _submit(item, location),
-                  icon: (_isSubmitting || _submitLock)
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppTheme.spaceLg,
+                  AppTheme.spaceMd,
+                  AppTheme.spaceLg,
+                  AppTheme.spaceLg,
+                ),
+                // The theme's FilledButton (48 px, 8 px corners): no manual
+                // colours, shape or height any more.
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _busy ? null : () => _submit(item, location),
+                    icon: _busy
+                        ? const SizedBox(
+                            width: AppTheme.iconMd - 2,
+                            height: AppTheme.iconMd - 2,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppTheme.textColorPrimary,
+                            ),
+                          )
+                        : const Icon(
+                            Icons.check_rounded,
+                            size: AppTheme.iconMd,
                           ),
-                        )
-                      : const Icon(Icons.check_rounded, size: 20),
-                  label: Text(
-                    (_isSubmitting || _submitLock)
-                        ? 'Submitting…'
-                        : 'Submit transaction',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    label: Text(_busy ? 'Submitting…' : 'Submit transaction'),
                   ),
                 ),
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The round − and + buttons next to the quantity.
+///
+/// 44 px (they were 56): white, dark outline, dark icon. OutlinedButton
+/// already has the right look and the press animation; we only make it
+/// round and small. `fixedSize` = exactly this width and height.
+class _RoundStepButton extends StatelessWidget {
+  const _RoundStepButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed; // null = disabled
+
+  static const double _size = 44;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          shape: const CircleBorder(),
+          fixedSize: const Size.square(_size),
+          minimumSize: const Size.square(_size),
+          padding: EdgeInsets.zero,
+        ),
+        child: Icon(icon, size: AppTheme.iconLg - 2),
       ),
     );
   }

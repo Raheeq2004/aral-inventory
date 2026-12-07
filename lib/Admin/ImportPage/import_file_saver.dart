@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:file_saver/file_saver.dart';
 import 'package:flutter/foundation.dart';
@@ -54,36 +55,28 @@ class ImportFileSaver {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true, // the little grey bar on top of the sheet
-      backgroundColor: AppTheme.surfaceColor,
+      // colours and corners come from the theme's bottomSheetTheme
       builder: (_) => _SavedSheet(fileName: fileName, path: path),
     );
   }
 
-  /// Shows the error in a red bar that STAYS long enough to read (30 s, or
-  /// until the X is tapped) and also prints it in the terminal, so we can
-  /// see what went wrong. [stack] = where in the code it happened.
-  static void notifyFailed(BuildContext context, Object error, [StackTrace? stack]) {
+  /// Shows the error in the app's error toast (white bar, red outline, dark
+  /// text) and also prints it in the terminal, so we can see what went wrong.
+  /// [stack] = where in the code it happened.
+  static void notifyFailed(
+    BuildContext context,
+    Object error, [
+    StackTrace? stack,
+  ]) {
     // debugPrint writes to the terminal where `flutter run` is open.
     debugPrint('ARAL export failed: $error');
     if (stack != null) debugPrint(stack.toString());
 
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: AppTheme.errorColor,
-          duration: const Duration(seconds: 30),
-          showCloseIcon: true, // the X, so she can dismiss it herself
-          closeIconColor: Colors.white,
-          content: Text(
-            'Could not create the file: $error',
-            maxLines: 8,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white),
-          ),
-        ),
-      );
+    showAppSnackBar(
+      context,
+      'Could not create the file: $error',
+      isError: true,
+    );
   }
 }
 
@@ -107,41 +100,45 @@ class _SavedSheet extends StatelessWidget {
       );
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not share the file: $e')),
-        );
+        showAppSnackBar(context, 'Could not share the file: $e', isError: true);
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final hasFile = path != null;
+    final bool hasFile = path != null;
+    final TextTheme text = Theme.of(context).textTheme;
 
     // SafeArea keeps the buttons above the phone's gesture bar.
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        padding: const EdgeInsets.fromLTRB(
+          AppTheme.spaceXl,
+          0,
+          AppTheme.spaceXl,
+          AppTheme.spaceLg,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min, // the sheet is only as tall as needed
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
+                // Same light-green circle as the other pages' success marks.
                 Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    // the theme's green, very light (12% visible)
-                    color: AppTheme.successColor.withValues(alpha: 0.12),
+                  width: AppTheme.badgeMd,
+                  height: AppTheme.badgeMd,
+                  decoration: const BoxDecoration(
+                    color: AppTheme.secondaryContainer,
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
                     Icons.check_rounded,
-                    color: AppTheme.successColor,
+                    color: AppTheme.primaryColor,
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: AppTheme.spaceMd),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -150,20 +147,13 @@ class _SavedSheet extends StatelessWidget {
                         fileName,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          height: 20 / 15,
-                          fontWeight: FontWeight.w500,
-                          color: AppTheme.textColorPrimary,
-                        ),
+                        style: text.titleMedium,
                       ),
                       Text(
-                        hasFile ? 'Saved on this phone' : 'Downloaded by your browser',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          height: 18 / 13,
-                          color: AppTheme.textColorSecondary,
-                        ),
+                        hasFile
+                            ? 'Saved on this phone'
+                            : 'Downloaded by your browser',
+                        style: text.bodyMedium,
                       ),
                     ],
                   ),
@@ -171,58 +161,41 @@ class _SavedSheet extends StatelessWidget {
               ],
             ),
             if (hasFile) ...[
-              const SizedBox(height: 12),
-              const Text(
-                'The file is in the app’s own folder. Use Open to view it, '
-                'or Share to send it by WhatsApp, email or Drive.',
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 18 / 13,
-                  color: AppTheme.textColorSecondary,
-                ),
-              ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppTheme.spaceLg),
               Row(
                 children: [
                   Expanded(
                     child: SizedBox(
-                      height: 48,
+                      height: AppTheme.controlHeight,
+                      // The theme's green FilledButton (no manual colours).
                       child: FilledButton.icon(
                         onPressed: () => OpenFilex.open(path!),
-                        icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                        label: const Text('Open'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppTheme.primaryColor,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
+                        icon: const Icon(
+                          Icons.open_in_new_rounded,
+                          size: AppTheme.iconMd,
                         ),
+                        label: const Text('Open'),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: AppTheme.spaceMd),
                   Expanded(
                     child: SizedBox(
-                      height: 48,
+                      height: AppTheme.controlHeight,
                       child: OutlinedButton.icon(
                         onPressed: () => _share(context),
-                        icon: const Icon(Icons.ios_share_rounded, size: 18),
-                        label: const Text('Share'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.primaryColor,
-                          side: const BorderSide(color: AppTheme.primaryColor),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
+                        icon: const Icon(
+                          Icons.ios_share_rounded,
+                          size: AppTheme.iconMd,
                         ),
+                        label: const Text('Share'),
                       ),
                     ),
                   ),
                 ],
               ),
             ],
-            const SizedBox(height: 8),
+            const SizedBox(height: AppTheme.spaceSm),
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
               child: const Text('Done'),

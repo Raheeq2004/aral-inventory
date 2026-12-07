@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 // ─────────────────────────────────────────────────────────────────────────
-// STEP 4c: screen 2 — the result of the check.
+// Screen 2: the result of the check.
 //   PINNED at the top: file summary + three tiles (New / Exist / Errors =
 //   filters). They stay in view while the rows scroll underneath.
 //   SCROLLING: the rule + "download skipped rows" link, then the rows.
@@ -15,6 +15,10 @@ import 'package:provider/provider.dart';
 // The rows use ListView.builder: it builds ONLY the rows that are on the
 // screen. A sheet with 3,000 rows then stays smooth (a plain ListView would
 // build all 3,000 at once).
+//
+// COLOUR RULE of this screen: the words and icons carry the meaning
+// (New / Exists / Error); the numbers stay dark. Colour appears only on the
+// chip's outline + icon, and on the outline of an error row.
 // ─────────────────────────────────────────────────────────────────────────
 class CheckRowsView extends StatelessWidget {
   const CheckRowsView({super.key, this.onDownloadSkipped});
@@ -35,13 +39,23 @@ class CheckRowsView extends StatelessWidget {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          padding: const EdgeInsets.fromLTRB(
+            AppTheme.spaceLg,
+            AppTheme.spaceMd,
+            AppTheme.spaceLg,
+            AppTheme.spaceSm,
+          ),
           child: _Header(provider: p, result: result),
         ),
         // Expanded = "the list takes ALL the room that is left".
         Expanded(
           child: ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+            padding: const EdgeInsets.fromLTRB(
+              AppTheme.spaceLg,
+              0,
+              AppTheme.spaceLg,
+              AppTheme.spaceXl,
+            ),
             // item 0 = the intro (rule + download link), then one item per
             // row. When the filter shows nothing we add ONE item for the
             // empty message.
@@ -78,35 +92,34 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final TextTheme text = Theme.of(context).textTheme;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // An error from "Add items" (saving failed...) shows right here.
         if (provider.error != null)
           Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: ImportBanner(
-              kind: ImportBannerKind.error,
-              text: provider.error!,
-            ),
+            padding: const EdgeInsets.only(bottom: AppTheme.spaceMd),
+            child: ImportBanner(text: provider.error!),
           ),
 
         Row(
           children: [
             Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: AppTheme.successContainer,
-                borderRadius: BorderRadius.circular(10),
+              width: AppTheme.badgeMd,
+              height: AppTheme.badgeMd,
+              decoration: const BoxDecoration(
+                color: AppTheme.secondaryContainer,
+                borderRadius: AppTheme.borderRadiusMd,
               ),
               child: const Icon(
                 Icons.table_chart_outlined,
-                size: 20,
-                color: AppTheme.onSuccessContainer,
+                size: AppTheme.iconMd,
+                color: AppTheme.primaryColor,
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: AppTheme.spaceMd),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -115,31 +128,25 @@ class _Header extends StatelessWidget {
                     provider.fileName ?? '',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      height: 20 / 15,
-                      fontWeight: FontWeight.w500,
-                      color: AppTheme.textColorPrimary,
-                    ),
+                    style: text.titleMedium,
                   ),
                   Text(
                     '${result.rows.length} rows checked',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      height: 18 / 13,
-                      color: AppTheme.textColorSecondary,
-                    ),
+                    style: text.bodyMedium,
                   ),
                 ],
               ),
             ),
             TextButton(
               onPressed: provider.backToChoose,
+              style: TextButton.styleFrom(
+                foregroundColor: AppTheme.primaryColor,
+              ),
               child: const Text('Change file'),
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppTheme.spaceMd),
 
         // Three tiles; tapping one filters the list below.
         Row(
@@ -148,27 +155,24 @@ class _Header extends StatelessWidget {
               child: _ResultTile(
                 count: result.newCount,
                 label: 'New',
-                color: AppTheme.onSuccessContainer,
                 active: _isOn(ImportFilter.newItems),
                 onTap: () => provider.toggleFilter(ImportFilter.newItems),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: AppTheme.spaceSm),
             Expanded(
               child: _ResultTile(
                 count: result.existsCount,
                 label: 'Exist',
-                color: AppTheme.warningColor,
                 active: _isOn(ImportFilter.exists),
                 onTap: () => provider.toggleFilter(ImportFilter.exists),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: AppTheme.spaceSm),
             Expanded(
               child: _ResultTile(
                 count: result.errorCount,
                 label: 'Errors',
-                color: AppTheme.errorColor,
                 active: _isOn(ImportFilter.errors),
                 onTap: () => provider.toggleFilter(ImportFilter.errors),
               ),
@@ -191,23 +195,19 @@ class _ListIntro extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: AppTheme.spaceSm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Same code and same length = already exists. '
-            'Same code with a new length = new item.',
-            style: TextStyle(
-              fontSize: 12,
-              height: 16 / 12,
-              color: AppTheme.textColorSecondary,
-            ),
+          Text(
+            'Same code and length = already exists. '
+            'Same code, new length = new item.',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
           if (skipped > 0)
             TextButton.icon(
               onPressed: onDownload, // null → greyed out
-              icon: const Icon(Icons.download_rounded, size: 18),
+              icon: const Icon(Icons.download_rounded, size: AppTheme.iconMd),
               label: Text(
                 skipped == 1
                     ? 'Download the skipped row'
@@ -216,7 +216,7 @@ class _ListIntro extends StatelessWidget {
               style: TextButton.styleFrom(
                 foregroundColor: AppTheme.primaryColor,
                 padding: EdgeInsets.zero, // lines up with the text above
-                minimumSize: const Size(0, 40),
+                minimumSize: const Size(0, AppTheme.controlHeight - 8),
               ),
             ),
         ],
@@ -225,60 +225,53 @@ class _ListIntro extends StatelessWidget {
   }
 }
 
+/// One filter tile: a dark number and a grey word. The chosen tile gets a
+/// green outline (the same "selected = green" rule as the chips elsewhere).
 class _ResultTile extends StatelessWidget {
   const _ResultTile({
     required this.count,
     required this.label,
-    required this.color,
     required this.active,
     required this.onTap,
   });
 
   final int count;
   final String label;
-  final Color color;
   final bool active; // this filter is chosen
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final TextTheme text = Theme.of(context).textTheme;
+    final shape = RoundedRectangleBorder(
+      borderRadius: AppTheme.borderRadiusMd,
+      side: BorderSide(
+        color: active ? AppTheme.primaryColor : AppTheme.borderColor,
+        width: active ? AppTheme.borderMedium : AppTheme.borderThin,
+      ),
+    );
+
     return Material(
       color: AppTheme.surfaceColor,
-      // The border gets thicker + orange when the tile is chosen.
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: active ? AppTheme.secondaryColor : AppTheme.borderColor,
-          width: active ? 2 : 1,
-        ),
-      ),
+      shape: shape,
       child: InkWell(
-        customBorder: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
+        customBorder: shape,
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppTheme.spaceMd,
+            vertical: AppTheme.spaceSm,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 '$count',
-                style: TextStyle(
-                  fontSize: 24,
-                  height: 28 / 24,
-                  fontWeight: FontWeight.w700,
-                  color: color,
+                style: text.headlineMedium?.copyWith(
+                  color: AppTheme.textColorPrimary,
                 ),
               ),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 13,
-                  height: 16 / 13,
-                  color: AppTheme.textColorSecondary,
-                ),
-              ),
+              Text(label, style: text.bodyMedium),
             ],
           ),
         ),
@@ -287,7 +280,7 @@ class _ResultTile extends StatelessWidget {
   }
 }
 
-/// One checked row: icon · code · "Row 7 · 4.5 m · SL" · message · chip.
+/// One checked row: code · "Row 7 · 4.5 m · SL" · message · outline chip.
 class _RowTile extends StatelessWidget {
   const _RowTile({required this.row});
 
@@ -295,27 +288,7 @@ class _RowTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // A `switch` EXPRESSION picks the colours + text for the row's status.
-    final (Color bg, Color fg, String chip, IconData icon) = switch (row.status) {
-      ImportRowStatus.newItem => (
-        AppTheme.successContainer,
-        AppTheme.onSuccessContainer,
-        'New',
-        Icons.add_rounded,
-      ),
-      ImportRowStatus.exists => (
-        AppTheme.warningContainer,
-        AppTheme.warningColor,
-        'Exists',
-        Icons.drag_handle_rounded, // two lines = "equals"
-      ),
-      ImportRowStatus.error => (
-        AppTheme.errorContainer,
-        AppTheme.errorColor,
-        'Error',
-        Icons.priority_high_rounded,
-      ),
-    };
+    final TextTheme text = Theme.of(context).textTheme;
 
     // "Row 7 · 4.5 m · SL"  (a part is added only when it has a value)
     final meta = [
@@ -327,28 +300,24 @@ class _RowTile extends StatelessWidget {
     final isError = row.status == ImportRowStatus.error;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      margin: const EdgeInsets.only(bottom: AppTheme.spaceSm),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTheme.spaceMd,
+        vertical: AppTheme.spaceMd,
+      ),
       decoration: BoxDecoration(
         color: AppTheme.surfaceColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppTheme.borderRadiusMd,
+        // An error row gets a red outline so it stands out in the list
+        // (the same rule as the error banner: outline, never a red fill).
         border: Border.all(
-          // error rows get a soft red outline so they stand out in the list
-          color: isError
-              ? AppTheme.errorColor.withValues(alpha: 0.35)
-              : AppTheme.borderColor,
+          color: isError ? AppTheme.errorColor : AppTheme.borderColor,
+          width: isError ? AppTheme.borderMedium : AppTheme.borderThin,
         ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-            child: Icon(icon, size: 18, color: fg),
-          ),
-          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -357,34 +326,25 @@ class _RowTile extends StatelessWidget {
                   row.code.isEmpty ? '(no code)' : row.code,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    height: 20 / 15,
-                    fontWeight: FontWeight.w500,
-                    color: AppTheme.textColorPrimary,
-                  ),
+                  style: text.titleMedium,
                 ),
-                Text(
-                  meta,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    height: 18 / 13,
-                    color: AppTheme.textColorSecondary,
-                  ),
-                ),
+                Text(meta, style: text.bodyMedium),
                 if (row.message.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.only(top: 2),
+                    padding: const EdgeInsets.only(top: AppTheme.spaceXs),
+                    // dark text: only the chip and the outline are coloured
                     child: Text(
                       row.message,
-                      style: TextStyle(fontSize: 13, height: 18 / 13, color: fg),
+                      style: text.bodyMedium?.copyWith(
+                        color: AppTheme.textColorPrimary,
+                      ),
                     ),
                   ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          ImportChip(text: chip, background: bg, foreground: fg, bold: true),
+          const SizedBox(width: AppTheme.spaceSm),
+          ImportStatusChip(status: row.status),
         ],
       ),
     );
@@ -397,11 +357,11 @@ class _EmptyFilter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const ImportCard(
+    return ImportCard(
       child: Center(
         child: Text(
           'No rows here.',
-          style: TextStyle(fontSize: 14, color: AppTheme.textColorSecondary),
+          style: Theme.of(context).textTheme.bodyMedium,
         ),
       ),
     );

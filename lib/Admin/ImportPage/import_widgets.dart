@@ -1,11 +1,17 @@
+import 'package:aral_project/Admin/ImportPage/import_checker.dart';
 import 'package:aral_project/Admin/ImportPage/import_provider.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
 
 // ─────────────────────────────────────────────────────────────────────────
-// STEP 4a: small reusable pieces of the Import page.
-// Every colour comes from AppTheme, so when the theme changes (the new
-// graphite + green palette) this page changes with it.
+// Small reusable pieces of the Import page.
+//
+// RULES this file follows (the same as the other redesigned pages):
+//   • every colour, size and radius comes from AppTheme (no raw numbers);
+//   • green = brand / "this is selected"; colour never carries a meaning
+//     alone: every status has a WORD and an ICON too;
+//   • yellow is used ONLY for "waiting / offline" (the shared OfflineBanner);
+//   • an error = red OUTLINE + red icon + DARK text (never a red fill).
 // ─────────────────────────────────────────────────────────────────────────
 
 /// White rounded box with a thin border = the "card" of the page.
@@ -15,7 +21,7 @@ class ImportCard extends StatelessWidget {
   const ImportCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(16),
+    this.padding = const EdgeInsets.all(AppTheme.spaceLg),
   });
 
   final Widget child;
@@ -27,98 +33,125 @@ class ImportCard extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         color: AppTheme.surfaceColor,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppTheme.borderColor),
+        borderRadius: AppTheme.borderRadiusMd,
+        border: Border.all(
+          color: AppTheme.borderColor,
+          width: AppTheme.borderThin,
+        ),
       ),
       child: child,
     );
   }
 }
 
-/// A small rounded label: "New", "Exists", "Error", column names...
-class ImportChip extends StatelessWidget {
-  const ImportChip({
-    super.key,
-    required this.text,
-    required this.background,
-    required this.foreground,
-    this.bordered = false,
-    this.bold = false,
-  });
+/// The result of one row: New / Exists / Error, as an OUTLINE chip.
+///
+///   New    → brand-green outline + plus icon
+///   Exists → grey outline   + "equals" icon   (NOT yellow: yellow is
+///                                              reserved for "pending")
+///   Error  → red outline    + alert icon
+///
+/// The fill is white and the text is dark, exactly like the StatusChip of
+/// the Staff and Transactions pages, so the whole app reads the same.
+class ImportStatusChip extends StatelessWidget {
+  const ImportStatusChip({super.key, required this.status});
 
-  final String text;
-  final Color background;
-  final Color foreground;
-  final bool bordered; // true → thin outline (for optional column names)
-  final bool bold;
+  final ImportRowStatus status;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(999), // fully round ends
-        border: bordered ? Border.all(color: AppTheme.borderColor) : null,
+    // A `switch` EXPRESSION that returns a record: (border, icon colour,
+    // icon, word). Dart checks that every status is covered.
+    final (
+      Color border,
+      Color iconColor,
+      IconData icon,
+      String word,
+    ) = switch (status) {
+      ImportRowStatus.newItem => (
+        AppTheme.primaryColor,
+        AppTheme.primaryColor,
+        Icons.add_rounded,
+        'New',
       ),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 13,
-          height: 18 / 13,
-          fontWeight: bold ? FontWeight.w500 : FontWeight.w400,
-          color: foreground,
-        ),
+      ImportRowStatus.exists => (
+        AppTheme.graphite300,
+        AppTheme.textColorSecondary,
+        Icons.drag_handle_rounded, // two lines = "equals"
+        'Exists',
+      ),
+      ImportRowStatus.error => (
+        AppTheme.errorColor,
+        AppTheme.errorColor,
+        Icons.error_outline_rounded,
+        'Error',
+      ),
+    };
+
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTheme.spaceSm,
+        vertical: AppTheme.spaceXs,
+      ),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceColor,
+        borderRadius: AppTheme.borderRadiusFull,
+        border: Border.all(color: border, width: AppTheme.borderMedium),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min, // only as wide as icon + word
+        children: [
+          Icon(icon, size: AppTheme.iconSm, color: iconColor),
+          const SizedBox(width: AppTheme.spaceXs),
+          Text(
+            word,
+            style: Theme.of(context).textTheme.labelLarge
+                ?.copyWith(color: AppTheme.textColorPrimary),
+          ),
+        ],
       ),
     );
   }
 }
 
-enum ImportBannerKind { warning, error }
-
-/// A message box with an icon: offline warning, or an error from the provider.
+/// An ERROR message from the provider (unreadable file, saving failed...).
+/// Red outline + red icon + dark text, the app's rule for errors.
+///
+/// The OFFLINE notice is not here any more: the page uses the shared
+/// OfflineBanner (SharedComponents), the same yellow box as everywhere else.
 class ImportBanner extends StatelessWidget {
-  const ImportBanner({
-    super.key,
-    required this.kind,
-    required this.text,
-    this.icon,
-  });
+  const ImportBanner({super.key, required this.text});
 
-  final ImportBannerKind kind;
   final String text;
-  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
-    final isError = kind == ImportBannerKind.error;
-    final background = isError
-        ? AppTheme.errorContainer
-        : AppTheme.warningContainer;
-    final foreground = isError ? AppTheme.errorColor : AppTheme.warningColor;
-
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.all(AppTheme.spaceMd),
       decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(14),
-        border: isError ? null : Border.all(color: AppTheme.warningBorder),
+        color: AppTheme.surfaceColor,
+        borderRadius: AppTheme.borderRadiusMd,
+        border: Border.all(
+          color: AppTheme.errorColor,
+          width: AppTheme.borderMedium,
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            icon ?? (isError ? Icons.error_outline_rounded : Icons.info_outline_rounded),
-            size: 20,
-            color: foreground,
+          const Icon(
+            Icons.error_outline_rounded,
+            size: AppTheme.iconMd,
+            color: AppTheme.errorColor,
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: AppTheme.spaceMd),
           // Expanded → the text takes the rest of the row and wraps
           // (without it a long message would overflow the screen).
           Expanded(
             child: Text(
               text,
-              style: TextStyle(fontSize: 14, height: 20 / 14, color: foreground),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: AppTheme.textColorPrimary),
             ),
           ),
         ],
@@ -128,7 +161,9 @@ class ImportBanner extends StatelessWidget {
 }
 
 /// The 4 steps at the top: File · Check · Add · Labels.
-/// Done steps show a ✓, the current one is orange, the rest are grey.
+///   done    → light-green circle with a ✓
+///   current → SOLID dark-green circle with its number
+///   later   → white circle with a grey ring
 class ImportStepper extends StatelessWidget {
   const ImportStepper({super.key, required this.current});
 
@@ -143,7 +178,12 @@ class ImportStepper extends StatelessWidget {
 
     return Container(
       // Compact: less height, so the screens below get more room.
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+      padding: const EdgeInsets.fromLTRB(
+        AppTheme.spaceLg,
+        AppTheme.spaceMd,
+        AppTheme.spaceLg,
+        AppTheme.spaceSm,
+      ),
       decoration: const BoxDecoration(
         color: AppTheme.surfaceColor,
         border: Border(bottom: BorderSide(color: AppTheme.borderColor)),
@@ -183,11 +223,17 @@ class _StepItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color circleColor = isDone
+    final TextTheme text = Theme.of(context).textTheme;
+
+    // The three looks of the circle, picked once.
+    final Color fill = isActive
         ? AppTheme.primaryColor
-        : isActive
-        ? AppTheme.secondaryColor
+        : isDone
+        ? AppTheme.secondaryContainer
         : AppTheme.surfaceColor;
+    final Color numberColor = isActive
+        ? Colors.white
+        : AppTheme.textColorSecondary;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -195,27 +241,31 @@ class _StepItem extends StatelessWidget {
         Row(
           children: [
             Container(
-              width: 22,
-              height: 22,
+              width: AppTheme.iconLg,
+              height: AppTheme.iconLg,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: circleColor,
+                color: fill,
                 shape: BoxShape.circle,
-                // grey ring only for the steps still to come
+                // a grey ring only for the steps still to come
                 border: (isDone || isActive)
                     ? null
-                    : Border.all(color: AppTheme.borderColor, width: 1.5),
+                    : Border.all(
+                        color: AppTheme.graphite300,
+                        width: AppTheme.borderMedium,
+                      ),
               ),
               child: isDone
-                  ? const Icon(Icons.check_rounded, size: 14, color: Colors.white)
+                  ? const Icon(
+                      Icons.check_rounded,
+                      size: AppTheme.iconSm,
+                      color: AppTheme.onSecondaryContainer,
+                    )
                   : Text(
                       '$number',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: isActive
-                            ? Colors.white
-                            : AppTheme.textColorSecondary,
+                      style: text.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: numberColor,
                       ),
                     ),
             ),
@@ -223,20 +273,20 @@ class _StepItem extends StatelessWidget {
             if (!isLast)
               Expanded(
                 child: Container(
-                  height: 2,
-                  margin: const EdgeInsets.symmetric(horizontal: 6),
+                  height: AppTheme.borderThick,
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: AppTheme.spaceSm,
+                  ),
                   color: isDone ? AppTheme.primaryColor : AppTheme.borderColor,
                 ),
               ),
           ],
         ),
-        const SizedBox(height: 3),
+        const SizedBox(height: AppTheme.spaceXs),
         Text(
           label,
-          style: TextStyle(
-            fontSize: 11,
-            height: 14 / 11,
-            fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
+          style: text.bodySmall?.copyWith(
+            fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
             color: isActive
                 ? AppTheme.textColorPrimary
                 : AppTheme.textColorSecondary,
@@ -253,8 +303,8 @@ class DashedBorderBox extends StatelessWidget {
   const DashedBorderBox({
     super.key,
     required this.child,
-    required this.color,
-    this.radius = 20,
+    this.color = AppTheme.primaryColor,
+    this.radius = AppTheme.radiusMd,
   });
 
   final Widget child;
@@ -277,24 +327,34 @@ class _DashedRRectPainter extends CustomPainter {
   final Color color;
   final double radius;
 
+  // Dash pattern: draw 8 px, skip 6 px.
+  static const double _dash = 8;
+  static const double _gap = 6;
+
   @override
   void paint(Canvas canvas, Size size) {
-    // Inset by 1px so the 2px line is not cut at the edges.
-    final rect = Offset(1, 1) & Size(size.width - 2, size.height - 2);
+    // Inset by half the line width so the line is not cut at the edges.
+    const inset = AppTheme.borderThick / 2;
+    final rect =
+        const Offset(inset, inset) &
+        Size(
+          size.width - AppTheme.borderThick,
+          size.height - AppTheme.borderThick,
+        );
     final path = Path()
       ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
 
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
+      ..strokeWidth = AppTheme.borderThick;
 
-    // A Path can be measured. We walk along it and draw 8px, skip 6px, ...
+    // A Path can be measured. We walk along it and draw a dash, skip a gap...
     for (final metric in path.computeMetrics()) {
       var distance = 0.0;
       while (distance < metric.length) {
-        canvas.drawPath(metric.extractPath(distance, distance + 8), paint);
-        distance += 14;
+        canvas.drawPath(metric.extractPath(distance, distance + _dash), paint);
+        distance += _dash + _gap;
       }
     }
   }

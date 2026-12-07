@@ -1,6 +1,12 @@
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
 
+/// The 3 steps of a stock movement: Product · Location · Quantity.
+///
+/// Same look as the stepper of the Import page, so the whole app agrees:
+///   done    → light-green circle with a ✓
+///   current → SOLID dark-green circle with its number
+///   later   → white circle with a grey ring
 class StepProgressBar extends StatelessWidget {
   final int currentStep; // 1 = Product, 2 = Location, 3 = Quantity
 
@@ -10,57 +16,71 @@ class StepProgressBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        _buildStepItem(stepNumber: 1, title: 'Product'),
+        _buildStepItem(context, stepNumber: 1, title: 'Product'),
         _buildConnectorLine(isActive: currentStep > 1),
-        _buildStepItem(stepNumber: 2, title: 'Location'),
+        _buildStepItem(context, stepNumber: 2, title: 'Location'),
         _buildConnectorLine(isActive: currentStep > 2),
-        _buildStepItem(stepNumber: 3, title: 'Quantity'),
+        _buildStepItem(context, stepNumber: 3, title: 'Quantity'),
       ],
     );
   }
 
-  Widget _buildStepItem({required int stepNumber, required String title}) {
+  Widget _buildStepItem(
+    BuildContext context, {
+    required int stepNumber,
+    required String title,
+  }) {
+    final TextTheme text = Theme.of(context).textTheme;
     final bool isCompleted = stepNumber < currentStep;
     final bool isCurrent = stepNumber == currentStep;
 
-    Color circleColor;
-    if (isCompleted) {
-      circleColor = AppTheme.successColor;
-    } else if (isCurrent) {
-      circleColor = AppTheme.primaryColor;
-    } else {
-      circleColor = AppTheme.borderColor;
-    }
+    // The three looks of the circle, picked once.
+    final Color fill = isCurrent
+        ? AppTheme.primaryColor
+        : isCompleted
+        ? AppTheme.secondaryContainer
+        : AppTheme.surfaceColor;
 
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 26,
-          height: 26,
-          decoration: BoxDecoration(color: circleColor, shape: BoxShape.circle),
+          width: AppTheme.iconLg,
+          height: AppTheme.iconLg,
           alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: fill,
+            shape: BoxShape.circle,
+            // a grey ring only for the steps still to come
+            border: (isCompleted || isCurrent)
+                ? null
+                : Border.all(
+                    color: AppTheme.graphite300,
+                    width: AppTheme.borderMedium,
+                  ),
+          ),
           child: isCompleted
-              ? const Icon(Icons.check, size: 16, color: Colors.white)
+              ? const Icon(
+                  Icons.check_rounded,
+                  size: AppTheme.iconSm,
+                  color: AppTheme.onSecondaryContainer,
+                )
               : Text(
-                  stepNumber.toString(),
-                  style: TextStyle(
+                  '$stepNumber',
+                  style: text.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w600,
                     color: isCurrent
                         ? Colors.white
                         : AppTheme.textColorSecondary,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
                   ),
                 ),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: AppTheme.spaceSm),
         Text(
           title,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
+          style: text.labelLarge?.copyWith(
             color: isCurrent
-                ? AppTheme.primaryColor
+                ? AppTheme.textColorPrimary
                 : AppTheme.textColorSecondary,
           ),
         ),
@@ -71,9 +91,9 @@ class StepProgressBar extends StatelessWidget {
   Widget _buildConnectorLine({required bool isActive}) {
     return Expanded(
       child: Container(
-        height: 2,
-        margin: const EdgeInsets.symmetric(horizontal: 8),
-        color: isActive ? AppTheme.successColor : AppTheme.borderColor,
+        height: AppTheme.borderThick,
+        margin: const EdgeInsets.symmetric(horizontal: AppTheme.spaceSm),
+        color: isActive ? AppTheme.primaryColor : AppTheme.borderColor,
       ),
     );
   }

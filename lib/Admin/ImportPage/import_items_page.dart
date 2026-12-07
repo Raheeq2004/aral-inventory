@@ -188,7 +188,9 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
               child: switch (p.step) {
                 ImportStep.choose => const ChooseFileView(),
                 ImportStep.check => CheckRowsView(
-                  onDownloadSkipped: _exporting ? null : () => _downloadSkipped(p),
+                  onDownloadSkipped: _exporting
+                      ? null
+                      : () => _downloadSkipped(p),
                 ),
                 ImportStep.added => const ItemsAddedView(),
                 ImportStep.labels => const LabelsView(),
@@ -215,12 +217,18 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          padding: const EdgeInsets.fromLTRB(
+            AppTheme.spaceLg,
+            AppTheme.spaceMd,
+            AppTheme.spaceLg,
+            AppTheme.spaceLg,
+          ),
           // Redraw only the bar when the phone goes online / offline.
           child: ValueListenableBuilder<bool>(
             valueListenable: ConnectivityService.instance.isOnline,
             builder: (context, online, _) => Column(
-              mainAxisSize: MainAxisSize.min, // the bar is only as tall as needed
+              mainAxisSize:
+                  MainAxisSize.min, // the bar is only as tall as needed
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: _barChildren(p, online),
             ),
@@ -258,13 +266,21 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
             const _Caption(
               text: 'Nothing new to add: every row already exists or has an error.',
             ),
-            _PrimaryButton(label: 'Choose another file', onPressed: p.backToChoose),
+            _PrimaryButton(
+              label: 'Choose another file',
+              onPressed: p.backToChoose,
+            ),
           ];
         }
         return [
-          _Caption(text: 'Saved together: all $n or none.', icon: Icons.lock_outline),
+          _Caption(
+            text: 'Saved together: all $n or none.',
+            icon: Icons.lock_outline,
+          ),
           _PrimaryButton(
-            label: !online ? 'Needs internet' : (n == 1 ? 'Add 1 item' : 'Add $n items'),
+            label: !online
+                ? 'Needs internet'
+                : (n == 1 ? 'Add 1 item' : 'Add $n items'),
             loading: p.busy,
             onPressed: online ? p.addItems : null,
           ),
@@ -278,7 +294,7 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
             icon: Icons.qr_code_2_rounded,
             onPressed: p.makeLabels,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppTheme.spaceSm),
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('Done'),
@@ -294,20 +310,17 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
             loading: _exporting,
             onPressed: () => _exportPdf(p),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppTheme.spaceSm),
+          // The theme's outlined button: no manual colours or radius.
           SizedBox(
-            height: 48,
+            height: AppTheme.controlHeight,
             child: OutlinedButton.icon(
               onPressed: _exporting ? null : () => _exportExcel(p),
-              icon: const Icon(Icons.table_chart_outlined, size: 18),
-              label: const Text('Excel sheet with ITM codes'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppTheme.primaryColor,
-                side: const BorderSide(color: AppTheme.primaryColor),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
+              icon: const Icon(
+                Icons.table_chart_outlined,
+                size: AppTheme.iconMd,
               ),
+              label: const Text('Excel sheet with ITM codes'),
             ),
           ),
         ];
@@ -316,8 +329,9 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// The big main button of the bottom bar.
-//   onPressed == null → greyed out (can't be used now)
+// The main button of the bottom bar. It is the THEME's FilledButton (green,
+// dark text), the same as every other page; this wrapper only adds
+//   onPressed == null → greyed out by the theme (can't be used now)
 //   loading == true   → shows a spinner and ignores taps
 // ─────────────────────────────────────────────────────────────────────────
 class _PrimaryButton extends StatelessWidget {
@@ -336,33 +350,29 @@ class _PrimaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 52,
+      height: AppTheme.controlHeight,
       child: FilledButton(
         // While loading we give an EMPTY function instead of null: a null
         // would turn the button grey, but we want it to keep its colour and
         // show the spinner; the empty function simply ignores the tap.
         onPressed: loading ? () {} : onPressed,
-        style: FilledButton.styleFrom(
-          backgroundColor: AppTheme.primaryColor,
-          foregroundColor: Colors.white,
-          disabledBackgroundColor: AppTheme.borderColor,
-          disabledForegroundColor: AppTheme.textColorSecondary,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
-        ),
         child: loading
             ? const SizedBox(
-                width: 22,
-                height: 22,
+                width: AppTheme.iconMd,
+                height: AppTheme.iconMd,
+                // dark spinner: it sits on the green button, like its text
                 child: CircularProgressIndicator(
-                  strokeWidth: 2.5,
-                  color: Colors.white,
+                  strokeWidth: AppTheme.borderThick,
+                  color: AppTheme.textColorPrimary,
                 ),
               )
             : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (icon != null) ...[Icon(icon, size: 20), const SizedBox(width: 8)],
+                  if (icon != null) ...[
+                    Icon(icon, size: AppTheme.iconMd),
+                    const SizedBox(width: AppTheme.spaceSm),
+                  ],
                   Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
                 ],
               ),
@@ -381,23 +391,23 @@ class _Caption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: AppTheme.spaceSm),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 14, color: AppTheme.textColorSecondary),
-            const SizedBox(width: 6),
+            Icon(
+              icon,
+              size: AppTheme.iconSm,
+              color: AppTheme.textColorSecondary,
+            ),
+            const SizedBox(width: AppTheme.spaceSm),
           ],
           Flexible(
             child: Text(
               text,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 12,
-                height: 16 / 12,
-                color: AppTheme.textColorSecondary,
-              ),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
         ],

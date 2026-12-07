@@ -155,159 +155,162 @@ class _ProductEntrySheetState extends State<_ProductEntrySheet> {
         // yellow-black "BOTTOM OVERFLOWED BY 113 PIXELS" warning).
         child: SingleChildScrollView(
           child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Enter product',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Type the number under the QR label (ITM-1201 or just 1201), '
-              'or the item code.',
-              style: TextStyle(color: AppTheme.textColorSecondary),
-            ),
-            const SizedBox(height: 14),
-
-            // ---- 1) number or code ----
-            const Text(
-              'Item number or code',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              controller: _codeCtrl,
-              autofocus: true,
-              textCapitalization: TextCapitalization.characters,
-              textInputAction: TextInputAction.next, // "Next" → length field
-              // every key press → rebuild → the list updates live
-              onChanged: (_) => setState(() => _error = null),
-              decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.qr_code_2),
-                hintText: 'ITM-1201 or 2MFMF-BT128',
-                errorText: _error,
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Enter product',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
               ),
-            ),
-            const SizedBox(height: 10),
-
-            // ---- 2) optional length (filters the list) ----
-            const Text(
-              'Length (optional · filters the list)',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              controller: _lengthCtrl,
-              enabled: !_isIdText, // an id already means ONE exact item
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
+              const SizedBox(height: 4),
+              const Text(
+                'Type the number under the QR label (ITM-1201 or just 1201), '
+                'or the item code.',
+                style: TextStyle(color: AppTheme.textColorSecondary),
               ),
-              textInputAction: TextInputAction.done,
-              onChanged: (_) => setState(() {}),
-              onSubmitted: (_) => _confirm(),
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.straighten),
-                hintText: '6',
-                suffixText: 'm',
-              ),
-            ),
+              const SizedBox(height: 14),
 
-            // ---- 3) what we found ----
-            if (_isIdText)
-              const _Hint(
-                icon: Icons.touch_app_outlined,
-                text: 'Press Confirm to open this exact item.',
-              )
-            else if (matches.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Text(
-                    '${matches.length} '
-                    '${matches.length == 1 ? 'item' : 'items'}'
-                    '${_length != null ? ' · ${lengthText(_length!)}' : ' with this code'}',
-                    style: const TextStyle(
-                      color: AppTheme.textColorSecondary,
-                      fontSize: 12.5,
+              // ---- 1) number or code ----
+              const Text(
+                'Item number or code',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _codeCtrl,
+                autofocus: true,
+                textCapitalization: TextCapitalization.characters,
+                textInputAction: TextInputAction.next, // "Next" → length field
+                // every key press → rebuild → the list updates live
+                onChanged: (_) => setState(() => _error = null),
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.qr_code_2),
+                  hintText: 'ITM-1201 or 2MFMF-BT128',
+                  errorText: _error,
+                ),
+              ),
+              const SizedBox(height: 10),
+
+              // ---- 2) optional length (filters the list) ----
+              const Text(
+                'Length (optional · filters the list)',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _lengthCtrl,
+                enabled: !_isIdText, // an id already means ONE exact item
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                textInputAction: TextInputAction.done,
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (_) => _confirm(),
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.straighten),
+                  hintText: '6',
+                  suffixText: 'm',
+                ),
+              ),
+
+              // ---- 3) what we found ----
+              if (_isIdText)
+                const _Hint(
+                  icon: Icons.touch_app_outlined,
+                  text: 'Press Confirm to open this exact item.',
+                )
+              else if (matches.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Text(
+                      '${matches.length} '
+                      '${matches.length == 1 ? 'item' : 'items'}'
+                      '${_length != null ? ' · ${lengthText(_length!)}' : ' with this code'}',
+                      style: const TextStyle(
+                        color: AppTheme.textColorSecondary,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                    const Spacer(),
+                    const Text(
+                      'Tap one',
+                      style: TextStyle(
+                        color: AppTheme.textColorSecondary,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                // ConstrainedBox + ListView: at most 30% of the screen tall,
+                // scrolls inside if there are more rows.
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: listMaxHeight),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: AppTheme.surfaceColor,
+                      border: Border.all(color: AppTheme.borderColor),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: ListView.separated(
+                      shrinkWrap: true, // only as tall as its rows
+                      padding: EdgeInsets.zero,
+                      itemCount: matches.length,
+                      separatorBuilder: (_, _) =>
+                          const Divider(height: 1, color: AppTheme.borderColor),
+                      itemBuilder: (_, i) => _MatchRow(
+                        row: matches[i],
+                        onTap: () => _pick(matches[i]),
+                      ),
                     ),
                   ),
-                  const Spacer(),
-                  const Text(
-                    'Tap one',
-                    style: TextStyle(
-                      color: AppTheme.textColorSecondary,
-                      fontSize: 12.5,
-                    ),
+                ),
+                if (_hasSameLength(matches))
+                  const _Hint(
+                    icon: Icons.warning_amber_rounded,
+                    warning: true,
+                    text:
+                        'Same code and length. Check the finish or the ITM '
+                        'number on the label.',
+                  ),
+              ] else if (filteredOut)
+                _Hint(
+                  icon: Icons.filter_alt_off_outlined,
+                  text:
+                      'No ${lengthText(_length ?? 0)} item with this code. '
+                      'Clear the length to see all ${allOfCode.length}.',
+                )
+              else if (noSuchCode)
+                const _Hint(
+                  icon: Icons.search_off,
+                  text:
+                      'No item with this code. Check the label or ask your '
+                      'admin.',
+                )
+              else if (!widget.catalogReady && _code.length >= 3)
+                const _Hint(
+                  icon: Icons.info_outline,
+                  text: 'Press Confirm to search for this code.',
+                ),
+
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Cancel'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    onPressed: _confirm,
+                    icon: const Icon(Icons.check, size: 18),
+                    label: const Text('Confirm'),
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
-              // ConstrainedBox + ListView: at most 30% of the screen tall,
-              // scrolls inside if there are more rows.
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: listMaxHeight),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: AppTheme.surfaceColor,
-                    border: Border.all(color: AppTheme.borderColor),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: ListView.separated(
-                    shrinkWrap: true, // only as tall as its rows
-                    padding: EdgeInsets.zero,
-                    itemCount: matches.length,
-                    separatorBuilder: (_, _) =>
-                        const Divider(height: 1, color: AppTheme.borderColor),
-                    itemBuilder: (_, i) =>
-                        _MatchRow(row: matches[i], onTap: () => _pick(matches[i])),
-                  ),
-                ),
-              ),
-              if (_hasSameLength(matches))
-                const _Hint(
-                  icon: Icons.warning_amber_rounded,
-                  warning: true,
-                  text:
-                      'Same code and length. Check the finish or the ITM '
-                      'number on the label.',
-                ),
-            ] else if (filteredOut)
-              _Hint(
-                icon: Icons.filter_alt_off_outlined,
-                text:
-                    'No ${lengthText(_length ?? 0)} item with this code. '
-                    'Clear the length to see all ${allOfCode.length}.',
-              )
-            else if (noSuchCode)
-              const _Hint(
-                icon: Icons.search_off,
-                text: 'No item with this code. Check the label or ask your '
-                    'admin.',
-              )
-            else if (!widget.catalogReady && _code.length >= 3)
-              const _Hint(
-                icon: Icons.info_outline,
-                text: 'Press Confirm to search for this code.',
-              ),
-
-            const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel'),
-                ),
-                const SizedBox(width: 8),
-                FilledButton.icon(
-                  onPressed: _confirm,
-                  icon: const Icon(Icons.check, size: 18),
-                  label: const Text('Confirm'),
-                ),
-              ],
-            ),
-          ],
+            ],
           ),
         ),
       ),

@@ -76,11 +76,23 @@ class ItemPickerPage extends StatefulWidget {
     required this.catalog,
     required this.recent,
     this.selected = const [],
+    this.confirmLabel,
+    this.requireSelection = false,
   });
 
   final ItemCatalog catalog;
   final List<ItemEntry> recent;
   final List<ItemRow> selected;
+
+  /// The text of the bottom button once something is ticked, e.g.
+  /// `(n) => 'Make labels for $n items'`. null → "Done · N selected"
+  /// (what the Reports page uses).
+  final String Function(int picked)? confirmLabel;
+
+  /// true → the bottom button stays off until at least one item is ticked.
+  /// Reports: false (no pick = "all items"). Reprint labels: true (no pick
+  /// = nothing to print).
+  final bool requireSelection;
 
   @override
   State<ItemPickerPage> createState() => _ItemPickerPageState();
@@ -235,9 +247,15 @@ class _ItemPickerPageState extends State<ItemPickerPage> {
           ),
           child: ReportButton(
             label: _picked.isEmpty
-                ? 'Show all items'
-                : 'Done · ${_picked.length} selected',
-            onPressed: _done,
+                ? (widget.requireSelection
+                      ? 'Choose items first'
+                      : 'Show all items')
+                : (widget.confirmLabel?.call(_picked.length) ??
+                      'Done · ${_picked.length} selected'),
+            // null = the button is switched off
+            onPressed: (widget.requireSelection && _picked.isEmpty)
+                ? null
+                : _done,
           ),
         ),
       ),
@@ -255,10 +273,8 @@ class _ItemPickerPageState extends State<ItemPickerPage> {
     }
     return Text(
       '${fmtCount(_picked.length)} selected',
-      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-        color: AppTheme.primaryColor,
-        fontWeight: FontWeight.w600,
-      ),
+      style: Theme.of(context).textTheme.bodySmall
+          ?.copyWith(color: AppTheme.primaryColor, fontWeight: FontWeight.w600),
     );
   }
 

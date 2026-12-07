@@ -33,6 +33,8 @@ class _LengthPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final TextTheme text = Theme.of(context).textTheme;
+
     // How many rows share each length? 2+ = a DUPLICATE in the database
     // (same code AND same length). We still show both, with a warning,
     // so the keeper chooses knowingly instead of the app picking silently.
@@ -45,29 +47,29 @@ class _LengthPicker extends StatelessWidget {
 
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        padding: const EdgeInsets.fromLTRB(
+          AppTheme.spaceXl,
+          0,
+          AppTheme.spaceXl,
+          AppTheme.spaceLg,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min, // only as tall as its content
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Which length?',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '$code comes in ${countByLength.length} lengths. '
-              'Choose the length of the bar you are holding.',
-              style: const TextStyle(color: AppTheme.textColorSecondary),
-            ),
-            const SizedBox(height: 14),
+            Text('Which length?', style: text.titleLarge),
+            const SizedBox(height: AppTheme.spaceXs),
+            // one short line: which item, and what to do
+            Text('$code · choose the bar you hold', style: text.bodyMedium),
+            const SizedBox(height: AppTheme.spaceMd),
             // Flexible + ListView: the list scrolls if there are many lengths
             // (one code has 9!) instead of overflowing the screen.
             Flexible(
               child: ListView.separated(
                 shrinkWrap: true,
                 itemCount: rows.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                separatorBuilder: (_, _) =>
+                    const SizedBox(height: AppTheme.spaceSm),
                 itemBuilder: (context, i) {
                   final r = rows[i];
                   final duplicate = (countByLength[r.length] ?? 0) > 1;
@@ -104,58 +106,68 @@ class _LengthTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final TextTheme text = Theme.of(context).textTheme;
+    final shape = RoundedRectangleBorder(
+      borderRadius: AppTheme.borderRadiusMd,
+      // a duplicate gets a yellow outline ("be careful"); the rest are plain
+      side: BorderSide(
+        color: duplicate ? AppTheme.warningBorder : AppTheme.borderColor,
+        width: duplicate ? AppTheme.borderMedium : AppTheme.borderThin,
+      ),
+    );
+
     return Material(
       color: AppTheme.surfaceColor,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: duplicate ? AppTheme.warningBorder : AppTheme.borderColor,
-        ),
-      ),
+      shape: shape,
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        customBorder: shape,
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          padding: const EdgeInsets.all(AppTheme.spaceMd),
           child: Row(
             children: [
               const Icon(Icons.straighten, color: AppTheme.textColorSecondary),
-              const SizedBox(width: 12),
-              Text(
-                length,
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+              const SizedBox(width: AppTheme.spaceMd),
+              Text(length, style: text.titleMedium),
               if (duplicate) ...[
-                const SizedBox(width: 8),
-                // Small cream badge: "this length exists twice"
+                const SizedBox(width: AppTheme.spaceSm),
+                // Outline chip: icon + word, dark text (colour is only on
+                // the outline and the icon, like every other chip).
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
+                    horizontal: AppTheme.spaceSm,
+                    vertical: AppTheme.spaceXs / 2,
                   ),
                   decoration: BoxDecoration(
-                    color: AppTheme.warningContainer,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Text(
-                    '⚠ duplicate',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: AppTheme.warningColor,
-                      fontWeight: FontWeight.w600,
+                    borderRadius: AppTheme.borderRadiusFull,
+                    border: Border.all(
+                      color: AppTheme.warningBorder,
+                      width: AppTheme.borderMedium,
                     ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.warning_amber_rounded,
+                        size: AppTheme.iconSm - 2,
+                        color: AppTheme.warningColor,
+                      ),
+                      const SizedBox(width: AppTheme.spaceXs),
+                      Text(
+                        'Duplicate',
+                        style: text.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textColorPrimary,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
               const Spacer(), // pushes the stock to the right
-              Text(
-                '$stock pcs',
-                style: const TextStyle(color: AppTheme.textColorSecondary),
-              ),
-              const SizedBox(width: 4),
+              Text('$stock pcs', style: text.bodyMedium),
+              const SizedBox(width: AppTheme.spaceXs),
               const Icon(
                 Icons.chevron_right,
                 color: AppTheme.textColorSecondary,

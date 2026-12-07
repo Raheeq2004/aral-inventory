@@ -51,39 +51,21 @@ class TransactionTypeDropdown extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            color: AppTheme.textColorPrimary,
-          ),
-        ),
-        const SizedBox(height: 10),
+        // The label uses the theme's "label" style (14 w600) instead of a
+        // hand-typed 15 w700, like every other field label in the app.
+        Text(label, style: Theme.of(context).textTheme.labelLarge),
+        const SizedBox(height: AppTheme.spaceSm),
         DropdownButtonFormField<String>(
           key: ValueKey('tx-type-$direction'),
           initialValue: resolvedValue,
           isExpanded: true,
           validator: (v) =>
               (v == null || v.isEmpty) ? 'Choose a type for $direction' : null,
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: AppTheme.surfaceColor,
-            prefixIcon: const Icon(Icons.category_outlined),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(
-                color: AppTheme.borderColor,
-                width: 1,
-              ),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(
-                color: AppTheme.secondaryColor,
-                width: 2,
-              ),
-            ),
+          // No borders / fill here: the theme's inputDecorationTheme already
+          // gives white fill, grey border, 8 px corners and a green focus
+          // line, so this field now matches every other field.
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.category_outlined),
           ),
           items: items
               .map(

@@ -5,6 +5,7 @@ import 'package:aral_project/Admin/ImportPage/excel_sheet_reader.dart';
 import 'package:aral_project/Admin/ImportPage/import_checker.dart';
 import 'package:aral_project/Admin/ImportPage/items_import_repository.dart';
 import 'package:aral_project/Admin/ImportPage/label_item.dart';
+import 'package:aral_project/Admin/Models/item_row.dart';
 import 'package:aral_project/Admin/providers/items_repository.dart';
 import 'package:flutter/foundation.dart';
 
@@ -30,10 +31,8 @@ enum LabelSize { a4, thermal }
 
 class ImportProvider extends ChangeNotifier {
   // The initializer list (after the colon) sets the private fields.
-  ImportProvider({
-    required this._itemsRepo,
-    ItemsImportRepository? importRepo,
-  }) : _importRepo = importRepo ?? ItemsImportRepository();
+  ImportProvider({required this._itemsRepo, ItemsImportRepository? importRepo})
+    : _importRepo = importRepo ?? ItemsImportRepository();
 
   final ItemsRepository _itemsRepo;
   final ItemsImportRepository _importRepo;
@@ -108,9 +107,11 @@ class ImportProvider extends ChangeNotifier {
     };
     // Errors first, then Exists, then New (problems must be seen first).
     final list = rows.where(keep).toList()
-      ..sort((a, b) => a.status.index == b.status.index
-          ? a.rowNumber.compareTo(b.rowNumber)
-          : _severity(b.status).compareTo(_severity(a.status)));
+      ..sort(
+        (a, b) => a.status.index == b.status.index
+            ? a.rowNumber.compareTo(b.rowNumber)
+            : _severity(b.status).compareTo(_severity(a.status)),
+      );
 
     _cacheResult = _result;
     _cacheFilter = _filter;
@@ -146,13 +147,16 @@ class ImportProvider extends ChangeNotifier {
       _fileName = name;
       _fileRowCount = sheet
           .skip(1) // skip the header row
-          .where((r) => r.any((c) => c != null && c.toString().trim().isNotEmpty))
+          .where(
+            (r) => r.any((c) => c != null && c.toString().trim().isNotEmpty),
+          )
           .length;
       _result = null;
     } on FormatException catch (e) {
       _error = e.message; // "This file could not be read..."
     } catch (_) {
-      _error = 'This file could not be read. Please choose an .xlsx Excel file.';
+      _error =
+          'This file could not be read. Please choose an .xlsx Excel file.';
     } finally {
       _reading = false;
       notifyListeners();
@@ -230,7 +234,8 @@ class ImportProvider extends ChangeNotifier {
 
       if (newRows.isEmpty) {
         _result = recheck;
-        _error = 'These items were just added by someone else. Nothing was saved.';
+        _error =
+            'These items were just added by someone else. Nothing was saved.';
         return; // `finally` below still runs
       }
 
@@ -276,43 +281,20 @@ class ImportProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// "Reprint labels": the items with ids [from]..[to] (existing items).
-  Future<void> previewReprint(int? from, int? to) async {
-    if (_busy) return;
-    if (from == null || to == null || from < 1 || to < from) {
-      _error = 'Enter two IDs, for example 1 and 20.';
-      notifyListeners();
-      return;
-    }
-    if (to - from >= 5000) {
-      _error = 'That is too many at once. Use a range of up to 5000 IDs.';
-      notifyListeners();
-      return;
-    }
-
+  /// "Reprint labels", part 1: read every item from the database, so the
+  /// admin can pick from them. Returns null when it failed (the reason is in
+  /// [error], and the Choose screen shows it).
+  ///
+  /// The screen builds the picker's search index from this list, because
+  /// the picker is shared with the Reports page.
+  Future<List<ItemRow>?> loadAllItems() async {
+    if (_busy) return null;
     _busy = true;
     _error = null;
     notifyListeners();
 
     try {
-      final all = await _itemsRepo.loadAll().timeout(_wait);
-      final labels = <LabelItem>[];
-      for (final row in all) {
-        final id = row.id;
-        if (id != null && id >= from && id <= to) {
-          final item = LabelItem.fromRow(row);
-          if (item != null) labels.add(item);
-        }
-      }
-      labels.sort((a, b) => a.id.compareTo(b.id));
-
-      if (labels.isEmpty) {
-        _error = 'No items found with IDs $from to $to.';
-      } else {
-        _labelItems = labels;
-        _labelSource = LabelSource.reprint;
-        _step = ImportStep.labels;
-      }
+      return await _itemsRepo.loadAll().timeout(_wait);
     } on TimeoutException {
       _error = 'Loading the items took too long. Check your connection and try again.';
     } catch (_) {
@@ -321,6 +303,27 @@ class ImportProvider extends ChangeNotifier {
       _busy = false;
       notifyListeners();
     }
+    return null;
+  }
+
+  /// "Reprint labels", part 2: make labels for the items the admin ticked.
+  /// No typing and no ID range any more: the admin can only pick items that
+  /// exist, so there is no "not found" case to handle.
+  void previewReprintItems(List<ItemRow> picked) {
+    final labels = <LabelItem>[];
+    for (final row in picked) {
+      // fromRow returns null for a row without an id (it can't have a QR).
+      final item = LabelItem.fromRow(row);
+      if (item != null) labels.add(item);
+    }
+    if (labels.isEmpty) return;
+
+    labels.sort((a, b) => a.id.compareTo(b.id));
+    _labelItems = labels;
+    _labelSource = LabelSource.reprint;
+    _step = ImportStep.labels;
+    _error = null;
+    notifyListeners();
   }
 
   void setLabelSize(LabelSize size) {

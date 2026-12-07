@@ -60,7 +60,8 @@ class AppTheme {
   // The pale logo green is available as `accentColor` below, and each page
   // round moves the decorative bits (indicators, progress, highlights) to it.
   static const Color secondaryColor = green700;
-  static const Color accentColor = green500; // logo green: fills/indicators only
+  static const Color accentColor =
+      green500; // logo green: fills/indicators only
   static const Color secondaryContainer = green50; // soft tinted surfaces
   static const Color onSecondaryContainer = green800; // text on that tint
 
@@ -219,8 +220,12 @@ class AppTheme {
   // -------------------------------------------------------------------
   static const Duration durFast = Duration(milliseconds: 120); // press, ripple
   static const Duration durBase = Duration(milliseconds: 200); // fades, chips
-  static const Duration durMedium = Duration(milliseconds: 300); // pages, sheets
-  static const Duration durSlow = Duration(milliseconds: 500); // splash, count-up
+  static const Duration durMedium = Duration(
+    milliseconds: 300,
+  ); // pages, sheets
+  static const Duration durSlow = Duration(
+    milliseconds: 500,
+  ); // splash, count-up
   // One full slow "breath" of a background (glow brightening and fading,
   // soft colour patches drifting). Used ONLY on the splash screen, and only
   // while it is visible. Turned off when the phone has "reduce motion" on.
@@ -425,7 +430,7 @@ class AppTheme {
       // --- Dividers: the same thin border colour ---
       dividerTheme: const DividerThemeData(color: borderColor, thickness: 1),
 
-// --- Search bar (Transactions page): white, thin border, radius md ---
+      // --- Search bar (Transactions page): white, thin border, radius md ---
       // Styled here once, so the page file needs no colours or shapes.
       // --- Search bar (Transactions page): very light green, radius md ---
       // `secondaryContainer` = green50, the palest green of the theme.
@@ -478,6 +483,10 @@ class AppTheme {
           borderSide: const BorderSide(color: errorColor, width: 2),
         ),
         labelStyle: const TextStyle(color: textColorSecondary),
+
+        // Placeholder (the hint in an empty field) is GRAY, like the search
+        // bar. Typed text stays dark, so the two never look the same.
+        hintStyle: const TextStyle(color: textColorSecondary),
       ),
 
       // --- Text styles: six sizes cover every screen ---
