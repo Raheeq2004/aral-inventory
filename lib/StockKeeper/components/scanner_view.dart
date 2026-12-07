@@ -40,9 +40,11 @@ Future<bool> startCameraSafely(
   return ok();
 }
 
-/// The black camera area of Steps 1 and 2 (W3 / W4 in Figma):
-///   • hint text on top ("Point the camera at the QR label…")
-///   • white corner frame + moving orange scan line
+/// The camera area of Steps 1 and 2 (W3 / W4 in Figma):
+///   • hint text on top ("Point at the QR label")
+///   • the area OUTSIDE the frame is tinted dark green (brand colour for
+///     dark surfaces), so the frame stands out
+///   • bright-green corner frame + moving scan line
 ///   • torch ⚡ and zoom 🔍 buttons
 ///   • a small "Checking…" chip while the code is being looked up
 ///
@@ -75,7 +77,7 @@ class ScannerView extends StatefulWidget {
 // that ticks every frame) — needed by the AnimationController below.
 class _ScannerViewState extends State<ScannerView>
     with SingleTickerProviderStateMixin {
-  // Moves the orange line up and down inside the frame, forever.
+  // Moves the scan line up and down inside the frame, forever.
   late final AnimationController _line = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1800),
@@ -132,31 +134,38 @@ class _ScannerViewState extends State<ScannerView>
               ),
             ),
 
-            // ---- 2) hint text above the frame ----
+            // ---- 2) the dark-green tint OUTSIDE the frame ----
+            // IgnorePointer: this layer is only a picture; taps pass through.
+            // It is drawn once (it never changes), so it costs nothing.
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(painter: _ScrimPainter(frame)),
+              ),
+            ),
+
+            // ---- 3) hint text above the frame ----
             Positioned(
-              left: 24,
-              right: 24,
-              top: (frame.top - 64).clamp(12.0, double.infinity),
+              left: AppTheme.spaceXl,
+              right: AppTheme.spaceXl,
+              top: (frame.top - 64).clamp(AppTheme.spaceMd, double.infinity),
               child: Text(
                 widget.hint,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   color: Colors.white,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
                   // A soft shadow keeps white text readable on a bright scene.
-                  shadows: [Shadow(blurRadius: 6, color: Colors.black54)],
+                  shadows: const [Shadow(blurRadius: 6, color: Colors.black54)],
                 ),
               ),
             ),
 
-            // ---- 3) the white corners ----
+            // ---- 4) the bright corners ----
             Positioned.fromRect(
               rect: frame,
               child: const CustomPaint(painter: _CornerPainter()),
             ),
 
-            // ---- 4) the moving orange line ----
+            // ---- 5) the moving scan line ----
             // AnimatedBuilder rebuilds ONLY this line on every tick
             // (not the whole page) → smooth and cheap.
             AnimatedBuilder(
@@ -165,22 +174,31 @@ class _ScannerViewState extends State<ScannerView>
                 left: frame.left + 18,
                 width: frame.width - 36,
                 top: frame.top + 14 + _line.value * (frame.height - 28),
-                child: Container(height: 2.5, color: AppTheme.secondaryColor),
+                child: Container(
+                  height: 2.5,
+                  decoration: const BoxDecoration(
+                    color: AppTheme.accentColor,
+                    // a soft glow so the line is visible on a dim label
+                    boxShadow: [
+                      BoxShadow(blurRadius: 10, color: AppTheme.accentColor),
+                    ],
+                  ),
+                ),
               ),
             ),
 
-            // ---- 5) "Checking…" while we ask Firebase ----
+            // ---- 6) "Checking…" while we ask Firebase ----
             if (widget.busy)
               Positioned(
-                top: frame.bottom + 14,
+                top: frame.bottom + AppTheme.spaceLg,
                 left: 0,
                 right: 0,
                 child: const Center(child: _CheckingChip()),
               ),
 
-            // ---- 6) torch + zoom buttons under the frame ----
+            // ---- 7) torch + zoom buttons under the frame ----
             Positioned(
-              top: frame.bottom + (widget.busy ? 58 : 20),
+              top: frame.bottom + (widget.busy ? 60 : AppTheme.spaceXl),
               left: 0,
               right: 0,
               child: _CameraButtons(controller: widget.controller),
@@ -213,14 +231,15 @@ class _CameraButtons extends StatelessWidget {
         return Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            if (hasTorch)
+            if (hasTorch) ...[
               _RoundButton(
                 icon: torchOn ? Icons.flash_on : Icons.flash_off,
                 active: torchOn,
                 tooltip: torchOn ? 'Turn torch off' : 'Turn torch on',
                 onTap: controller.toggleTorch, // good for dark corners
               ),
-            const SizedBox(width: 16),
+              const SizedBox(width: AppTheme.spaceLg),
+            ],
             _RoundButton(
               icon: zoomed ? Icons.zoom_out : Icons.zoom_in,
               active: zoomed,
@@ -255,17 +274,19 @@ class _RoundButton extends StatelessWidget {
       child: Material(
         // active (torch on / zoomed) → white circle, else a DARK circle
         // (dark stays visible on bright labels and white screens too)
-        color: active ? Colors.white : Colors.black.withValues(alpha: 0.55),
+        color: active
+            ? AppTheme.surfaceColor
+            : AppTheme.graphite900.withValues(alpha: 0.55),
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: onTap,
           child: SizedBox(
-            width: 52,
-            height: 52,
+            width: AppTheme.controlHeight,
+            height: AppTheme.controlHeight,
             child: Icon(
               icon,
-              color: active ? AppTheme.primaryColor : Colors.white,
+              color: active ? AppTheme.primaryColor : AppTheme.surfaceColor,
             ),
           ),
         ),
@@ -280,21 +301,31 @@ class _CheckingChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(20),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTheme.spaceLg,
+        vertical: AppTheme.spaceSm,
       ),
-      child: const Row(
+      decoration: BoxDecoration(
+        color: AppTheme.graphite900.withValues(alpha: 0.6),
+        borderRadius: AppTheme.borderRadiusFull,
+      ),
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
-            width: 14,
-            height: 14,
-            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+          const SizedBox(
+            width: AppTheme.iconSm,
+            height: AppTheme.iconSm,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: AppTheme.surfaceColor,
+            ),
           ),
-          SizedBox(width: 8),
-          Text('Checking…', style: TextStyle(color: Colors.white)),
+          const SizedBox(width: AppTheme.spaceSm),
+          Text(
+            'Checking…',
+            style: Theme.of(context).textTheme.labelLarge
+                ?.copyWith(color: AppTheme.surfaceColor),
+          ),
         ],
       ),
     );
@@ -329,46 +360,44 @@ class _CameraErrorState extends State<_CameraError> {
     final denied =
         widget.error.errorCode == MobileScannerErrorCode.permissionDenied;
     return ColoredBox(
-      color: const Color(0xFF0B0F14),
+      color: AppTheme.graphite900,
       child: Center(
         child: Padding(
-          padding: const EdgeInsets.all(32),
+          padding: const EdgeInsets.all(AppTheme.space2xl),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
                 denied ? Icons.no_photography_outlined : Icons.error_outline,
-                color: Colors.white70,
-                size: 40,
+                color: AppTheme.graphite300,
+                size: AppTheme.iconLg + AppTheme.spaceLg, // 40
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppTheme.spaceMd),
               Text(
                 denied
                     ? 'Camera access is off.\nAllow it in the phone settings, '
                           'or enter the code manually below.'
                     : 'The camera couldn\'t start.\nEnter the code manually below.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white, height: 1.4),
+                style: Theme.of(context).textTheme.bodyLarge
+                    ?.copyWith(color: AppTheme.surfaceColor, height: 1.4),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppTheme.spaceLg),
               _retrying
                   ? const SizedBox(
-                      width: 24,
-                      height: 24,
+                      width: AppTheme.iconLg,
+                      height: AppTheme.iconLg,
                       child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        color: Colors.white,
+                        strokeWidth: AppTheme.borderThick,
+                        color: AppTheme.surfaceColor,
                       ),
                     )
+                  // The theme's green FilledButton: visible on the dark
+                  // background, no manual colours.
                   : FilledButton.icon(
                       onPressed: _retry,
                       icon: const Icon(Icons.refresh),
                       label: const Text('Try again'),
-                      // white button: visible on the black background
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: AppTheme.primaryColor,
-                      ),
                     ),
             ],
           ),
@@ -378,7 +407,35 @@ class _CameraErrorState extends State<_CameraError> {
   }
 }
 
-/// Draws the 4 white rounded corners of the scan frame.
+/// Tints everything OUTSIDE the scan frame dark green.
+///
+/// HOW: we make a Path of the whole screen PLUS a hole in the shape of the
+/// frame. `PathFillType.evenOdd` means "fill the parts covered an ODD
+/// number of times": the screen is covered once (filled), the hole is
+/// covered twice (left empty) → a tinted screen with a clear window.
+class _ScrimPainter extends CustomPainter {
+  const _ScrimPainter(this.frame);
+
+  final Rect frame;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size)
+      ..addRRect(RRect.fromRectAndRadius(frame, const Radius.circular(14)));
+    canvas.drawPath(
+      path,
+      Paint()..color = AppTheme.green900.withValues(alpha: 0.62),
+    );
+  }
+
+  // Repaint only if the frame moved (e.g. the phone was rotated).
+  @override
+  bool shouldRepaint(_ScrimPainter old) => old.frame != frame;
+}
+
+/// Draws the 4 rounded corners of the scan frame, in the bright brand green.
 /// CustomPainter = we draw lines ourselves on a "canvas".
 class _CornerPainter extends CustomPainter {
   const _CornerPainter();
@@ -388,7 +445,7 @@ class _CornerPainter extends CustomPainter {
     const len = 34.0; // length of each corner arm
     const r = 14.0; // corner roundness
     final paint = Paint()
-      ..color = Colors.white
+      ..color = AppTheme.accentColor
       ..strokeWidth = 4
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;

@@ -1,3 +1,4 @@
+import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/StockKeeper/Step2Page/scan_location_page.dart';
 import 'package:aral_project/StockKeeper/components/length_picker_sheet.dart';
 import 'package:aral_project/StockKeeper/components/not_found_dialog.dart';
@@ -246,7 +247,6 @@ class _ScanProductPageState extends State<ScanProductPage> {
     await _lookup(result.typed!, typed: true);
   }
 
-
   // ---------------------------------------------------------------
   // Open Step 2 (scan location)
   // ---------------------------------------------------------------
@@ -292,15 +292,11 @@ class _ScanProductPageState extends State<ScanProductPage> {
     await old.dispose();
   }
 
+  /// A short message that does NOT stop the camera. It uses the app's one
+  /// toast (dark bar; white bar with a red outline for errors), the same as
+  /// every other page.
   void _message(String text, {bool error = false}) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar() // don't stack messages
-      ..showSnackBar(
-        SnackBar(
-          content: Text(text),
-          backgroundColor: error ? AppTheme.errorColor : null,
-        ),
-      );
+    showAppSnackBar(context, text, isError: error);
   }
 
   @override
@@ -316,31 +312,50 @@ class _ScanProductPageState extends State<ScanProductPage> {
         Expanded(
           child: ScannerView(
             controller: _camera,
-            hint: 'Point the camera at the QR label on the product',
+            hint: 'Point at the QR label',
             onCode: _onScan,
             onRetry: _freshCamera, // "Try again" on the camera-error screen
             busy: busy,
           ),
         ),
 
-        // ---- bottom: steps + manual entry ----
-        // SafeArea: keep it above the phone's own navigation bar.
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-            child: Column(
-              children: [
-                // offline → "Offline · using data saved today 10:42"
-                const OfflineDataNote(),
-                const StepProgressBar(currentStep: 1),
-                const SizedBox(height: 6),
-                TextButton.icon(
-                  onPressed: busy ? null : _enterManually,
-                  icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: const Text('Can\'t scan? Enter code manually'),
-                ),
-              ],
+        // ---- bottom panel: steps + manual entry ----
+        // White, with a thin line on top (like the pinned bars of the admin
+        // pages). SafeArea: keep it above the phone's own navigation bar.
+        DecoratedBox(
+          decoration: const BoxDecoration(
+            color: AppTheme.surfaceColor,
+            border: Border(top: BorderSide(color: AppTheme.borderColor)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppTheme.spaceLg,
+                AppTheme.spaceMd,
+                AppTheme.spaceLg,
+                AppTheme.spaceLg,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // offline → "Offline · using data saved today 10:42"
+                  const OfflineDataNote(),
+                  const StepProgressBar(currentStep: 1),
+                  const SizedBox(height: AppTheme.spaceMd),
+                  // A real button (48 px tall) instead of a text link: easy
+                  // to hit with gloves. The theme's outlined button.
+                  OutlinedButton.icon(
+                    onPressed: busy ? null : _enterManually,
+                    icon: const Icon(
+                      Icons.keyboard_outlined,
+                      size: AppTheme.iconMd,
+                    ),
+                    label: const Text('Enter code manually'),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
