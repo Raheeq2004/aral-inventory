@@ -22,7 +22,6 @@ class TransactionFilterProvider extends ChangeNotifier {
   int get activeFiltersCount {
     return [
       _selectedDate,
-      _customDateRange,
       _selectedMovement,
       _selectedWarehouse,
       _selectedLength,

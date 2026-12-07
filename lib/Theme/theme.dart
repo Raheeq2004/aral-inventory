@@ -82,7 +82,7 @@ class AppTheme {
   // Because forest (hue 140, dark) and logo green (hue 166, bright) differ
   // in LIGHTNESS, they can't be confused. Numbers always carry a "+" / "-"
   // sign, so colour is never the only clue (colour-blind friendly).
-  static const Color successColor = Color(0xFF14532D); // "+" numbers, Active
+  static const Color successColor = Color(0xFF1B8F43); // "+" numbers, Active
   static const Color errorColor = Color(0xFFBA1A1A); // "-" numbers, errors
 
   // Soft tints of the status colours (chips, icon bubbles, card accents).
@@ -424,6 +424,30 @@ class AppTheme {
       // --- Dividers: the same thin border colour ---
       dividerTheme: const DividerThemeData(color: borderColor, thickness: 1),
 
+// --- Search bar (Transactions page): white, thin border, radius md ---
+      // Styled here once, so the page file needs no colours or shapes.
+      // --- Search bar (Transactions page): very light green, radius md ---
+      // `secondaryContainer` = green50, the palest green of the theme.
+      // The border is green100 and turns green (thicker) while typing.
+      // `WidgetStateProperty.resolveWith` = "give a different value depending
+      // on the state of the widget" (here: focused or not).
+      searchBarTheme: SearchBarThemeData(
+        elevation: const WidgetStatePropertyAll(0),
+        backgroundColor: const WidgetStatePropertyAll(secondaryContainer),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        side: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.focused)
+              ? const BorderSide(color: primaryColor, width: borderMedium)
+              : const BorderSide(color: green100, width: borderThin),
+        ),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: borderRadiusMd),
+        ),
+        constraints: const BoxConstraints(minHeight: controlHeight),
+        hintStyle: const WidgetStatePropertyAll(
+          TextStyle(color: textColorSecondary, fontSize: 14),
+        ),
+      ),
       // --- Text fields: thin border, GREEN border when focused ---
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
