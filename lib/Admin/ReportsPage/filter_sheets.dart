@@ -73,6 +73,7 @@ Future<ReportFilters?> showWorkerSheet(
 
 // ---------------------------------------------------------------------
 // small pieces shared by the sheets
+// (colours, sizes and fonts all come from AppTheme / the text theme)
 // ---------------------------------------------------------------------
 
 /// Scrollable column that lifts above the keyboard.
@@ -88,10 +89,12 @@ class _Shell extends StatelessWidget {
         // + the phone's bottom inset (back / home buttons) + a little extra,
         // so the last button is never hidden behind them
         padding: EdgeInsets.fromLTRB(
-          20,
+          AppTheme.spaceLg,
           0,
-          20,
-          20 + MediaQuery.paddingOf(context).bottom + 12,
+          AppTheme.spaceLg,
+          AppTheme.spaceLg +
+              MediaQuery.paddingOf(context).bottom +
+              AppTheme.spaceMd,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -103,6 +106,7 @@ class _Shell extends StatelessWidget {
   }
 }
 
+/// The top line of a sheet: [back arrow] title ........ green action.
 class _Header extends StatelessWidget {
   const _Header({
     required this.title,
@@ -119,40 +123,25 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: AppTheme.spaceXs),
       child: Row(
         children: [
-          if (onBack != null) ...[
-            InkWell(
-              onTap: onBack,
-              borderRadius: BorderRadius.circular(20),
-              child: const Padding(
-                padding: EdgeInsets.all(4),
-                child: Icon(Icons.arrow_back, size: 20),
-              ),
+          if (onBack != null)
+            IconButton(
+              onPressed: onBack,
+              tooltip: 'Back',
+              icon: const Icon(Icons.arrow_back_rounded),
             ),
-            const SizedBox(width: 8),
-          ],
           Expanded(
-            child: Text(
-              title,
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textColorPrimary,
-              ),
-            ),
+            child: Text(title, style: Theme.of(context).textTheme.titleLarge),
           ),
           if (onAction != null)
             TextButton(
               onPressed: onAction,
-              child: Text(
-                actionLabel,
-                style: const TextStyle(
-                  color: AppTheme.secondaryColor,
-                  fontWeight: FontWeight.w600,
-                ),
+              style: TextButton.styleFrom(
+                foregroundColor: AppTheme.primaryColor,
               ),
+              child: Text(actionLabel),
             ),
         ],
       ),
@@ -160,26 +149,22 @@ class _Header extends StatelessWidget {
   }
 }
 
+/// A small grey title above a group ("Warehouse", "Length").
 class _Label extends StatelessWidget {
   const _Label(this.text);
   final String text;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 4, bottom: 8),
-    child: Text(
-      text,
-      style: const TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.6,
-        color: AppTheme.textColorSecondary,
-      ),
+    padding: const EdgeInsets.only(
+      top: AppTheme.spaceMd,
+      bottom: AppTheme.spaceSm,
     ),
+    child: Text(text, style: Theme.of(context).textTheme.bodySmall),
   );
 }
 
-/// One line of a single-choice list (check mark = current choice).
+/// One line of a single-choice list (green check = current choice).
 class _OptionRow extends StatelessWidget {
   const _OptionRow({
     required this.label,
@@ -195,34 +180,41 @@ class _OptionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: AppTheme.borderColor)),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: AppTheme.textColorPrimary,
+    final text = Theme.of(context).textTheme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: AppTheme.spaceMd),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: AppTheme.borderColor)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: selected
+                      ? text.bodyLarge?.copyWith(fontWeight: FontWeight.w600)
+                      : text.bodyLarge,
                 ),
               ),
-            ),
-            if (selected)
-              const Icon(Icons.check, size: 18, color: AppTheme.secondaryColor)
-            else if (chevron)
-              const Icon(
-                Icons.chevron_right,
-                size: 20,
-                color: AppTheme.textColorSecondary,
-              ),
-          ],
+              if (selected)
+                const Icon(
+                  Icons.check_rounded,
+                  size: AppTheme.iconMd,
+                  color: AppTheme.primaryColor,
+                )
+              else if (chevron)
+                const Icon(
+                  Icons.chevron_right,
+                  size: AppTheme.iconMd,
+                  color: AppTheme.textColorSecondary,
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -245,39 +237,37 @@ class _FieldButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme;
     return Material(
       color: enabled ? AppTheme.surfaceColor : AppTheme.backgroundColor,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppTheme.borderRadiusMd,
         side: const BorderSide(color: AppTheme.borderColor),
       ),
       child: InkWell(
         onTap: enabled ? onTap : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  text,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: filled ? FontWeight.w700 : FontWeight.w400,
-                    color: filled
-                        ? AppTheme.textColorPrimary
-                        : AppTheme.textColorSecondary,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: AppTheme.controlHeight),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppTheme.spaceMd),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    text,
+                    style: filled
+                        ? style.bodyLarge?.copyWith(fontWeight: FontWeight.w600)
+                        : style.bodyMedium,
                   ),
                 ),
-              ),
-              Icon(
-                Icons.chevron_right,
-                size: 20,
-                color: enabled
-                    ? AppTheme.textColorSecondary
-                    : AppTheme.borderColor,
-              ),
-            ],
+                Icon(
+                  Icons.chevron_right,
+                  size: AppTheme.iconMd,
+                  color: enabled ? AppTheme.textColorSecondary : AppTheme.greyColor,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -285,7 +275,7 @@ class _FieldButton extends StatelessWidget {
   }
 }
 
-/// A square-ish button of the rack / shelf grids.
+/// A tile of the rack / shelf grids. Selected = soft green + green border.
 class _GridTile extends StatelessWidget {
   const _GridTile({
     required this.label,
@@ -299,28 +289,29 @@ class _GridTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: selected ? AppTheme.secondaryContainer : AppTheme.surfaceColor,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: selected
-              ? AppTheme.secondaryColor.withValues(alpha: 0.5)
-              : AppTheme.borderColor,
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? AppTheme.secondaryContainer : AppTheme.surfaceColor,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppTheme.borderRadiusMd,
+          side: BorderSide(
+            color: selected ? AppTheme.primaryColor : AppTheme.borderColor,
+            width: selected ? AppTheme.borderMedium : AppTheme.borderThin,
+          ),
         ),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        child: Center(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected
-                  ? AppTheme.onSecondaryContainer
-                  : AppTheme.textColorPrimary,
+        child: InkWell(
+          onTap: onTap,
+          child: Center(
+            child: Text(
+              label,
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: selected
+                    ? AppTheme.onSecondaryContainer
+                    : AppTheme.textColorPrimary,
+              ),
             ),
           ),
         ),
@@ -430,20 +421,20 @@ class _PeriodSheetState extends State<_PeriodSheet> {
         Row(
           children: [
             Expanded(
-              child: _DateField(label: 'FROM', date: _from, onTap: _pickFrom),
+              child: _DateField(label: 'From', date: _from, onTap: _pickFrom),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: AppTheme.spaceMd),
             Expanded(
-              child: _DateField(label: 'TO', date: _to, onTap: _pickTo),
+              child: _DateField(label: 'To', date: _to, onTap: _pickTo),
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppTheme.spaceSm),
         Text(
           '“To” can’t be before “From” or after today.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppTheme.spaceLg),
         ReportButton(
           onPressed: () => Navigator.of(context).pop(draft),
           label: 'Apply · ${rowsText(widget.countFor(draft))}',
@@ -483,8 +474,18 @@ class _DateField extends StatelessWidget {
   }
 
   static const _months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', //
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
   ];
 }
 
@@ -553,10 +554,10 @@ class _LocationSheetState extends State<_LocationSheet> {
     return _Shell(
       children: [
         _Header(title: 'Location', onAction: _clearAll),
-        const _Label('WAREHOUSE'),
+        const _Label('Warehouse'),
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: AppTheme.spaceSm,
+          runSpacing: AppTheme.spaceSm,
           children: [
             ReportChip(label: 'All', selected: wh == null, onTap: _clearAll),
             for (final w in tree.warehouses)
@@ -572,9 +573,8 @@ class _LocationSheetState extends State<_LocationSheet> {
               ),
           ],
         ),
-        const SizedBox(height: 16),
         _Label(
-          wh == null ? 'RACK' : 'RACK · ${tree.racksOf(wh).length} IN $wh',
+          wh == null ? 'Rack' : 'Rack · ${tree.racksOf(wh).length} in $wh',
         ),
         _FieldButton(
           text: rack ?? (wh == null ? 'Choose a warehouse first' : 'All racks'),
@@ -582,11 +582,10 @@ class _LocationSheetState extends State<_LocationSheet> {
           enabled: wh != null,
           onTap: () => setState(() => _view = _LocView.racks),
         ),
-        const SizedBox(height: 16),
         _Label(
           rack == null || wh == null
-              ? 'SHELF'
-              : 'SHELF · ${tree.shelvesOf(wh, rack).length} IN $rack',
+              ? 'Shelf'
+              : 'Shelf · ${tree.shelvesOf(wh, rack).length} in $rack',
         ),
         _FieldButton(
           text:
@@ -596,26 +595,28 @@ class _LocationSheetState extends State<_LocationSheet> {
           onTap: () => setState(() => _view = _LocView.shelves),
         ),
         if (wh != null && rack != null && _shelf != null) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: AppTheme.spaceMd),
           Align(
             alignment: Alignment.centerLeft,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppTheme.spaceMd,
+                vertical: AppTheme.spaceXs,
+              ),
+              decoration: const BoxDecoration(
                 color: AppTheme.primaryContainer,
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: AppTheme.borderRadiusFull,
               ),
               child: Text(
                 '$wh-$rack-$_shelf',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
                   color: AppTheme.onPrimaryContainer,
                 ),
               ),
             ),
           ),
         ],
-        const SizedBox(height: 16),
+        const SizedBox(height: AppTheme.spaceLg),
         ReportButton(
           onPressed: () => Navigator.of(context).pop(_draft),
           label: 'Show ${rowsText(widget.countFor(_draft))}',
@@ -645,19 +646,18 @@ class _LocationSheetState extends State<_LocationSheet> {
         ),
         for (final g in groups.entries)
           Padding(
-            padding: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.only(bottom: AppTheme.spaceMd),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SizedBox(
-                  width: 24,
-                  height: 42,
+                  width: AppTheme.spaceXl,
+                  height: AppTheme.controlHeight,
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
                       g.key,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
                         color: AppTheme.textColorSecondary,
                       ),
                     ),
@@ -665,13 +665,13 @@ class _LocationSheetState extends State<_LocationSheet> {
                 ),
                 Expanded(
                   child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                    spacing: AppTheme.spaceSm,
+                    runSpacing: AppTheme.spaceSm,
                     children: [
                       for (final r in g.value)
                         SizedBox(
-                          width: 56,
-                          height: 42,
+                          width: AppTheme.controlHeight + AppTheme.spaceSm,
+                          height: AppTheme.controlHeight,
                           child: _GridTile(
                             label: r,
                             selected: r == _rack,
@@ -708,48 +708,46 @@ class _LocationSheetState extends State<_LocationSheet> {
             _view = _LocView.main;
           }),
         ),
+        // where you are: WH1 > A3 > shelf?
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppTheme.spaceMd,
+            vertical: AppTheme.spaceMd,
+          ),
           decoration: BoxDecoration(
             color: AppTheme.backgroundColor,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: AppTheme.borderRadiusMd,
             border: Border.all(color: AppTheme.borderColor),
           ),
           child: Row(
             children: [
               const Icon(
                 Icons.location_on_outlined,
-                size: 16,
-                color: AppTheme.secondaryColor,
+                size: AppTheme.iconSm,
+                color: AppTheme.primaryColor,
               ),
-              const SizedBox(width: 6),
-              Text(wh, style: const TextStyle(fontSize: 13)),
-              const Icon(Icons.chevron_right, size: 16),
+              const SizedBox(width: AppTheme.spaceXs),
+              Text(wh, style: Theme.of(context).textTheme.bodyMedium),
+              const Icon(Icons.chevron_right, size: AppTheme.iconSm),
               Text(
                 rack,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: AppTheme.textColorPrimary,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              const Icon(Icons.chevron_right, size: 16),
-              const Text(
-                'shelf?',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: AppTheme.textColorSecondary,
-                ),
-              ),
+              const Icon(Icons.chevron_right, size: AppTheme.iconSm),
+              Text('shelf?', style: Theme.of(context).textTheme.bodyMedium),
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppTheme.spaceMd),
         GridView.count(
           crossAxisCount: 6,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
+          mainAxisSpacing: AppTheme.spaceSm,
+          crossAxisSpacing: AppTheme.spaceSm,
           childAspectRatio: 1.3,
           children: [
             for (final s in shelves)
@@ -862,11 +860,10 @@ class _LengthFinishSheetState extends State<_LengthFinishSheet> {
           'You can pick more than one.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
-        const SizedBox(height: 8),
-        const _Label('LENGTH'),
+        const _Label('Length'),
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: AppTheme.spaceSm,
+          runSpacing: AppTheme.spaceSm,
           children: [
             ReportChip(
               label: 'Any',
@@ -894,7 +891,7 @@ class _LengthFinishSheetState extends State<_LengthFinishSheet> {
           ],
         ),
         if (_customOpen) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: AppTheme.spaceMd),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -920,26 +917,18 @@ class _LengthFinishSheetState extends State<_LengthFinishSheet> {
                   onSubmitted: (_) => _addCustom(),
                 ),
               ),
-              const SizedBox(width: 8),
-              SizedBox(
-                height: 52,
-                child: ElevatedButton(
-                  onPressed: typedOk ? _addCustom : null,
-                  style: ElevatedButton.styleFrom(
-                    shape: const StadiumBorder(),
-                    padding: const EdgeInsets.symmetric(horizontal: 22),
-                  ),
-                  child: const Text('Add'),
-                ),
+              const SizedBox(width: AppTheme.spaceSm),
+              ReportButton(
+                label: 'Add',
+                onPressed: typedOk ? _addCustom : null,
               ),
             ],
           ),
         ],
-        const SizedBox(height: 16),
-        const _Label('FINISH'),
+        const _Label('Finish'),
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: AppTheme.spaceSm,
+          runSpacing: AppTheme.spaceSm,
           children: [
             ReportChip(
               label: 'Any',
@@ -954,7 +943,7 @@ class _LengthFinishSheetState extends State<_LengthFinishSheet> {
               ),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppTheme.spaceLg),
         ReportButton(
           onPressed: () => Navigator.of(context).pop(_draft),
           label: 'Show ${rowsText(widget.countFor(_draft))}',
@@ -1015,7 +1004,7 @@ class _WorkerSheetState extends State<_WorkerSheet> {
             selected: _worker == w,
             onTap: () => setState(() => _worker = w),
           ),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppTheme.spaceLg),
         ReportButton(
           onPressed: () => Navigator.of(context).pop(_draft),
           label: 'Show ${rowsText(widget.countFor(_draft))}',

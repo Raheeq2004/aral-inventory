@@ -347,12 +347,13 @@ class _ReportsPageState extends State<ReportsPage> {
   Future<void> _openWorker() async {
     final names = _namesOf(context.read<StaffProvider>());
     // ids stay the filter value; the sheet SHOWS the names
-    final ids = _txData.transactionDataList
-        .map((t) => t.stockKeeperId)
-        .where((w) => w.trim().isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort((a, b) => naturalCompare(names.of(a), names.of(b)));
+    final ids =
+        _txData.transactionDataList
+            .map((t) => t.stockKeeperId)
+            .where((w) => w.trim().isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort((a, b) => naturalCompare(names.of(a), names.of(b)));
     _apply(
       await showWorkerSheet(
         context,
@@ -532,9 +533,7 @@ class _ReportsPageState extends State<ReportsPage> {
         ? 'Today, ${fmtDayMonth(now)}'
         : DateFormat('d MMM yyyy').format(_f.asOf!);
     final worker = _f.worker;
-    final workerText = worker == null
-        ? 'Anyone'
-        : _namesOf(staff).of(worker);
+    final workerText = worker == null ? 'Anyone' : _namesOf(staff).of(worker);
 
     // The text of the pinned bar
     final barTitle = !ready
@@ -667,6 +666,9 @@ class _ReportsPageState extends State<ReportsPage> {
                         const Spacer(),
                         TextButton(
                           onPressed: _resetAll,
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppTheme.primaryColor,
+                          ),
                           child: const Text('Reset all'),
                         ),
                       ],
@@ -769,7 +771,8 @@ class _WorkerNames {
 
   /// What the screen shows: the name, or a safe placeholder.
   String of(String id) =>
-      lookup(id) ?? (id.trim().isEmpty ? '—' : (_loading ? '…' : 'Unknown worker'));
+      lookup(id) ??
+      (id.trim().isEmpty ? '—' : (_loading ? '…' : 'Unknown worker'));
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -1059,9 +1062,19 @@ class _ErrorCard extends StatelessWidget {
             ),
             const SizedBox(width: AppTheme.spaceMd),
             Expanded(
-              child: Text(message, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppTheme.textColorPrimary)),
+              child: Text(
+                message,
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: AppTheme.textColorPrimary),
+              ),
             ),
-            TextButton(onPressed: onRetry, child: const Text('Retry')),
+            TextButton(
+              onPressed: _resetAll,
+              style: TextButton.styleFrom(
+                foregroundColor: AppTheme.primaryColor,
+              ),
+              child: const Text('Reset all'),
+            ),
           ],
         ),
       ),
