@@ -3,6 +3,8 @@ import 'package:aral_project/Admin/ImportPage/import_items_page.dart';
 import 'package:aral_project/Admin/ReportsPage/reports_page.dart';
 import 'package:aral_project/Admin/StaffPage/staff_page.dart';
 import 'package:aral_project/Admin/TransactionPage/all_transactions.dart';
+import 'package:aral_project/Auth/staff_auth_service.dart';
+import 'package:aral_project/SharedComponents/app_bottom_bar.dart';
 import 'package:aral_project/SharedComponents/end_drawer_menu.dart';
 import 'package:aral_project/Admin/providers/staff_provider.dart';
 import 'package:aral_project/Admin/providers/transactions_repository.dart';
@@ -72,65 +74,97 @@ class _AdminRoutingState extends State<AdminRouting> {
         actions: [
           const ConnectivityBadge(),
           const SizedBox(width: AppTheme.spaceSm),
-          Builder(
-            builder: (buttonContext) {
-              return IconButton(
-                onPressed: () {
-                  Scaffold.of(buttonContext).openEndDrawer();
-                },
-                icon: const Icon(Icons.menu_rounded),
-              );
-            },
-          ),
+          // The round letter replaces the burger icon: it opens the same side
+          // menu (Import items · Change password · Log out).
+          const _AccountButton(),
           const SizedBox(width: AppTheme.spaceMd),
         ],
       ),
       endDrawer: EndDrawerMenu(isAdmin: true, onOpenImport: _openImport),
       body: screens[_currentIndex],
 
-      // NavigationBar = Material 3's bottom bar. Its look (mint pill behind
-      // the selected icon, bold dark label) comes from `navigationBarTheme`
-      // in theme.dart, so nothing is styled here.
-      bottomNavigationBar: NavigationBar(
+      // The pages. The dark pill = where you are. The yellow number on Staff
+      // = accounts waiting for approval (hidden when nobody is waiting).
+      // See SharedComponents/app_bottom_bar.dart.
+      bottomNavigationBar: AppBottomBar(
         selectedIndex: _currentIndex,
-        onDestinationSelected: _onTabChanged,
-        destinations: <NavigationDestination>[
-          const NavigationDestination(
-            icon: Icon(Icons.grid_view_outlined),
-            selectedIcon: Icon(Icons.grid_view_rounded),
+        onSelected: _onTabChanged,
+        destinations: [
+          const AppBottomDestination(
+            icon: Icons.grid_view_outlined,
+            selectedIcon: Icons.grid_view_rounded,
             label: 'Dashboard',
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.list_alt_outlined),
-            selectedIcon: Icon(Icons.list_alt_rounded),
+          const AppBottomDestination(
+            icon: Icons.list_alt_outlined,
+            selectedIcon: Icons.list_alt_rounded,
             label: 'Transactions',
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.bar_chart_outlined),
-            selectedIcon: Icon(Icons.bar_chart_rounded),
+          const AppBottomDestination(
+            icon: Icons.bar_chart_outlined,
+            selectedIcon: Icons.bar_chart_rounded,
             label: 'Reports',
           ),
-          NavigationDestination(
-            // Badge = the small bubble with the number. YELLOW now (= waiting
-            // for approval, the same meaning as a Pending chip) with dark text.
-            // Hidden when nobody is waiting.
-            icon: Badge(
-              isLabelVisible: pendingCount > 0,
-              backgroundColor: AppTheme.warningBorder,
-              textColor: AppTheme.textColorPrimary,
-              label: Text('$pendingCount'),
-              child: const Icon(Icons.groups_outlined),
-            ),
-            selectedIcon: Badge(
-              isLabelVisible: pendingCount > 0,
-              backgroundColor: AppTheme.warningBorder,
-              textColor: AppTheme.textColorPrimary,
-              label: Text('$pendingCount'),
-              child: const Icon(Icons.groups_rounded),
-            ),
+          AppBottomDestination(
+            icon: Icons.groups_outlined,
+            selectedIcon: Icons.groups_rounded,
             label: 'Staff',
+            badgeCount: pendingCount,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The round dark letter at the top right (the admin's first initial).
+/// Tap → opens the side menu: Import items · Change password · Log out.
+///
+/// A small widget of its own because it needs the account name, and because
+/// `Scaffold.of(context)` must be called from BELOW the Scaffold (this
+/// widget's context is; the `build` of _AdminRoutingState is not, which is
+/// why the old burger needed a `Builder`).
+class _AccountButton extends StatelessWidget {
+  const _AccountButton();
+
+  @override
+  Widget build(BuildContext context) {
+    // The name was saved on the account at sign-up; an account created by
+    // hand may have none → "A" for Admin.
+    final String name =
+        (context.read<StaffAuthService>().currentUser?.displayName ?? '')
+            .trim();
+    final String letter = name.isEmpty ? 'A' : name[0].toUpperCase();
+
+    return Semantics(
+      button: true,
+      label: 'Account menu',
+      excludeSemantics: true,
+      child: InkResponse(
+        onTap: () => Scaffold.of(context).openEndDrawer(),
+        radius: 28,
+        // 48 x 48 = the comfortable touch size, the circle inside is 36.
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Center(
+            child: Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppTheme.textColorPrimary,
+              ),
+              child: Text(
+                letter,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: AppTheme.surfaceColor,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
