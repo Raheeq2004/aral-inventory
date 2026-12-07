@@ -415,6 +415,7 @@ class AppTheme {
       // --- Snackbars (toasts): dark graphite, floating, radius md ---
       // Errors are drawn by showAppSnackBar (white + red border).
       snackBarTheme: SnackBarThemeData(
+        actionTextColor: accentColor,
         backgroundColor: graphite900,
         contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14),
         behavior: SnackBarBehavior.floating,

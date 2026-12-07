@@ -37,6 +37,14 @@ String fmtCount(int n) => _countFmt.format(n);
 /// 1 -> "1 row", 19 -> "19 rows"
 String rowsText(int n) => n == 1 ? '1 row' : '${fmtCount(n)} rows';
 
+/// A movement with its sign: 151 -> "+151", -200 -> "−200" (a real minus
+/// sign, not a hyphen), 0 -> "0". The preview colours it by the sign.
+String fmtSigned(int n) {
+  if (n > 0) return '+${fmtCount(n)}';
+  if (n < 0) return '−${fmtCount(-n)}';
+  return '0';
+}
+
 /// The standard bar lengths shown as chips in the Length sheet (static).
 /// Any other length is typed in the "Custom" chip.
 const List<double> kStandardLengths = [5.0, 5.7, 5.8, 6.0, 6.3, 6.8];
@@ -210,5 +218,4 @@ class ReportFilters {
     return parts.isEmpty ? 'Any' : parts.join(' · ');
   }
 
-  String get workerValue => worker ?? 'Anyone';
 }

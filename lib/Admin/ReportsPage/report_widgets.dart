@@ -1,7 +1,20 @@
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
 
+// ─────────────────────────────────────────────────────────────────────────
+// SMALL SHARED PIECES OF THE REPORTS PAGE
+//   ReportChip   – a choice chip used inside the filter sheets
+//   ExportBar    – the bar PINNED at the bottom of the page ("4 rows ready"
+//                  on the left, the Export button on the right)
+//   ReportButton – the main button of every sheet ("Show 19 rows", "Done")
+//   ExpandPill   – the "+46 more" / "Show fewer" pill of the item lists
+//
+// Colours, sizes and fonts all come from AppTheme / the text theme, so when
+// the theme changes these pieces change with it.
+// ─────────────────────────────────────────────────────────────────────────
 
+/// A choice chip: white with a thin border; selected = soft green fill and
+/// a green border.
 class ReportChip extends StatelessWidget {
   const ReportChip({
     super.key,
@@ -25,13 +38,10 @@ class ReportChip extends StatelessWidget {
       backgroundColor: AppTheme.surfaceColor,
       shape: const StadiumBorder(),
       side: BorderSide(
-        color: selected
-            ? AppTheme.secondaryColor.withValues(alpha: 0.35)
-            : AppTheme.borderColor,
+        color: selected ? AppTheme.primaryColor : AppTheme.borderColor,
+        width: selected ? AppTheme.borderMedium : AppTheme.borderThin,
       ),
-      labelStyle: TextStyle(
-        fontSize: 13,
-        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+      labelStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
         color: selected
             ? AppTheme.onSecondaryContainer
             : AppTheme.textColorPrimary,
@@ -41,50 +51,100 @@ class ReportChip extends StatelessWidget {
   }
 }
 
-/// The big navy button. While [busy] it shows a spinner (and ignores taps).
-class ExportButton extends StatelessWidget {
-  const ExportButton({
+/// The bar pinned at the bottom of the Reports page (design "summary bar").
+///
+/// Left:  what you are about to download  ("4 rows ready · Excel file").
+/// Right: the Export button, DARK (graphite) on purpose. The bottom
+///        navigation bar below it is already green, and two green blocks
+///        right next to each other looked heavy.
+///
+/// While [busy] the button shows a spinner and ignores taps.
+class ExportBar extends StatelessWidget {
+  const ExportBar({
     super.key,
-    required this.label,
+    required this.title,
+    required this.subtitle,
     required this.enabled,
     required this.busy,
     required this.onPressed,
   });
 
-  final String label;
+  final String title;
+  final String subtitle;
   final bool enabled;
   final bool busy;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      height: 52,
-      child: ElevatedButton.icon(
-        // busy: keep the navy colour, but do nothing when tapped
-        onPressed: busy ? () {} : (enabled ? onPressed : null),
-        style: ElevatedButton.styleFrom(
-          shape: const StadiumBorder(), // fully rounded
+    final text = Theme.of(context).textTheme;
+
+    return Material(
+      color: AppTheme.surfaceColor,
+      // a thin line on top separates the bar from the scrolling content
+      shape: const Border(top: BorderSide(color: AppTheme.borderColor)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppTheme.spaceLg,
+          vertical: AppTheme.spaceMd,
         ),
-        icon: busy
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
+        child: Row(
+          children: [
+            Expanded(
+              // liveRegion: a screen reader announces the new row count
+              // every time the filters change it.
+              child: Semantics(
+                liveRegion: true,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.titleMedium,
+                    ),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.bodySmall,
+                    ),
+                  ],
                 ),
-              )
-            : const Icon(Icons.download_rounded, size: 20),
-        label: Text(busy ? 'Exporting…' : label),
+              ),
+            ),
+            const SizedBox(width: AppTheme.spaceMd),
+            FilledButton.icon(
+              // busy: look normal, but do nothing when tapped
+              onPressed: busy ? () {} : (enabled ? onPressed : null),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppTheme.textColorPrimary,
+                foregroundColor: AppTheme.surfaceColor,
+                shape: const StadiumBorder(),
+              ),
+              icon: busy
+                  ? const SizedBox(
+                      width: AppTheme.iconSm,
+                      height: AppTheme.iconSm,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppTheme.surfaceColor,
+                      ),
+                    )
+                  : const Icon(Icons.download_rounded, size: AppTheme.iconMd),
+              label: Text(busy ? 'Exporting…' : 'Export'),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// The navy button of every sheet ("Show 19 rows", "Apply", "Done"):
-/// fully rounded, same height as the Export button.
+/// The main button of every sheet ("Show 19 rows", "Apply", "Done").
+/// It is the theme's normal FilledButton, so it matches the other pages.
 class ReportButton extends StatelessWidget {
   const ReportButton({super.key, required this.label, required this.onPressed});
 
@@ -94,19 +154,15 @@ class ReportButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 52,
-      child: ElevatedButton(
-        onPressed: onPressed,
-        style: ElevatedButton.styleFrom(shape: const StadiumBorder()),
-        child: Text(label),
-      ),
+      height: AppTheme.controlHeight,
+      child: FilledButton(onPressed: onPressed, child: Text(label)),
     );
   }
 }
 
 /// The "+46 more" / "Show fewer" pill of the family chips.
-/// Normal = light blue (opens). [strong] = solid navy, full strength, so
-/// the way back out of a long list is impossible to miss.
+/// Normal = light green (opens). [strong] = solid dark green, full strength,
+/// so the way back out of a long list is impossible to miss.
 class ExpandPill extends StatelessWidget {
   const ExpandPill({
     super.key,
@@ -124,7 +180,7 @@ class ExpandPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bg = strong ? AppTheme.primaryColor : AppTheme.primaryContainer;
-    final fg = strong ? Colors.white : AppTheme.onPrimaryContainer;
+    final fg = strong ? AppTheme.surfaceColor : AppTheme.onPrimaryContainer;
     return Material(
       color: bg,
       shape: const StadiumBorder(),
@@ -133,8 +189,8 @@ class ExpandPill extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: strong ? 12 : 7,
+            horizontal: AppTheme.spaceLg,
+            vertical: strong ? AppTheme.spaceMd : AppTheme.spaceSm,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -142,14 +198,12 @@ class ExpandPill extends StatelessWidget {
             children: [
               Text(
                 label,
-                style: TextStyle(
-                  fontSize: strong ? 14 : 13,
-                  fontWeight: FontWeight.w700,
-                  color: fg,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.labelLarge?.copyWith(color: fg),
               ),
-              const SizedBox(width: 4),
-              Icon(icon, size: strong ? 20 : 18, color: fg),
+              const SizedBox(width: AppTheme.spaceXs),
+              Icon(icon, size: AppTheme.iconMd, color: fg),
             ],
           ),
         ),

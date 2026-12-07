@@ -59,9 +59,16 @@ Future<ReportFilters?> showWorkerSheet(
   required ReportFilters filters,
   required List<String> workers,
   required CountFor countFor,
+  // stored id -> name to SHOW. The filter still keeps the id.
+  Map<String, String> names = const {},
 }) => _showSheet(
   context,
-  (_) => _WorkerSheet(filters: filters, workers: workers, countFor: countFor),
+  (_) => _WorkerSheet(
+    filters: filters,
+    workers: workers,
+    names: names,
+    countFor: countFor,
+  ),
 );
 
 // ---------------------------------------------------------------------
@@ -964,11 +971,13 @@ class _WorkerSheet extends StatefulWidget {
   const _WorkerSheet({
     required this.filters,
     required this.workers,
+    required this.names,
     required this.countFor,
   });
 
   final ReportFilters filters;
   final List<String> workers;
+  final Map<String, String> names;
   final CountFor countFor;
 
   @override
@@ -1002,7 +1011,7 @@ class _WorkerSheetState extends State<_WorkerSheet> {
         ),
         for (final w in widget.workers)
           _OptionRow(
-            label: w,
+            label: widget.names[w] ?? w,
             selected: _worker == w,
             onTap: () => setState(() => _worker = w),
           ),

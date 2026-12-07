@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:aral_project/Admin/Models/item_row.dart';
 import 'package:aral_project/Admin/Models/transactions_model.dart';
+import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:excel/excel.dart' as xl;
 import 'package:file_saver/file_saver.dart';
@@ -155,14 +156,15 @@ class ExcelExportService {
     required Iterable<ItemRow> items,
     required Iterable<TransactionModel> transactions,
     required DateTime asOf,
+    ItemIndex? index, // pass one you already built (saves rebuilding it)
   }) {
     final endExclusive = DateTime(asOf.year, asOf.month, asOf.day + 1);
-    final index = ItemIndex(allItems);
+    final lookup = index ?? ItemIndex(allItems);
 
     final movedAfter = <String, int>{}; // item row key -> net movement
     for (final tx in transactions) {
       if (tx.timestamp.toLocal().isBefore(endExclusive)) continue;
-      final row = index.forTx(tx);
+      final row = lookup.forTx(tx);
       if (row == null) continue;
       movedAfter[row.key] = (movedAfter[row.key] ?? 0) + tx.stockEffect;
     }
@@ -192,10 +194,15 @@ class ExcelExportService {
     book.rename('Sheet1', sheetName);
     final sheet = book[sheetName];
 
+    // The header is the brand's dark green. The Excel library wants a hex
+    // text like "#094F40", so we build it from the theme colour (one source
+    // of truth: change green800 in theme.dart and the Excel follows).
+    final headerHex =
+        '#${(AppTheme.green800.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
     final headerStyle = xl.CellStyle(
       bold: true,
       fontColorHex: xl.ExcelColor.white,
-      backgroundColorHex: xl.ExcelColor.fromHexString('#1F3A5F'),
+      backgroundColorHex: xl.ExcelColor.fromHexString(headerHex),
     );
     for (var c = 0; c < headers.length; c++) {
       final cell = sheet.cell(
@@ -242,6 +249,8 @@ class ExcelExportService {
     required List<ItemRow> items, // the whole items table
     DateTime? from,
     DateTime? to,
+    // stored worker id -> name. An id that is not in the map stays as it is.
+    Map<String, String> workerNames = const {},
   }) {
     final dateFmt = DateFormat('yyyy-MM-dd');
     final index = ItemIndex(items);
@@ -280,7 +289,7 @@ class ExcelExportService {
           ),
         _cell(item?.quantity),
         xl.TextCellValue(tx.locationCode),
-        xl.TextCellValue(tx.stockKeeperId),
+        xl.TextCellValue(workerNames[tx.stockKeeperId] ?? tx.stockKeeperId),
         xl.TextCellValue(tx.direction.toUpperCase()),
         xl.IntCellValue(isIn ? tx.quantity : -tx.quantity),
         xl.TextCellValue(englishType(tx.type)),
@@ -340,7 +349,8 @@ class ExcelExportService {
     );
   }
 
-  /// Builds the file, then shows the "<file> saved  OPEN" pop-up.
+  /// Builds the file, then shows the app's toast: "[file name] saved" with
+  /// an OPEN button (or "Export failed" if something went wrong).
   static Future<bool> _saveAndNotify({
     required BuildContext context,
     required String fileName,
@@ -348,8 +358,6 @@ class ExcelExportService {
     required List<List<xl.CellValue>> rows,
     Set<int> wideColumns = const {},
   }) async {
-    final messenger = ScaffoldMessenger.of(context);
-
     try {
       final path = await _buildFile(
         fileName: fileName,
@@ -357,46 +365,20 @@ class ExcelExportService {
         rows: rows,
         wideColumns: wideColumns,
       );
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: AppTheme.textColorPrimary,
-            margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            duration: const Duration(seconds: 6),
-            content: Text(
-              '$fileName saved',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white),
-            ),
-            action: path == null
-                ? null
-                : SnackBarAction(
-                    label: 'OPEN',
-                    textColor: AppTheme.primaryContainer,
-                    onPressed: () => OpenFilex.open(path),
-                  ),
-          ),
-        );
+      // The page may have been closed while the file was being built.
+      if (!context.mounted) return true;
+      showAppSnackBar(
+        context,
+        '$fileName saved',
+        isSuccess: true,
+        action: path == null
+            ? null
+            : SnackBarAction(label: 'OPEN', onPressed: () => OpenFilex.open(path)),
+      );
       return true;
     } catch (e) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: AppTheme.errorColor,
-            content: Text(
-              'Export failed: $e',
-              style: const TextStyle(color: Colors.white),
-            ),
-          ),
-        );
+      if (!context.mounted) return false;
+      showAppSnackBar(context, 'Export failed: $e', isError: true);
       return false;
     }
   }

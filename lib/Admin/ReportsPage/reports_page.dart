@@ -1,6 +1,5 @@
 import 'package:aral_project/Admin/Models/item_row.dart';
 import 'package:aral_project/Admin/Models/transactions_model.dart';
-import 'package:aral_project/Admin/ReportsPage/confirm_export_page.dart';
 import 'package:aral_project/Admin/ReportsPage/excel_export_services.dart';
 import 'package:aral_project/Admin/ReportsPage/filter_sheets.dart';
 import 'package:aral_project/Admin/ReportsPage/item_picker_page.dart';
@@ -10,17 +9,31 @@ import 'package:aral_project/Admin/ReportsPage/report_preview.dart';
 import 'package:aral_project/Admin/ReportsPage/report_widgets.dart';
 import 'package:aral_project/Admin/providers/items_repository.dart';
 import 'package:aral_project/Admin/providers/locations_repository.dart';
+import 'package:aral_project/Admin/providers/staff_provider.dart';
 import 'package:aral_project/Admin/providers/transactions_repository.dart';
-// import 'package:aral_project/SharedComponents/peach_hero_card.dart';
+import 'package:aral_project/Auth/staff_auth_service.dart';
+import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
-
-enum PreviewPlacement { mainPage, confirmPage }
-
-const PreviewPlacement kPreviewPlacement = PreviewPlacement.mainPage;
+// ─────────────────────────────────────────────────────────────────────────
+// THE REPORTS PAGE (admin)
+//
+// What the page looks like (design "summary bar"):
+//   • two cards choose the report: Transaction log / Stock on a date
+//   • (log only) a dark All / IN / OUT switch
+//   • ONE white card with the filter rows (all icons are the same green)
+//   • a preview of the file: the first rows, signed numbers coloured
+//   • a bar PINNED at the bottom: "4 rows ready" + the dark Export button
+//
+// What is different inside (performance):
+//   • the filtered rows and the stock lines are computed ONCE per change
+//     (see `_reportFor`), not on every rebuild of the screen;
+//   • the item index is built once when the items arrive, not at every
+//     rebuild.
+// ─────────────────────────────────────────────────────────────────────────
 
 class ReportsPage extends StatefulWidget {
   const ReportsPage({super.key});
@@ -32,12 +45,13 @@ class ReportsPage extends StatefulWidget {
 class _ReportsPageState extends State<ReportsPage> {
   late final ItemsRepository _itemsRepo;
   late final LocationsRepository _locationsRepo;
+  late final TransactionData _txData;
 
   ReportKind _kind = ReportKind.log;
   bool _exporting = false;
 
-  // Each report keeps its OWN filters 
-   final Map<ReportKind, ReportFilters> _filtersByKind = {
+  // Each report keeps its OWN filters
+  final Map<ReportKind, ReportFilters> _filtersByKind = {
     for (final k in ReportKind.values) k: const ReportFilters(),
   };
   final Map<ReportKind, List<String>> _recentKeysByKind = {
@@ -51,23 +65,37 @@ class _ReportsPageState extends State<ReportsPage> {
   /// keys of the last items picked in the open report (most recent first)
   List<String> get _recentKeys => _recentKeysByKind[_kind]!;
 
-  // items: read once, then everything below is derived ONCE 
+  // items: read once, then everything below is derived ONCE
   List<ItemRow> _items = const [];
-  ItemIndex _index = ItemIndex(const <ItemRow>[]); 
-  ItemCatalog _catalog = ItemCatalog(const <ItemRow>[]); 
-  List<String> _finishOptions = const []; 
+  ItemIndex _index = ItemIndex(const <ItemRow>[]);
+  ItemCatalog _catalog = ItemCatalog(const <ItemRow>[]);
+  List<String> _finishOptions = const [];
   bool _itemsLoaded = false;
   bool _itemsRefreshing = true;
   String? _itemsError;
 
-  // locations 
+  /// +1 every time new items arrive. Part of the cache key below, so the
+  /// report is recomputed when the items table changes.
+  int _itemsVersion = 0;
+
+  // locations
   LocationTree _tree = LocationTree(const <List<String>>[]);
+
+  // ── the cached result of the open report ────────────────────────────
+  _Report? _report;
+
+  /// The transactions change IN PLACE (a new row is inserted, a row is
+  /// edited), so their list can't be used as a cache key. Instead, we ask
+  /// the provider to tell us: every time it notifies, the cache is thrown
+  /// away and the next build computes the report again.
+  void _dropReport() => _report = null;
 
   @override
   void initState() {
     super.initState();
     _itemsRepo = context.read<ItemsRepository>();
     _locationsRepo = context.read<LocationsRepository>();
+    _txData = context.read<TransactionData>()..addListener(_dropReport);
 
     // Paint at once with what the repositories already know...
     final cachedItems = _itemsRepo.cachedAll;
@@ -82,6 +110,12 @@ class _ReportsPageState extends State<ReportsPage> {
     _refreshLocations();
   }
 
+  @override
+  void dispose() {
+    _txData.removeListener(_dropReport);
+    super.dispose();
+  }
+
   Future<void> _refreshItems() async {
     if (!_itemsRefreshing) setState(() => _itemsRefreshing = true);
     try {
@@ -94,6 +128,7 @@ class _ReportsPageState extends State<ReportsPage> {
         _itemsError = null;
       });
     } catch (e) {
+      debugPrint('Reports: could not load the items table: $e');
       if (!mounted) return;
       setState(() {
         _itemsRefreshing = false;
@@ -113,11 +148,13 @@ class _ReportsPageState extends State<ReportsPage> {
     }
   }
 
-  /// Everything that depends only on the items table: computed ONCE here,
+  /// Everything that depends only on the items table: computed ONCE here.
   void _useItems(List<ItemRow> rows) {
     _items = rows;
     _index = ItemIndex(rows);
     _catalog = ItemCatalog(rows);
+    _itemsVersion++;
+    _report = null;
 
     final finishes = <String>{};
     for (final r in rows) {
@@ -126,7 +163,8 @@ class _ReportsPageState extends State<ReportsPage> {
     _finishOptions = finishes.toList()..sort(naturalCompare);
   }
 
-  // filtering
+  // ── filtering ───────────────────────────────────────────────────────
+
   /// A shelf from a location code can be "7" or "07": always 2 digits.
   static String _padShelf(String s) =>
       int.tryParse(s) != null ? s.padLeft(2, '0') : s;
@@ -197,7 +235,7 @@ class _ReportsPageState extends State<ReportsPage> {
       }
       return n;
     }
-    final all = context.read<TransactionData>().transactionDataList;
+    final all = _txData.transactionDataList;
     return _logRows(all, f).length;
   }
 
@@ -217,7 +255,59 @@ class _ReportsPageState extends State<ReportsPage> {
     return top;
   }
 
-  // opening the sheets / pages
+  /// The result of the open report. Computed only when something it
+  /// depends on changed; otherwise the SAME object is returned, so a
+  /// rebuild (a spinner, a snackbar, a scroll) costs almost nothing.
+  ///
+  /// The key = (which report, which filters, which day, which items).
+  /// `ReportFilters` is immutable and replaced on every change, so
+  /// comparing it is a cheap identity check.
+  _Report _reportFor(List<TransactionModel> all, DateTime now) {
+    final key = (
+      _kind,
+      _f,
+      now.year * 10000 + now.month * 100 + now.day,
+      _itemsVersion,
+    );
+    final cached = _report;
+    if (cached != null && cached.key == key) return cached;
+
+    final isStock = _kind == ReportKind.stock;
+    final range = _f.dateRange(now);
+
+    final logRows = isStock ? const <TransactionModel>[] : _logRows(all, _f);
+    final stockLines = isStock
+        ? ExcelExportService.stockAsOf(
+            allItems: _items,
+            items: _items.where((r) => _matchesRow(r, _f)),
+            transactions: all,
+            asOf: _f.asOfDate(now),
+            index: _index, // built once, not at every rebuild
+          )
+        : const <StockLine>[];
+
+    return _report = _Report(
+      key: key,
+      isStock: isStock,
+      logRows: logRows,
+      stockLines: stockLines,
+      newest: isStock ? const [] : _newest(logRows, kPreviewRows),
+      fileName: isStock
+          ? ExcelExportService.stockFileNameFor(_f.asOfDate(now))
+          : ExcelExportService.fileNameFor(from: range.start, to: range.end),
+    );
+  }
+
+  // ── worker names ────────────────────────────────────────────────────
+
+  /// Turns the stored id of a worker into a name (see [_WorkerNames]).
+  _WorkerNames _namesOf(StaffProvider staff) {
+    final me = context.read<StaffAuthService>().currentUser;
+    return _WorkerNames(staff, myId: me?.uid, myName: me?.displayName);
+  }
+
+  // ── opening the sheets / pages ──────────────────────────────────────
+
   void _apply(ReportFilters? next) {
     if (next != null && mounted) setState(() => _f = next);
   }
@@ -226,7 +316,7 @@ class _ReportsPageState extends State<ReportsPage> {
       _apply(await showPeriodSheet(context, filters: _f, countFor: _countFor));
 
   Future<void> _openLocation() async {
-    final all = context.read<TransactionData>().transactionDataList;
+    final all = _txData.transactionDataList;
     _apply(
       await showLocationSheet(
         context,
@@ -255,19 +345,20 @@ class _ReportsPageState extends State<ReportsPage> {
   );
 
   Future<void> _openWorker() async {
-    final all = context.read<TransactionData>().transactionDataList;
-    final workers =
-        all
-            .map((t) => t.stockKeeperId)
-            .where((w) => w.trim().isNotEmpty)
-            .toSet()
-            .toList()
-          ..sort(naturalCompare);
+    final names = _namesOf(context.read<StaffProvider>());
+    // ids stay the filter value; the sheet SHOWS the names
+    final ids = _txData.transactionDataList
+        .map((t) => t.stockKeeperId)
+        .where((w) => w.trim().isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort((a, b) => naturalCompare(names.of(a), names.of(b)));
     _apply(
       await showWorkerSheet(
         context,
         filters: _f,
-        workers: workers,
+        workers: ids,
+        names: {for (final id in ids) id: names.of(id)},
         countFor: _countFor,
       ),
     );
@@ -320,92 +411,75 @@ class _ReportsPageState extends State<ReportsPage> {
     final kind = _kind; // Undo restores THIS report, even after a tab switch
     final before = _f;
     setState(() => _f = const ReportFilters());
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: AppTheme.textColorPrimary,
-          duration: const Duration(seconds: 4),
-          content: const Text(
-            'Filters cleared',
-            style: TextStyle(color: Colors.white),
-          ),
-          action: SnackBarAction(
-            label: 'Undo',
-            textColor: const Color(0xFFF7A35C),
-            onPressed: () {
-              if (mounted) setState(() => _filtersByKind[kind] = before);
-            },
-          ),
-        ),
-      );
+    // The app's one toast (dark bar). Its Undo colour comes from the theme.
+    showAppSnackBar(
+      context,
+      'Filters cleared',
+      action: SnackBarAction(
+        label: 'Undo',
+        onPressed: () {
+          if (mounted) setState(() => _filtersByKind[kind] = before);
+        },
+      ),
+    );
   }
 
-  // export
-    Future<void> _export(
-    BuildContext ctx, {
-    required bool isStock,
-    required List<TransactionModel> logRows,
-    required List<StockLine> stockLines,
-  }) async {
+  // ── export ──────────────────────────────────────────────────────────
+
+  Future<void> _export(_Report report) async {
     final now = DateTime.now();
-    if (isStock) {
+    if (report.isStock) {
       await ExcelExportService.exportStockAndNotify(
-        context: ctx,
-        lines: stockLines,
+        context: context,
+        lines: report.stockLines,
         items: _items,
         asOf: _f.asOfDate(now),
       );
-    } else {
-      final range = _f.dateRange(now);
-      await ExcelExportService.exportAndNotify(
-        context: ctx,
-        transactions: logRows,
-        items: _items,
-        from: range.start,
-        to: range.end,
-      );
+      return;
     }
+
+    // The Excel file shows the worker's NAME (not the stored id). Ids that
+    // can't be resolved stay as they are, so a row can still be traced.
+    final names = _namesOf(context.read<StaffProvider>());
+    final workerNames = <String, String>{
+      for (final id in {for (final t in report.logRows) t.stockKeeperId})
+        id: ?names.lookup(id), // "?" = skip the entry when there is no name
+    };
+
+    final range = _f.dateRange(now);
+    await ExcelExportService.exportAndNotify(
+      context: context,
+      transactions: report.logRows,
+      items: _items,
+      from: range.start,
+      to: range.end,
+      workerNames: workerNames,
+    );
   }
 
-  Future<void> _exportHere({
-    required bool isStock,
-    required List<TransactionModel> logRows,
-    required List<StockLine> stockLines,
-  }) async {
+  Future<void> _exportHere(_Report report) async {
     setState(() => _exporting = true);
     try {
-      await _export(
-        context,
-        isStock: isStock,
-        logRows: logRows,
-        stockLines: stockLines,
-      );
+      await _export(report);
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
   }
 
-  // the preview (a ReportPreview widget: see report_preview.dart)
-    Widget _buildPreview({
-    required bool isStock,
-    required List<TransactionModel> logRows,
-    required List<StockLine> stockLines,
-    required String fileName,
-    required int total,
-    required int limit,
-  }) {
-    if (isStock) {
+  // ── the preview (a ReportPreview widget: see report_preview.dart) ───
+
+  Widget _buildPreview(_Report report) {
+    if (report.isStock) {
       return ReportPreview(
-        fileName: fileName,
-        totalRows: total,
+        fileName: report.fileName,
+        totalRows: report.total,
         headers: const ['Item', 'Len', 'Stock'],
         columnFlex: const [3, 1, 1.2],
+        numericColumns: const {2}, // stock numbers are plain (not coloured)
         emptyTitle: 'No items match.',
         emptyHint: 'Try fewer filters.',
         rows: [
-          for (final l in stockLines.take(limit))
+          for (final l in report.stockLines.take(kPreviewRows))
             [
               l.item.code,
               l.item.length > 0 ? fmtLen(l.item.length) : '',
@@ -416,278 +490,291 @@ class _ReportsPageState extends State<ReportsPage> {
     }
 
     return ReportPreview(
-      fileName: fileName,
-      totalRows: total,
+      fileName: report.fileName,
+      totalRows: report.total,
       headers: const ['Date', 'Item', 'Move', 'Qty'],
-      columnFlex: const [1.3, 3, 1, 0.9],
-      // IN = green, OUT = red
-      cellColor: (col, value) => col == 2
-          ? (value == 'IN' ? AppTheme.successColor : AppTheme.errorColor)
-          : null,
+      columnFlex: const [1.3, 3, 1, 1],
+      signedColumn: 3, // "+151" green, "−200" red; IN / OUT stay plain
       rows: [
-        for (final tx in _newest(logRows, limit))
+        for (final tx in report.newest)
           [
             fmtDayMonth(tx.timestamp.toLocal()),
             _index.forTx(tx)?.code ?? tx.itemCode,
             tx.direction.toUpperCase(),
-            '${tx.quantity}',
+            fmtSigned(tx.stockEffect),
           ],
       ],
     );
   }
 
-// build
+  // ── build ───────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<TransactionData>(
-      builder: (context, data, child) {
-        final isStock = _kind == ReportKind.stock;
-        final all = data.transactionDataList;
-        final now = DateTime.now();
+    // watch = rebuild when the transactions (or the staff list) change
+    final data = context.watch<TransactionData>();
+    final staff = context.watch<StaffProvider>();
 
-        final logRows = isStock
-            ? const <TransactionModel>[]
-            : _logRows(all, _f);
-        final stockLines = isStock
-            ? ExcelExportService.stockAsOf(
-                allItems: _items,
-                items: _items.where((r) => _matchesRow(r, _f)),
-                transactions: all,
-                asOf: _f.asOfDate(now),
-              )
-            : const <StockLine>[];
+    final now = DateTime.now();
+    final report = _reportFor(data.transactionDataList, now);
+    final isStock = report.isStock;
+    final total = report.total;
 
-        final total = isStock ? stockLines.length : logRows.length;
-        final range = _f.dateRange(now);
-        final fileName = isStock
-            ? ExcelExportService.stockFileNameFor(_f.asOfDate(now))
-            : ExcelExportService.fileNameFor(from: range.start, to: range.end);
+    final ready =
+        _itemsLoaded &&
+        _itemsError == null &&
+        !_itemsRefreshing &&
+        !data.isLoading;
+    final canExport = ready && !_exporting && total > 0;
 
-        final ready =
-            _itemsLoaded &&
-            _itemsError == null &&
-            !_itemsRefreshing &&
-            !data.isLoading;
-        final canExport = ready && !_exporting && total > 0;
-        final exportLabel = !ready
-            ? 'Loading…'
-            : isStock
-            ? 'Export stock'
-            : 'Export ${rowsText(total)}';
+    final active = _f.activeCount(_kind);
+    final asOfText = _f.asOf == null
+        ? 'Today, ${fmtDayMonth(now)}'
+        : DateFormat('d MMM yyyy').format(_f.asOf!);
+    final worker = _f.worker;
+    final workerText = worker == null
+        ? 'Anyone'
+        : _namesOf(staff).of(worker);
 
-        final active = _f.activeCount(_kind);
-        final asOfText = _f.asOf == null
-            ? 'Today, ${fmtDayMonth(now)}'
-            : DateFormat('d MMM yyyy').format(_f.asOf!);
-        // final heroScope = isStock ? 'As of $asOfText' : _f.periodValue(now);
-        // final heroFilters = active == 0
-        //     ? ''
-        //     : ' · $active filter${active == 1 ? '' : 's'} on';
-        // final heroSubtitle =
-        //     '${total == 1 ? 'row' : 'rows'} · $heroScope$heroFilters';
-        final previewOnMain = kPreviewPlacement == PreviewPlacement.mainPage;
+    // The text of the pinned bar
+    final barTitle = !ready
+        ? 'Loading…'
+        : total == 0
+        ? 'No rows to export'
+        : '${rowsText(total)} ready';
 
-        // ONE preview widget; it is placed below, either on this page or on
-        // the confirmation page.
-        final preview = _buildPreview(
-          isStock: isStock,
-          logRows: logRows,
-          stockLines: stockLines,
-          fileName: fileName,
-          total: total,
-          limit: previewOnMain ? kPreviewRows : kConfirmPreviewRows,
-        );
-
-        return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // choose which report 
-              Row(
-                children: [
-                  Expanded(
-                    child: _KindCard(
-                      icon: Icons.swap_horiz_rounded,
-                      title: 'Transaction log',
-                      subtitle: 'Every IN / OUT',
-                      selected: !isStock,
-                      onTap: () => setState(() => _kind = ReportKind.log),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _KindCard(
-                      icon: Icons.inventory_2_outlined,
-                      title: 'Stock on a date',
-                      subtitle: 'What was in stock',
-                      selected: isStock,
-                      onTap: () => setState(() => _kind = ReportKind.stock),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-
-              //  live summary: the row count follows the filters 
-              // PeachHeroCard(
-              //   title: isStock ? 'Stock report' : 'Transaction log',
-              //   value: ready ? fmtCount(total) : '…',
-              //   subtitle: heroSubtitle,
-              //   icon: isStock
-              //       ? Icons.inventory_2_outlined
-              //       : Icons.swap_horiz_rounded,
-              // ),
-              const SizedBox(height: 12),
-
-              //  All / IN / OUT (log only) 
-              if (!isStock) ...[
-                _OperationsSwitch(
-                  value: _f.operations,
-                  onChanged: (v) =>
-                      setState(() => _f = _f.copyWith(operations: v)),
-                ),
-                const SizedBox(height: 12),
-              ],
-
-              //  the filter rows 
-              _CardShell(
-                child: Column(
+    return Column(
+      children: [
+        // the page scrolls; the export bar below does NOT
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+              AppTheme.spaceLg,
+              AppTheme.spaceMd,
+              AppTheme.spaceLg,
+              AppTheme.spaceLg,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // choose which report
+                Row(
                   children: [
-                    if (isStock)
-                      _FilterRow(
-                        icon: Icons.calendar_today_outlined,
-                        label: 'Date',
-                        value: asOfText,
-                        accent: AppTheme.primaryColor,
-                        tone: _f.asOf == null ? _Tone.normal : _Tone.set,
-                        onTap: _pickAsOf,
-                      )
-                    else
-                      _FilterRow(
-                        icon: Icons.calendar_today_outlined,
-                        label: 'Period',
-                        value: _f.periodValue(now),
-                        accent: AppTheme.primaryColor,
-                        tone: _f.period == ReportPeriod.thisMonth
-                            ? _Tone.normal
-                            : _Tone.set,
-                        onTap: _openPeriod,
+                    Expanded(
+                      child: _KindCard(
+                        icon: Icons.swap_horiz_rounded,
+                        title: 'Transaction log',
+                        subtitle: 'Every IN / OUT',
+                        selected: !isStock,
+                        onTap: () => setState(() => _kind = ReportKind.log),
                       ),
-                    _FilterRow(
-                      icon: Icons.inventory_2_outlined,
-                      label: 'Item',
-                      value: !_itemsLoaded ? 'Loading…' : _f.itemValue,
-                      accent: AppTheme.secondaryColor,
-                      tone: _f.items.isEmpty ? _Tone.unset : _Tone.set,
-                      onTap: _openItem,
                     ),
-                    // the stock is kept per item, not per location
-                    if (!isStock)
-                      _FilterRow(
-                        icon: Icons.location_on_outlined,
-                        label: 'Location',
-                        value: _f.locationValue,
-                        accent: AppTheme.successColor,
-                        tone: _f.hasLocation ? _Tone.set : _Tone.unset,
-                        onTap: _openLocation,
+                    const SizedBox(width: AppTheme.spaceMd),
+                    Expanded(
+                      child: _KindCard(
+                        icon: Icons.inventory_2_outlined,
+                        title: 'Stock on a date',
+                        subtitle: 'What was in stock',
+                        selected: isStock,
+                        onTap: () => setState(() => _kind = ReportKind.stock),
                       ),
-                    _FilterRow(
-                      icon: Icons.straighten,
-                      label: 'Length · finish',
-                      value: _f.lengthFinishValue,
-                      accent: AppTheme.warningColor,
-                      tone: (_f.lengths.isNotEmpty || _f.finishes.isNotEmpty)
-                          ? _Tone.set
-                          : _Tone.unset,
-                      onTap: _openLengthFinish,
-                      last: isStock,
                     ),
-                    if (!isStock)
-                      _FilterRow(
-                        icon: Icons.person_outline,
-                        label: 'Worker',
-                        value: _f.workerValue,
-                        accent: AppTheme.primaryColor,
-                        tone: _f.worker == null ? _Tone.unset : _Tone.set,
-                        onTap: _openWorker,
-                        last: true,
-                      ),
                   ],
                 ),
-              ),
+                const SizedBox(height: AppTheme.spaceMd),
 
-              //  "N filters on · Reset all" 
-              if (active > 0)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Row(
+                // All / IN / OUT (log only)
+                if (!isStock) ...[
+                  _OperationsSwitch(
+                    value: _f.operations,
+                    onChanged: (v) =>
+                        setState(() => _f = _f.copyWith(operations: v)),
+                  ),
+                  const SizedBox(height: AppTheme.spaceMd),
+                ],
+
+                // the filter rows
+                _CardShell(
+                  child: Column(
                     children: [
-                      Text(
-                        '$active filter${active == 1 ? '' : 's'} on',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                      const Spacer(),
-                      TextButton(
-                        onPressed: _resetAll,
-                        child: const Text(
-                          'Reset all',
-                          style: TextStyle(
-                            color: AppTheme.secondaryColor,
-                            fontWeight: FontWeight.w700,
-                          ),
+                      if (isStock)
+                        _FilterRow(
+                          icon: Icons.calendar_today_outlined,
+                          label: 'Date',
+                          value: asOfText,
+                          tone: _f.asOf == null ? _Tone.normal : _Tone.set,
+                          onTap: _pickAsOf,
+                        )
+                      else
+                        _FilterRow(
+                          icon: Icons.calendar_today_outlined,
+                          label: 'Period',
+                          value: _f.periodValue(now),
+                          tone: _f.period == ReportPeriod.thisMonth
+                              ? _Tone.normal
+                              : _Tone.set,
+                          onTap: _openPeriod,
                         ),
+                      _FilterRow(
+                        icon: Icons.inventory_2_outlined,
+                        label: 'Item',
+                        value: !_itemsLoaded ? 'Loading…' : _f.itemValue,
+                        tone: _f.items.isEmpty ? _Tone.unset : _Tone.set,
+                        onTap: _openItem,
                       ),
+                      // the stock is kept per item, not per location
+                      if (!isStock)
+                        _FilterRow(
+                          icon: Icons.location_on_outlined,
+                          label: 'Location',
+                          value: _f.locationValue,
+                          tone: _f.hasLocation ? _Tone.set : _Tone.unset,
+                          onTap: _openLocation,
+                        ),
+                      _FilterRow(
+                        icon: Icons.straighten,
+                        label: 'Length · finish',
+                        value: _f.lengthFinishValue,
+                        tone: (_f.lengths.isNotEmpty || _f.finishes.isNotEmpty)
+                            ? _Tone.set
+                            : _Tone.unset,
+                        onTap: _openLengthFinish,
+                        last: isStock,
+                      ),
+                      if (!isStock)
+                        _FilterRow(
+                          icon: Icons.person_outline,
+                          label: 'Worker',
+                          value: workerText,
+                          tone: worker == null ? _Tone.unset : _Tone.set,
+                          onTap: _openWorker,
+                          last: true,
+                        ),
                     ],
                   ),
                 ),
 
-              if (_itemsError != null) ...[
-                const SizedBox(height: 12),
-                _ErrorCard(message: _itemsError!, onRetry: _refreshItems),
-              ],
-              const SizedBox(height: 12),
-
-              //  preview on THIS page 
-              if (previewOnMain) ...[preview, const SizedBox(height: 12)],
-
-              //  export 
-              ExportButton(
-                label: exportLabel,
-                enabled: canExport,
-                busy: _exporting,
-                onPressed: previewOnMain
-                    ? () => _exportHere(
-                        isStock: isStock,
-                        logRows: logRows,
-                        stockLines: stockLines,
-                      )
-                    // preview on the CONFIRMATION page: open it
-                    : () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => ConfirmExportPage(
-                            preview: preview,
-                            buttonLabel: exportLabel,
-                            onExport: (ctx) => _export(
-                              ctx,
-                              isStock: isStock,
-                              logRows: logRows,
-                              stockLines: stockLines,
-                            ),
-                          ),
+                // "N filters on · Reset all"
+                if (active > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppTheme.spaceXs),
+                    child: Row(
+                      children: [
+                        Text(
+                          '$active filter${active == 1 ? '' : 's'} on',
+                          style: Theme.of(context).textTheme.bodySmall,
                         ),
-                      ),
-              ),
-            ],
+                        const Spacer(),
+                        TextButton(
+                          onPressed: _resetAll,
+                          child: const Text('Reset all'),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                if (_itemsError != null) ...[
+                  const SizedBox(height: AppTheme.spaceMd),
+                  _ErrorCard(
+                    message: 'Could not read the items table.',
+                    onRetry: _refreshItems,
+                  ),
+                ],
+                const SizedBox(height: AppTheme.spaceMd),
+
+                // the preview of the file
+                _buildPreview(report),
+              ],
+            ),
           ),
-        );
-      },
+        ),
+
+        // pinned: what you are about to download + the Export button
+        ExportBar(
+          title: barTitle,
+          subtitle: 'Excel file · .xlsx',
+          enabled: canExport,
+          busy: _exporting,
+          onPressed: () => _exportHere(report),
+        ),
+      ],
     );
   }
 }
 
+// ─────────────────────────────────────────────────────────────────────────
+// the cached result of a report
+// ─────────────────────────────────────────────────────────────────────────
+
+/// Everything the page needs from one report, computed once.
+/// `key` says what it was computed FROM (see `_reportFor`).
+class _Report {
+  const _Report({
+    required this.key,
+    required this.isStock,
+    required this.logRows,
+    required this.stockLines,
+    required this.newest,
+    required this.fileName,
+  });
+
+  /// (report kind, filters, day, items version)
+  final (ReportKind, ReportFilters, int, int) key;
+  final bool isStock;
+  final List<TransactionModel> logRows;
+  final List<StockLine> stockLines;
+
+  /// The newest few log rows (what the preview shows).
+  final List<TransactionModel> newest;
+  final String fileName;
+
+  int get total => isStock ? stockLines.length : logRows.length;
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// worker names
+// ─────────────────────────────────────────────────────────────────────────
+
+/// A transaction stores WHO made it as an id. The admin must never see that
+/// id, so this turns it into a name:
+///   1. a worker in the staff list (it also holds deactivated workers, so
+///      old transactions keep their name),
+///   2. the signed-in admin (a reversal is saved under the admin's id),
+///   3. an old record that saved a plain word ('Admin') keeps that word.
+/// (The same rules as "Logged by" on the transaction detail page.)
+class _WorkerNames {
+  _WorkerNames(StaffProvider staff, {this.myId, this.myName})
+    : _loading = staff.isLoading,
+      _byId = {for (final m in staff.approved) m.id: m.fullName};
+
+  final String? myId;
+  final String? myName;
+  final bool _loading;
+  final Map<String, String> _byId;
+
+  /// The name, or `null` when this id can't be resolved to one.
+  String? lookup(String id) {
+    final clean = id.trim();
+    if (clean.isEmpty) return null;
+    final worker = _byId[clean];
+    if (worker != null) return worker;
+    if (clean == myId) {
+      final name = (myName ?? '').trim();
+      return name.isEmpty ? 'You' : name;
+    }
+    // A Firebase id is long and has no spaces: not a name.
+    final looksLikeId = clean.length >= 20 && !clean.contains(' ');
+    return looksLikeId ? null : clean;
+  }
+
+  /// What the screen shows: the name, or a safe placeholder.
+  String of(String id) =>
+      lookup(id) ?? (id.trim().isEmpty ? '—' : (_loading ? '…' : 'Unknown worker'));
+}
+
+// ─────────────────────────────────────────────────────────────────────────
 // small widgets of the main page
+// ─────────────────────────────────────────────────────────────────────────
 
 /// White card with the thin border (a Material, so the ripples show).
 class _CardShell extends StatelessWidget {
@@ -699,7 +786,7 @@ class _CardShell extends StatelessWidget {
     color: AppTheme.surfaceColor,
     clipBehavior: Clip.antiAlias,
     shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: AppTheme.borderRadiusMd,
       side: const BorderSide(color: AppTheme.borderColor),
     ),
     child: child,
@@ -707,8 +794,7 @@ class _CardShell extends StatelessWidget {
 }
 
 /// "Transaction log" / "Stock on a date".
-/// Selected = peach fill + orange border + orange icon bubble.
-/// Not selected = white, navy icon bubble.
+/// Selected = soft green fill + green border. Not selected = white.
 class _KindCard extends StatelessWidget {
   const _KindCard({
     required this.icon,
@@ -726,49 +812,47 @@ class _KindCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: selected
-          ? AppTheme.secondaryContainer.withValues(alpha: 0.55)
-          : AppTheme.surfaceColor,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(
-          color: selected ? AppTheme.secondaryColor : AppTheme.borderColor,
-          width: selected ? 1.5 : 1,
+    final text = Theme.of(context).textTheme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? AppTheme.secondaryContainer : AppTheme.surfaceColor,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppTheme.borderRadiusLg,
+          side: BorderSide(
+            color: selected ? AppTheme.primaryColor : AppTheme.borderColor,
+            width: selected ? AppTheme.borderMedium : AppTheme.borderThin,
+          ),
         ),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _IconBubble(
-                icon: icon,
-                color: selected
-                    ? AppTheme.secondaryColor
-                    : AppTheme.primaryColor,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textColorPrimary,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(AppTheme.spaceMd),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _IconBubble(
+                  icon: icon,
+                  // on the green card the bubble turns white, so it shows
+                  tint: selected ? AppTheme.surfaceColor : null,
                 ),
-              ),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
+                const SizedBox(height: AppTheme.spaceSm),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.labelLarge,
+                ),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.bodySmall,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -776,7 +860,9 @@ class _KindCard extends StatelessWidget {
   }
 }
 
-/// All / IN / OUT. A selected option is a white pill on a grey track.
+/// All / IN / OUT: a dark pill slides over a light track (the same look as
+/// the IN / OUT switch on the transaction detail page). No colours on the
+/// words: IN and OUT are black-and-white by the app's colour rule.
 class _OperationsSwitch extends StatelessWidget {
   const _OperationsSwitch({required this.value, required this.onChanged});
 
@@ -789,71 +875,44 @@ class _OperationsSwitch extends StatelessWidget {
     Operations.outOnly: 'OUT',
   };
 
-  Color _colorOf(Operations o) {
-    switch (o) {
-      case Operations.all:
-        return AppTheme.textColorPrimary;
-      case Operations.inOnly:
-        return AppTheme.successColor;
-      case Operations.outOnly:
-        return AppTheme.errorColor;
-    }
-  }
-
-  /// The pill behind the selected option: white / soft green / soft red.
-  // Color _pillOf(Operations o) {
-  //   switch (o) {
-  //     case Operations.all:
-  //       return Colors.white;
-  //     case Operations.inOnly:
-  //       return AppTheme.successContainer;
-  //     case Operations.outOnly:
-  //       return AppTheme.errorContainer;
-  //   }
-  // }
-
   @override
   Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
     return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: const Color(0xFFEEF1F6),
-        borderRadius: BorderRadius.circular(24),
+      padding: const EdgeInsets.all(AppTheme.spaceXs),
+      decoration: const BoxDecoration(
+        color: AppTheme.borderColor,
+        borderRadius: AppTheme.borderRadiusFull,
       ),
       child: Row(
         children: [
           for (final o in Operations.values)
             Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onChanged(o),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  padding: const EdgeInsets.symmetric(vertical: 9),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    //color: o == value ? _pillOf(o) : Colors.transparent,
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: o == value
-                        ? const [
-                            BoxShadow(
-                              color: Color(0x14000000),
-                              blurRadius: 3,
-                              offset: Offset(0, 1),
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: Text(
-                    _labels[o]!,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: o == value
-                          ? FontWeight.w700
-                          : FontWeight.w500,
+              child: Semantics(
+                button: true,
+                selected: o == value,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onChanged(o),
+                  child: AnimatedContainer(
+                    duration: AppTheme.durFast,
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppTheme.spaceSm,
+                    ),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
                       color: o == value
-                          ? _colorOf(o)
-                          : AppTheme.textColorSecondary,
+                          ? AppTheme.textColorPrimary
+                          : Colors.transparent,
+                      borderRadius: AppTheme.borderRadiusFull,
+                    ),
+                    child: Text(
+                      _labels[o]!,
+                      style: text.labelLarge?.copyWith(
+                        color: o == value
+                            ? AppTheme.surfaceColor
+                            : AppTheme.textColorSecondary,
+                      ),
                     ),
                   ),
                 ),
@@ -868,7 +927,7 @@ class _OperationsSwitch extends StatelessWidget {
 /// How a row's value looks:
 ///  unset  -> grey ("All items", "Any")
 ///  normal -> dark, regular (a default that is not a filter: "This month")
-///  set    -> BLACK + BOLD (the admin chose something)
+///  set    -> dark + bold, and the icon bubble turns solid green
 enum _Tone { unset, normal, set }
 
 class _FilterRow extends StatelessWidget {
@@ -876,7 +935,6 @@ class _FilterRow extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
-    required this.accent,
     required this.tone,
     required this.onTap,
     this.last = false,
@@ -885,19 +943,20 @@ class _FilterRow extends StatelessWidget {
   final IconData icon;
   final String label;
   final String value;
-
-  /// Colour of the icon bubble (each row has its own).
-  final Color accent;
   final _Tone tone;
   final VoidCallback onTap;
   final bool last;
 
   @override
   Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
     return InkWell(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppTheme.spaceLg,
+          vertical: AppTheme.spaceMd,
+        ),
         decoration: BoxDecoration(
           border: last
               ? null
@@ -905,38 +964,27 @@ class _FilterRow extends StatelessWidget {
         ),
         child: Row(
           children: [
-            _IconBubble(icon: icon, color: accent, filled: tone == _Tone.set),
-            const SizedBox(width: 12),
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w500,
-                color: AppTheme.textColorPrimary,
-              ),
-            ),
-            const SizedBox(width: 12),
+            _IconBubble(icon: icon, solid: tone == _Tone.set),
+            const SizedBox(width: AppTheme.spaceMd),
+            Text(label, style: text.bodyLarge),
+            const SizedBox(width: AppTheme.spaceMd),
             Expanded(
               child: Text(
                 value,
                 textAlign: TextAlign.end,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: tone == _Tone.set
-                      ? FontWeight.w700
-                      : FontWeight.w400,
-                  color: tone == _Tone.unset
-                      ? AppTheme.textColorSecondary
-                      : AppTheme.textColorPrimary,
-                ),
+                style: tone == _Tone.set
+                    ? text.bodyLarge?.copyWith(fontWeight: FontWeight.w600)
+                    : tone == _Tone.normal
+                    ? text.bodyLarge
+                    : text.bodyMedium,
               ),
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: AppTheme.spaceXs),
             const Icon(
               Icons.chevron_right,
-              size: 20,
+              size: AppTheme.iconMd,
               color: AppTheme.textColorSecondary,
             ),
           ],
@@ -946,33 +994,39 @@ class _FilterRow extends StatelessWidget {
   }
 }
 
-/// A small rounded square with an icon. [filled] (= the admin set this
-/// filter) turns it solid; otherwise it is a soft tint of [color].
+/// A small rounded square with an icon. ONE green for every icon of the
+/// page (no rainbow). [solid] = the admin set this filter: dark-green
+/// fill with a white icon. Otherwise: soft green fill, green icon.
+/// [tint] replaces the soft fill (used on the selected report card).
 class _IconBubble extends StatelessWidget {
-  const _IconBubble({
-    required this.icon,
-    required this.color,
-    this.filled = false,
-  });
+  const _IconBubble({required this.icon, this.solid = false, this.tint});
 
   final IconData icon;
-  final Color color;
-  final bool filled;
+  final bool solid;
+  final Color? tint;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 32,
-      height: 32,
+      width: AppTheme.badgeSm,
+      height: AppTheme.badgeSm,
       decoration: BoxDecoration(
-        color: filled ? color : color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(10),
+        color: solid
+            ? AppTheme.primaryColor
+            : (tint ?? AppTheme.secondaryContainer),
+        borderRadius: AppTheme.borderRadiusSm,
       ),
-      child: Icon(icon, size: 18, color: filled ? Colors.white : color),
+      child: Icon(
+        icon,
+        size: AppTheme.iconSm,
+        color: solid ? AppTheme.surfaceColor : AppTheme.primaryColor,
+      ),
     );
   }
 }
 
+/// Errors follow the app's rule: a RED border + a red icon + DARK text.
+/// Never a coloured fill.
 class _ErrorCard extends StatelessWidget {
   const _ErrorCard({required this.message, required this.onRetry});
   final String message;
@@ -981,25 +1035,31 @@ class _ErrorCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppTheme.warningContainer,
+      color: AppTheme.surfaceColor,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AppTheme.warningBorder),
+        borderRadius: AppTheme.borderRadiusMd,
+        side: const BorderSide(
+          color: AppTheme.errorColor,
+          width: AppTheme.borderMedium,
+        ),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+        padding: const EdgeInsets.fromLTRB(
+          AppTheme.spaceMd,
+          AppTheme.spaceSm,
+          AppTheme.spaceSm,
+          AppTheme.spaceSm,
+        ),
         child: Row(
           children: [
+            const Icon(
+              Icons.error_outline_rounded,
+              size: AppTheme.iconMd,
+              color: AppTheme.errorColor,
+            ),
+            const SizedBox(width: AppTheme.spaceMd),
             Expanded(
-              child: Text(
-                'Could not read the items table: $message',
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: AppTheme.warningColor,
-                ),
-              ),
+              child: Text(message, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppTheme.textColorPrimary)),
             ),
             TextButton(onPressed: onRetry, child: const Text('Retry')),
           ],
