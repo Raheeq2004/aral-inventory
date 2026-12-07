@@ -42,7 +42,9 @@ class DirectionBadge extends StatelessWidget {
 
     // The three colours the badge needs, for a light or a dark background.
     // `onDark ? a : b` = "if onDark use a, otherwise use b".
-    final Color ink = onDark ? AppTheme.surfaceColor : AppTheme.textColorPrimary;
+    final Color ink = onDark
+        ? AppTheme.surfaceColor
+        : AppTheme.textColorPrimary;
     final Color paper = onDark ? AppTheme.green800 : AppTheme.surfaceColor;
 
     // `Semantics` = what a screen reader (TalkBack) says out loud.

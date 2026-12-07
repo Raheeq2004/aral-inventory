@@ -35,37 +35,42 @@ class StatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     // A Dart 3 "record + switch expression": one switch returns all the
     // pieces (fill, outline, icon colour, icon, default word) at once.
-    final (Color fill, Color outline, Color iconColor, IconData icon, String word) =
-        switch (kind) {
-          StatusKind.active => (
-            AppTheme.surfaceColor,
-            AppTheme.successColor,
-            AppTheme.successColor,
-            Icons.check_rounded,
-            'Active',
-          ),
-          StatusKind.inactive => (
-            AppTheme.surfaceColor,
-            AppTheme.errorColor,
-            AppTheme.errorColor,
-            Icons.close_rounded,
-            'Inactive',
-          ),
-          StatusKind.pending => (
-            AppTheme.warningContainer,
-            AppTheme.warningBorder,
-            AppTheme.warningColor,
-            Icons.schedule_rounded,
-            'Pending',
-          ),
-          StatusKind.reversed => (
-            AppTheme.surfaceColor,
-            AppTheme.greyColor,
-            AppTheme.textColorSecondary,
-            Icons.undo_rounded,
-            'Reversed',
-          ),
-        };
+    final (
+      Color fill,
+      Color outline,
+      Color iconColor,
+      IconData icon,
+      String word,
+    ) = switch (kind) {
+      StatusKind.active => (
+        AppTheme.surfaceColor,
+        AppTheme.successColor,
+        AppTheme.successColor,
+        Icons.check_rounded,
+        'Active',
+      ),
+      StatusKind.inactive => (
+        AppTheme.surfaceColor,
+        AppTheme.errorColor,
+        AppTheme.errorColor,
+        Icons.close_rounded,
+        'Inactive',
+      ),
+      StatusKind.pending => (
+        AppTheme.warningContainer,
+        AppTheme.warningBorder,
+        AppTheme.warningColor,
+        Icons.schedule_rounded,
+        'Pending',
+      ),
+      StatusKind.reversed => (
+        AppTheme.surfaceColor,
+        AppTheme.greyColor,
+        AppTheme.textColorSecondary,
+        Icons.undo_rounded,
+        'Reversed',
+      ),
+    };
 
     return Container(
       padding: const EdgeInsets.symmetric(
@@ -85,9 +90,8 @@ class StatusChip extends StatelessWidget {
           const SizedBox(width: AppTheme.spaceXs + 2),
           Text(
             label ?? word,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              color: AppTheme.textColorPrimary,
-            ),
+            style: Theme.of(context).textTheme.labelLarge
+                ?.copyWith(color: AppTheme.textColorPrimary),
           ),
         ],
       ),

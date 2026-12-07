@@ -1,3 +1,5 @@
+import 'package:aral_project/Admin/Models/item_row.dart';
+import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/StockKeeper/Step3Page/components/summary_info_cards.dart';
 import 'package:aral_project/StockKeeper/Step3Page/quantity_page.dart';
 import 'package:aral_project/StockKeeper/components/manual_code_sheet.dart';
@@ -16,8 +18,8 @@ import 'package:provider/provider.dart';
 
 /// STEP 2 — scan the QR on the rack / shelf (W4 in Figma).
 ///
-/// Same camera as Step 1, plus the green "✓ PRODUCT" card underneath so the
-/// keeper sees WHICH product they are placing / taking.
+/// Same camera as Step 1, plus the PRODUCT card underneath so the keeper
+/// sees WHICH product they are placing / taking.
 ///
 ///   QR text (or typed code) → ScanFlowProvider.lookupLocation()
 ///     • found     → saved in the session → open Step 3 (Quantity)
@@ -130,7 +132,6 @@ class _ScanLocationPageState extends State<ScanLocationPage> {
     final code = await showManualCodeSheet(
       context,
       title: 'Enter location code',
-      description: 'Type the code printed on the rack or shelf label.',
       label: 'Location code',
       icon: Icons.location_on_outlined,
       hint: 'WH1-B3-02',
@@ -176,59 +177,75 @@ class _ScanLocationPageState extends State<ScanLocationPage> {
     await old.dispose();
   }
 
-  void _message(String text, {bool error = false}) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(text),
-          backgroundColor: error ? AppTheme.errorColor : null,
-        ),
-      );
-  }
+  /// A short message at the bottom (the app's one toast).
+  void _message(String text, {bool error = false}) =>
+      showAppSnackBar(context, text, isError: error);
 
   @override
   Widget build(BuildContext context) {
-    final flow = context.watch<ScanFlowProvider>();
-    final item = flow.session.item; // chosen in Step 1
+    // select = rebuild only when THESE values change (not on every change
+    // of the provider).
+    final busy = context.select<ScanFlowProvider, bool>((f) => f.isLooking);
+    final ItemRow? item = context.select<ScanFlowProvider, ItemRow?>(
+      (f) => f.session.item, // chosen in Step 1
+    );
 
     return Column(
       children: [
         Expanded(
           child: ScannerView(
             controller: _camera,
-            hint: 'Now scan the QR on the rack or shelf',
+            hint: 'Scan the rack or shelf label',
             onCode: _onScan,
             onRetry: _freshCamera, // "Try again" on the camera-error screen
-            busy: flow.isLooking,
+            busy: busy,
           ),
         ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-            child: Column(
-              children: [
-                // offline → "Offline · using data saved today 10:42"
-                const OfflineDataNote(),
-                const StepProgressBar(currentStep: 2),
-                const SizedBox(height: 12),
-                // The product from Step 1 (Joud's card, reused).
-                // `if (item != null)`: safety — normally always set here.
-                if (item != null)
-                  SummaryInfoCard(
-                    icon: Icons.qr_code_2_rounded,
-                    categoryLabel: 'PRODUCT',
-                    title: item.code,
-                    subtitle: productSubtitle(item),
+
+        // ---- bottom panel: same as Step 1 (white, thin line on top) ----
+        DecoratedBox(
+          decoration: const BoxDecoration(
+            color: AppTheme.surfaceColor,
+            border: Border(top: BorderSide(color: AppTheme.borderColor)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppTheme.spaceLg,
+                AppTheme.spaceMd,
+                AppTheme.spaceLg,
+                AppTheme.spaceLg,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // offline → "Offline · using data saved today 10:42"
+                  const OfflineDataNote(),
+                  const StepProgressBar(currentStep: 2),
+                  const SizedBox(height: AppTheme.spaceMd),
+                  // The product from Step 1, so the keeper sees WHICH item
+                  // they are placing. `if (item != null)`: safety only.
+                  if (item != null) ...[
+                    SummaryInfoCard(
+                      icon: Icons.qr_code_2_rounded,
+                      categoryLabel: 'PRODUCT',
+                      title: item.code,
+                      subtitle: productSubtitle(item),
+                    ),
+                    const SizedBox(height: AppTheme.spaceMd),
+                  ],
+                  OutlinedButton.icon(
+                    onPressed: busy ? null : _enterManually,
+                    icon: const Icon(
+                      Icons.keyboard_outlined,
+                      size: AppTheme.iconMd,
+                    ),
+                    label: const Text('Enter code manually'),
                   ),
-                const SizedBox(height: 6),
-                TextButton.icon(
-                  onPressed: flow.isLooking ? null : _enterManually,
-                  icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: const Text('Can\'t scan? Enter code manually'),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

@@ -10,6 +10,13 @@ import 'package:flutter/services.dart';
 //   showSavedDialog       → success (online "Saved" / offline "Saved on
 //                           this phone"). Closes BY ITSELF after 2 s.
 //   showNotEnoughDialog   → the server refused an OUT (stock changed).
+//
+// Colour rules of the app (same as the snackbars and status chips):
+//   • done    → solid green circle with a white tick
+//   • waiting → YELLOW outline + yellow icon on white
+//   • error   → RED outline + red icon on white (never a red fill)
+// The white box, its corners and its padding come from the theme
+// (dialogTheme in theme.dart): nothing is set by hand on the dialog.
 // =====================================================================
 
 /// What the keeper chose on the success dialog.
@@ -17,7 +24,7 @@ enum SavedAction { scanNext, viewPending }
 
 /// The success dialog (W6).
 ///
-/// [offline] = true → cream "Saved on this phone" version + "View pending
+/// [offline] = true → yellow "Saved on this phone" version + "View pending
 /// sync" button. [summary] is the sentence, e.g.
 /// "+20 pcs of 2MFMF-BT128 (6 m) added to WH1-B3-02."
 ///
@@ -45,6 +52,41 @@ Future<SavedAction> showSavedDialog(
   );
   // null = closed by tapping outside / back button → same as "Scan next"
   return action ?? SavedAction.scanNext;
+}
+
+/// The round icon on top of a dialog. [filled] = solid green circle with
+/// a white icon; otherwise a white circle with a coloured outline.
+class _DialogIcon extends StatelessWidget {
+  const _DialogIcon({
+    required this.icon,
+    required this.color,
+    this.filled = false,
+  });
+
+  final IconData icon;
+  final Color color; // outline + icon colour (fill colour when [filled])
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    const double size = AppTheme.badgeMd + AppTheme.spaceXs; // 48
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: filled ? color : AppTheme.surfaceColor,
+        border: filled
+            ? null
+            : Border.all(color: color, width: AppTheme.borderThick),
+      ),
+      child: Icon(
+        icon,
+        color: filled ? AppTheme.surfaceColor : color,
+        size: AppTheme.iconLg,
+      ),
+    );
+  }
 }
 
 class _SavedDialog extends StatefulWidget {
@@ -88,86 +130,91 @@ class _SavedDialogState extends State<_SavedDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final TextTheme text = Theme.of(context).textTheme;
     final offline = widget.offline;
-    // online → green "done"; offline → cream "waiting to upload"
-    final color = offline ? AppTheme.warningColor : AppTheme.successColor;
 
     return AlertDialog(
-      icon: Container(
-        width: 56,
-        height: 56,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: offline
-              ? AppTheme.warningContainer
-              : AppTheme.successColor.withValues(alpha: 0.12),
-          border: offline ? Border.all(color: AppTheme.warningBorder) : null,
-        ),
-        child: Icon(
-          offline ? Icons.cloud_upload_outlined : Icons.check_rounded,
-          color: color,
-          size: 30,
-        ),
-      ),
+      icon: offline
+          ? const _DialogIcon(
+              icon: Icons.cloud_upload_outlined,
+              color: AppTheme.warningBorder,
+            )
+          : const _DialogIcon(
+              icon: Icons.check_rounded,
+              color: AppTheme.primaryColor,
+              filled: true,
+            ),
       title: Text(
         offline ? 'Saved on this phone' : 'Transaction saved',
         textAlign: TextAlign.center,
+        style: text.titleLarge,
       ),
       content: Column(
         mainAxisSize: MainAxisSize.min, // only as tall as its content
         children: [
-          Text(widget.summary, textAlign: TextAlign.center),
+          Text(
+            widget.summary,
+            textAlign: TextAlign.center,
+            style: text.bodyLarge,
+          ),
           if (offline) ...[
-            const SizedBox(height: 4),
-            const Text(
+            const SizedBox(height: AppTheme.spaceXs),
+            Text(
               'It will sync when you\'re back online.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: AppTheme.textColorSecondary),
+              style: text.bodyMedium,
             ),
           ],
           if (widget.detail != null) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: AppTheme.spaceXs),
             Text(
               widget.detail!,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: AppTheme.textColorSecondary,
-                fontSize: 13,
-              ),
+              style: text.bodyMedium,
             ),
           ],
-          const SizedBox(height: 14),
+          const SizedBox(height: AppTheme.spaceLg),
           // The "it's closing by itself" bar: TweenAnimationBuilder animates
           // a number from 1.0 → 0.0 over autoClose and rebuilds the bar.
           ClipRRect(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: AppTheme.borderRadiusFull,
             child: TweenAnimationBuilder<double>(
               tween: Tween(begin: 1, end: 0),
               duration: widget.autoClose,
               builder: (context, value, _) => LinearProgressIndicator(
                 value: value,
-                minHeight: 4,
-                color: color,
+                minHeight: AppTheme.spaceXs,
+                color: offline ? AppTheme.warningBorder : AppTheme.primaryColor,
                 backgroundColor: AppTheme.borderColor,
               ),
             ),
           ),
         ],
       ),
-      // offline: 2 buttons (left + right); online: one button on the right
-      actionsAlignment: offline
-          ? MainAxisAlignment.spaceBetween
-          : MainAxisAlignment.end,
+      // Full-width buttons, one under the other: easy to hit with gloves.
+      actionsAlignment: MainAxisAlignment.center,
       actions: [
-        if (offline)
-          TextButton(
-            onPressed: () => _close(SavedAction.viewPending),
-            child: const Text('View pending sync'),
+        SizedBox(
+          width: double.infinity,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FilledButton.icon(
+                onPressed: () => _close(SavedAction.scanNext),
+                icon: const Icon(Icons.qr_code_scanner, size: AppTheme.iconMd),
+                label: const Text('Scan next'),
+              ),
+              // Only offline: a way to look at what is waiting.
+              if (offline) ...[
+                const SizedBox(height: AppTheme.spaceSm),
+                OutlinedButton(
+                  onPressed: () => _close(SavedAction.viewPending),
+                  child: const Text('View pending sync'),
+                ),
+              ],
+            ],
           ),
-        FilledButton.icon(
-          onPressed: () => _close(SavedAction.scanNext),
-          icon: const Icon(Icons.qr_code_scanner, size: 18),
-          label: const Text('Scan next'),
         ),
       ],
     );
@@ -195,22 +242,49 @@ Future<bool> showNotEnoughDialog(
 
   final edit = await showDialog<bool>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
-      icon: const Icon(Icons.error, color: AppTheme.errorColor, size: 32),
-      title: const Text('Not enough quantity', textAlign: TextAlign.center),
-      content: Text(message, textAlign: TextAlign.center),
-      actionsAlignment: MainAxisAlignment.spaceBetween,
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialogContext, false),
-          child: const Text('Cancel'),
+    builder: (dialogContext) {
+      final TextTheme text = Theme.of(dialogContext).textTheme;
+
+      return AlertDialog(
+        // Error rule of the app: RED outline + red icon, never a red fill.
+        icon: const _DialogIcon(
+          icon: Icons.error_outline_rounded,
+          color: AppTheme.errorColor,
         ),
-        FilledButton(
-          onPressed: () => Navigator.pop(dialogContext, true),
-          child: const Text('Edit quantity'),
+        title: Text(
+          'Not enough quantity',
+          textAlign: TextAlign.center,
+          style: text.titleLarge,
         ),
-      ],
-    ),
+        content: Text(
+          message,
+          textAlign: TextAlign.center,
+          style: text.bodyMedium,
+        ),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          SizedBox(
+            width: double.infinity,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // "Edit quantity" first: it is the usual choice.
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialogContext, true),
+                  child: const Text('Edit quantity'),
+                ),
+                const SizedBox(height: AppTheme.spaceSm),
+                OutlinedButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: const Text('Cancel'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    },
   );
   return edit ?? false;
 }
