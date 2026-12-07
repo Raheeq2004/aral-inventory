@@ -2,9 +2,22 @@ import 'package:aral_project/Admin/TransactionPage/filter_sheet.dart';
 import 'package:aral_project/Admin/components/transactions.dart';
 import 'package:aral_project/Admin/providers/filter_provider.dart';
 import 'package:aral_project/Admin/providers/transactions_repository.dart';
+import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+/// The Transactions tab: search + filter on top, then the list of cards.
+///
+/// WHAT CHANGED (the page looks the same, it is only on the new theme):
+///  * The red count badge on the filter button is now dark (a red badge
+///    means "error" in the new colour rules).
+///  * The filter chips use the theme's chip style, no hand-made colours.
+///  * The search bar is styled once in the theme (`searchBarTheme`).
+///  * SPEED: the filtered list is read ONE time per build into `items`.
+///    Before, `transactionData.transactions` was read again for the title,
+///    the empty check, the item count and for EVERY visible row. That
+///    getter copies, filters and sorts the whole list each time it is
+///    called, so reading it once per row was wasted work.
 class AllTransactionsPage extends StatefulWidget {
   const AllTransactionsPage({super.key});
 
@@ -27,166 +40,136 @@ class _AllTransactionsPageState extends State<AllTransactionsPage> {
     final filterProvider = context.watch<TransactionFilterProvider>();
     final transactionData = context.watch<TransactionData>();
 
-    // Replaced Scaffold with Stack to preserve the FloatingActionButton,
-    // or you can return the Column directly if you don't need the FAB here.
-    return Stack(
+    // Read the filtered + sorted list ONCE (see the SPEED note above).
+    final items = transactionData.transactions;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // 1. Search Bar with Badged Filter Icon
-            Padding(
-              padding: const EdgeInsets.all(15),
-              child: SearchBar(
-                controller: _searchController,
-                hintText: 'Search product, code or worker',
-                leading: const Icon(Icons.search),
-                onChanged: (value) {
-                  context.read<TransactionData>().setSearchQuery(value);
+        // 1. Search bar with the filter button (and its count badge)
+        Padding(
+          padding: const EdgeInsets.all(AppTheme.spaceLg),
+          child: SearchBar(
+            controller: _searchController,
+            hintText: 'Search product, code or worker',
+            leading: const Icon(Icons.search),
+            onChanged: (value) {
+              context.read<TransactionData>().setSearchQuery(value);
+            },
+            trailing: [
+              if (_searchController.text.isNotEmpty)
+                IconButton(
+                  tooltip: 'Clear search',
+                  icon: const Icon(Icons.clear),
+                  onPressed: () {
+                    _searchController.clear();
+                    context.read<TransactionData>().setSearchQuery('');
+                  },
+                ),
+              IconButton(
+                tooltip: 'Filters',
+                onPressed: () {
+                  showModalBottomSheet(
+                    context: context,
+                    isScrollControlled: true,
+                    isDismissible: true,
+                    backgroundColor: Colors.transparent,
+                    builder: (context) => const FilterBottonSheetContent(),
+                  ).then((_) => _syncFilters(filterProvider));
                 },
-                trailing: [
-                  if (_searchController.text.isNotEmpty)
-                    IconButton(
-                      icon: const Icon(Icons.clear),
-                      onPressed: () {
-                        _searchController.clear();
-                        context.read<TransactionData>().setSearchQuery('');
+                // `Badge` is Flutter's own "little number on an icon".
+                // It is hidden while no filter is on.
+                icon: Badge(
+                  isLabelVisible: filterProvider.activeFiltersCount > 0,
+                  backgroundColor: AppTheme.textColorPrimary,
+                  textColor: AppTheme.surfaceColor,
+                  label: Text('${filterProvider.activeFiltersCount}'),
+                  child: const Icon(Icons.filter_list),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // 2. Active filter chips (only while a filter is on)
+        if (filterProvider.hasActiveFilters) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppTheme.spaceLg),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  if (filterProvider.selectedDate != null)
+                    _buildActiveChip(filterProvider.selectedDate!, () {
+                      filterProvider.setDate(null);
+                      _syncFilters(filterProvider);
+                    }),
+                  if (filterProvider.selectedMovement != null)
+                    _buildActiveChip(filterProvider.selectedMovement!, () {
+                      filterProvider.setMovement(null);
+                      _syncFilters(filterProvider);
+                    }),
+                  if (filterProvider.selectedWarehouse != null)
+                    _buildActiveChip(filterProvider.selectedWarehouse!, () {
+                      filterProvider.setWarehouse(null);
+                      _syncFilters(filterProvider);
+                    }),
+                  if (filterProvider.selectedSort != null)
+                    _buildActiveChip(filterProvider.selectedSort!, () {
+                      filterProvider.setSort(null);
+                      _syncFilters(filterProvider);
+                    }),
+                  if (filterProvider.selectedLength != null)
+                    _buildActiveChip(
+                      'Length: ${filterProvider.selectedLength}',
+                      () {
+                        filterProvider.setLength(null);
+                        _syncFilters(filterProvider);
                       },
                     ),
-                  IconButton(
+                  const SizedBox(width: AppTheme.spaceSm),
+                  TextButton(
                     onPressed: () {
-                      showModalBottomSheet(
-                        context: context,
-                        isScrollControlled: true,
-                        isDismissible: true,
-                        backgroundColor: Colors.transparent,
-                        builder: (context) => const FilterBottonSheetContent(),
-                      ).then((_) => _syncFilters(filterProvider));
+                      filterProvider.resetAll();
+                      _syncFilters(filterProvider);
                     },
-                    icon: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        const Icon(Icons.filter_list),
-                        if (filterProvider.activeFiltersCount > 0)
-                          Positioned(
-                            right: -4,
-                            top: -4,
-                            child: Container(
-                              padding: const EdgeInsets.all(4),
-                              decoration: const BoxDecoration(
-                                color: Colors.red,
-                                shape: BoxShape.circle,
-                              ),
-                              constraints: const BoxConstraints(
-                                minWidth: 16,
-                                minHeight: 16,
-                              ),
-                              child: Text(
-                                '${filterProvider.activeFiltersCount}',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
+                    child: const Text('Clear all'),
                   ),
                 ],
               ),
             ),
+          ),
+          const SizedBox(height: AppTheme.spaceSm),
+        ],
 
-            // 2. Active Filter Chips Row Container
-            if (filterProvider.hasActiveFilters) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 15.0),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      if (filterProvider.selectedDate != null)
-                        _buildActiveChip(filterProvider.selectedDate!, () {
-                          filterProvider.setDate(null);
-                          _syncFilters(filterProvider);
-                        }),
-                      if (filterProvider.selectedMovement != null)
-                        _buildActiveChip(filterProvider.selectedMovement!, () {
-                          filterProvider.setMovement(null);
-                          _syncFilters(filterProvider);
-                        }),
-                      if (filterProvider.selectedWarehouse != null)
-                        _buildActiveChip(filterProvider.selectedWarehouse!, () {
-                          filterProvider.setWarehouse(null);
-                          _syncFilters(filterProvider);
-                        }),
-                      if (filterProvider.selectedSort != null)
-                        _buildActiveChip(filterProvider.selectedSort!, () {
-                          filterProvider.setSort(null);
-                          _syncFilters(filterProvider);
-                        }),
-                      if (filterProvider.selectedLength != null)
-                        _buildActiveChip(
-                          'Length: ${filterProvider.selectedLength}',
-                          () {
-                            filterProvider.setLength(null);
-                            _syncFilters(filterProvider);
-                          },
-                        ),
-                      const SizedBox(width: 8),
-                      TextButton(
-                        onPressed: () {
-                          filterProvider.resetAll();
-                          _syncFilters(filterProvider);
-                        },
-                        style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                        child: const Text(
-                          'Clear all',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
+        // 3. Title with the number of results
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppTheme.spaceLg),
+          child: Text(
+            'All Transactions (${items.length})',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+        const SizedBox(height: AppTheme.spaceSm),
+
+        // 4. The list (loading / empty / cards)
+        Expanded(
+          child: transactionData.isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : items.isEmpty
+              ? const Center(
+                  child: Text('No transactions found matching criteria.'),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppTheme.spaceLg,
                   ),
+                  itemCount: items.length,
+                  itemBuilder: (context, index) =>
+                      TransactionsCard(items[index]),
                 ),
-              ),
-              const SizedBox(height: 10),
-            ],
-
-            // 3. Section Title
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 15.0),
-              child: Text(
-                'All Transactions (${transactionData.transactions.length})',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            // 4. Transaction List wrapped in Expanded
-            Expanded(
-              child: transactionData.isLoading
-                  ? const Center(child: CircularProgressIndicator())
-                  : transactionData.transactions.isEmpty
-                  ? const Center(
-                      child: Text('No transactions found matching criteria.'),
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.symmetric(horizontal: 15.0),
-                      itemCount: transactionData.transactions.length,
-                      itemBuilder: (context, index) {
-                        final transaction = transactionData.transactions[index];
-                        return TransactionsCard(transaction);
-                      },
-                    ),
-            ),
-          ],
         ),
       ],
     );
@@ -196,30 +179,22 @@ class _AllTransactionsPageState extends State<AllTransactionsPage> {
     context.read<TransactionData>().setFilters(
       date: filterProvider.selectedDate,
       customDateRange: filterProvider.customDateRange,
-      movement: filterProvider.selectedMovement, // FIX: pass the IN/OUT filter
+      movement: filterProvider.selectedMovement,
       warehouse: filterProvider.selectedWarehouse,
       length: filterProvider.selectedLength,
       sort: filterProvider.selectedSort,
     );
   }
 
+  /// One removable filter chip. Colours, border and corner radius all come
+  /// from `chipTheme` in theme.dart, so nothing is hand-styled here.
   Widget _buildActiveChip(String label, VoidCallback onDeleted) {
-    return Container(
-      margin: const EdgeInsets.only(right: 8),
+    return Padding(
+      padding: const EdgeInsets.only(right: AppTheme.spaceSm),
       child: Chip(
         label: Text(label),
-        labelStyle: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: Colors.black87,
-        ),
-        backgroundColor: const Color(0xFFFDE6D2),
-        deleteIcon: const Icon(Icons.close, size: 14, color: Colors.black87),
+        deleteIcon: const Icon(Icons.close, size: AppTheme.iconSm),
         onDeleted: onDeleted,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: BorderSide(color: Colors.orange.shade300, width: 1),
-        ),
         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.compact,
       ),

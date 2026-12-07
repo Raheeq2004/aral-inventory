@@ -12,6 +12,8 @@ import 'package:flutter/material.dart';
 ///
 /// HOW to use it:   DirectionBadge(direction: tx.direction)
 ///                  DirectionBadge(direction: 'IN', size: AppTheme.badgeLg)
+///                  DirectionBadge(direction: tx.direction, onDark: true)
+///                    (the white version, for a dark-green card)
 ///
 /// `StatelessWidget` = a widget with no changing data inside. It only draws
 /// what you give it (direction + size), so it is cheap and safe to reuse.
@@ -20,6 +22,7 @@ class DirectionBadge extends StatelessWidget {
     super.key,
     required this.direction,
     this.size = AppTheme.badgeMd,
+    this.onDark = false,
   });
 
   /// 'IN' or 'OUT' (the same strings the database already uses).
@@ -28,9 +31,19 @@ class DirectionBadge extends StatelessWidget {
   /// Diameter of the circle. Use AppTheme.badgeSm / badgeMd / badgeLg.
   final double size;
 
+  /// true = draw it for a DARK-GREEN surface (the big card on the detail
+  /// page): the same shapes, but in white. IN = a white filled circle with a
+  /// dark-green arrow; OUT = a white outline with a white arrow.
+  final bool onDark;
+
   @override
   Widget build(BuildContext context) {
     final bool isIn = direction == 'IN';
+
+    // The three colours the badge needs, for a light or a dark background.
+    // `onDark ? a : b` = "if onDark use a, otherwise use b".
+    final Color ink = onDark ? AppTheme.surfaceColor : AppTheme.textColorPrimary;
+    final Color paper = onDark ? AppTheme.green800 : AppTheme.surfaceColor;
 
     // `Semantics` = what a screen reader (TalkBack) says out loud.
     // `excludeSemantics: true` = ignore the icon inside, say only this label.
@@ -43,20 +56,21 @@ class DirectionBadge extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          // IN: filled dark.  OUT: white inside + a dark ring.
-          color: isIn ? AppTheme.textColorPrimary : AppTheme.surfaceColor,
+          // IN: filled with `ink`.  OUT: empty inside + a ring of `ink`.
+          // (On a dark card the "empty inside" must stay see-through.)
+          color: isIn
+              ? ink
+              : (onDark ? Colors.transparent : AppTheme.surfaceColor),
           border: isIn
               ? null
-              : Border.all(
-                  color: AppTheme.textColorPrimary,
-                  width: AppTheme.borderThick,
-                ),
+              : Border.all(color: ink, width: AppTheme.borderThick),
         ),
         child: Icon(
           isIn ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded,
           // The arrow is half the circle, so it scales with `size`.
           size: size * 0.5,
-          color: isIn ? AppTheme.surfaceColor : AppTheme.textColorPrimary,
+          // IN: the arrow has the colour of the paper. OUT: the colour of ink.
+          color: isIn ? paper : ink,
         ),
       ),
     );

@@ -3,11 +3,26 @@ import 'package:aral_project/Admin/Models/worker_stats.dart';
 import 'package:aral_project/Admin/StaffPage/staff_widgets.dart';
 import 'package:aral_project/Admin/providers/staff_provider.dart';
 import 'package:aral_project/Admin/providers/transactions_repository.dart';
-// import 'package:aral_project/SharedComponents/peach_hero_card.dart';
+import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:aral_project/connectivity/connectivity_service.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
+// ─────────────────────────────────────────────────────────────────────────
+// THE STAFF PAGE (admin): Pending · Approved · Declined
+//
+// What it does:
+//   • Pending  → Approve / Decline a sign-up request (with Undo)
+//   • Approved → the active AND the deactivated workers (Deactivate asks
+//                first, because the worker gets logged out)
+//   • Declined → the log of declined requests (they can be activated)
+//
+// Performance: the "Transactions / Last active" numbers of every worker are
+// counted in ONE pass over the transactions and kept until a transaction
+// changes (see `_workerStats`), not on every rebuild.
+// All messages use the app's one toast (showAppSnackBar).
+// ─────────────────────────────────────────────────────────────────────────
 
 class StaffPage extends StatefulWidget {
   const StaffPage({super.key});
@@ -19,10 +34,22 @@ class StaffPage extends StatefulWidget {
 class _StaffPageState extends State<StaffPage>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs;
+  late final TransactionData _txData;
+
+  /// The per-worker numbers, counted once. `null` = not counted yet (or the
+  /// transactions changed since).
+  Map<String, WorkerStats>? _stats;
+
+  /// The transactions change IN PLACE, so we can't compare lists. The
+  /// provider tells us instead: every time it notifies, the numbers are
+  /// thrown away and counted again at the next build.
+  void _dropStats() => _stats = null;
 
   @override
   void initState() {
     super.initState();
+    _txData = context.read<TransactionData>()..addListener(_dropStats);
+
     // "The tab opens on Pending when there are requests waiting."
     // Otherwise it opens on Approved.
     final hasWaiting = context.read<StaffProvider>().pendingCount > 0;
@@ -35,108 +62,86 @@ class _StaffPageState extends State<StaffPage>
 
   @override
   void dispose() {
+    _txData.removeListener(_dropStats);
     _tabs.dispose();
     super.dispose();
   }
 
+  /// One pass over ALL transactions for ALL workers. `null` = the
+  /// transactions are still loading, so the tiles show "…" instead of a
+  /// wrong 0.
+  Map<String, WorkerStats>? _workerStats() {
+    final list = _txData.transactionDataList;
+    if (_txData.isLoading && list.isEmpty) return null;
+    return _stats ??= WorkerStats.byWorker(list);
+  }
+
+  // ── messages ────────────────────────────────────────────────────────
+
+  void _showError(String text) {
+    if (mounted) showAppSnackBar(context, text, isError: true);
+  }
+
+  void _showInfo(String text) {
+    if (mounted) showAppSnackBar(context, text);
+  }
+
+  /// "Ahmad Khaled Saleh approved   [Undo]"
+  void _showUndo(StaffProvider staff, String text, String id) {
+    if (!mounted) return;
+    showAppSnackBar(
+      context,
+      text,
+      action: SnackBarAction(label: 'Undo', onPressed: () => _undo(staff, id)),
+    );
+  }
+
+  // ── what the admin can do ───────────────────────────────────────────
+
   /// Approve / Decline / Deactivate / Activate need the internet, like edit
   /// and reverse on the transaction detail page.
-  Future<bool> _isOnline(ScaffoldMessengerState messenger) async {
+  Future<bool> _isOnline() async {
     final online = await ConnectivityService.instance.checkInitialConnection();
-    if (!online) {
-      _showError(messenger, "No connection. Try again when you're online.");
-    }
+    if (!online) _showError("No connection. Try again when you're online.");
     return online;
   }
 
-  void _showError(ScaffoldMessengerState messenger, String text) {
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(text),
-          backgroundColor: AppTheme.errorColor,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-  }
-
-  void _showInfo(ScaffoldMessengerState messenger, String text) {
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text(text), behavior: SnackBarBehavior.floating),
-      );
-  }
-
-  /// "Ahmad Khaled Saleh approved   [Undo]" for 5 seconds.
-  void _showUndo(
-    ScaffoldMessengerState messenger,
-    StaffProvider staff,
-    String text,
-    String id,
-  ) {
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(text),
-          behavior: SnackBarBehavior.floating,
-          // A SnackBar with an action never closes by itself unless
-          // persist is false. The design says Undo lasts 5 seconds.
-          persist: false,
-          duration: const Duration(seconds: 5),
-          action: SnackBarAction(
-            label: 'Undo',
-            onPressed: () => _undo(messenger, staff, id),
-          ),
-        ),
-      );
-  }
-
-  Future<void> _undo(
-    ScaffoldMessengerState messenger,
-    StaffProvider staff,
-    String id,
-  ) async {
-    if (!await _isOnline(messenger)) return;
+  Future<void> _undo(StaffProvider staff, String id) async {
+    if (!await _isOnline()) return;
     try {
       await staff.undoDecision(id);
     } catch (_) {
-      _showError(messenger, "Couldn't undo. Try again.");
+      _showError("Couldn't undo. Try again.");
     }
   }
 
   Future<void> _approve(StaffMember m) async {
     final staff = context.read<StaffProvider>();
-    final messenger = ScaffoldMessenger.of(context);
-    if (!await _isOnline(messenger)) return;
+    if (!await _isOnline()) return;
     try {
       await staff.approve(m.id);
     } catch (_) {
-      _showError(messenger, "Couldn't approve. Try again.");
+      _showError("Couldn't approve. Try again.");
       return;
     }
-    _showUndo(messenger, staff, '${m.fullName} approved', m.id);
+    _showUndo(staff, '${m.fullName} approved', m.id);
   }
 
   Future<void> _decline(StaffMember m) async {
     final staff = context.read<StaffProvider>();
-    final messenger = ScaffoldMessenger.of(context);
-    if (!await _isOnline(messenger)) return;
+    if (!await _isOnline()) return;
     try {
       await staff.decline(m.id);
     } catch (_) {
-      _showError(messenger, "Couldn't decline. Try again.");
+      _showError("Couldn't decline. Try again.");
       return;
     }
-    _showUndo(messenger, staff, '${m.fullName} declined', m.id);
+    _showUndo(staff, '${m.fullName} declined', m.id);
   }
 
   Future<void> _deactivate(StaffMember m) async {
     final staff = context.read<StaffProvider>();
-    final messenger = ScaffoldMessenger.of(context);
-    if (!await _isOnline(messenger)) return;
+    if (!await _isOnline()) return;
     if (!mounted) return;
 
     // No Undo here: a dialog asks FIRST instead, because the worker gets
@@ -154,9 +159,8 @@ class _StaffPageState extends State<StaffPage>
             onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Cancel'),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            style: TextButton.styleFrom(foregroundColor: AppTheme.errorColor),
             child: const Text('Deactivate'),
           ),
         ],
@@ -167,49 +171,36 @@ class _StaffPageState extends State<StaffPage>
     try {
       await staff.deactivate(m.id);
     } catch (_) {
-      _showError(messenger, "Couldn't deactivate. Try again.");
+      _showError("Couldn't deactivate. Try again.");
       return;
     }
-    _showInfo(messenger, '${m.fullName} deactivated');
+    _showInfo('${m.fullName} deactivated');
   }
 
   /// Activating is safe, so there is no dialog.
   Future<void> _activate(StaffMember m) async {
     final staff = context.read<StaffProvider>();
-    final messenger = ScaffoldMessenger.of(context);
-    if (!await _isOnline(messenger)) return;
+    if (!await _isOnline()) return;
     try {
       await staff.activate(m.id);
     } catch (_) {
-      _showError(messenger, "Couldn't activate. Try again.");
+      _showError("Couldn't activate. Try again.");
       return;
     }
-    _showInfo(messenger, '${m.fullName} activated');
+    _showInfo('${m.fullName} activated');
   }
 
-  // SCREEN
+  // ── screen ──────────────────────────────────────────────────────────
+
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
-        // the 3 tabs
+        // the 3 tabs (their look comes from tabBarTheme in theme.dart)
         Material(
           color: AppTheme.surfaceColor,
           child: TabBar(
             controller: _tabs,
-            labelColor: AppTheme.primaryColor,
-            unselectedLabelColor: AppTheme.textColorSecondary,
-            indicatorColor: AppTheme.secondaryColor,
-            indicatorWeight: 3,
-            dividerColor: AppTheme.borderColor,
-            labelStyle: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-            ),
-            unselectedLabelStyle: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-            ),
             tabs: const [
               Tab(child: _PendingTabLabel()),
               Tab(text: 'Approved'),
@@ -218,13 +209,17 @@ class _StaffPageState extends State<StaffPage>
           ),
         ),
 
-        //  the 3 lists
+        // the 3 lists
         Expanded(
           child: TabBarView(
             controller: _tabs,
             children: [
               _PendingTab(onApprove: _approve, onDecline: _decline),
-              _ApprovedTab(onDeactivate: _deactivate, onActivate: _activate),
+              _ApprovedTab(
+                statsOf: _workerStats,
+                onDeactivate: _deactivate,
+                onActivate: _activate,
+              ),
               _DeclinedTab(onActivate: _activate),
             ],
           ),
@@ -234,7 +229,8 @@ class _StaffPageState extends State<StaffPage>
   }
 }
 
-// Tab label: "Pending" + the peach count chip (hidden at 0)
+// Tab label: "Pending" + the yellow count (hidden at 0), the same yellow as
+// the number on the Staff icon of the bottom bar.
 class _PendingTabLabel extends StatelessWidget {
   const _PendingTabLabel();
 
@@ -248,21 +244,11 @@ class _PendingTabLabel extends StatelessWidget {
       children: [
         const Text('Pending'),
         if (count > 0) ...[
-          const SizedBox(width: 6),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-            decoration: BoxDecoration(
-              color: AppTheme.secondaryContainer,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              '$count',
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.onSecondaryContainer,
-              ),
-            ),
+          const SizedBox(width: AppTheme.spaceSm),
+          Badge.count(
+            count: count,
+            backgroundColor: AppTheme.warningBorder,
+            textColor: AppTheme.textColorPrimary,
           ),
         ],
       ],
@@ -300,24 +286,25 @@ class _PendingTab extends StatelessWidget {
 }
 
 class _ApprovedTab extends StatelessWidget {
-  const _ApprovedTab({required this.onDeactivate, required this.onActivate});
+  const _ApprovedTab({
+    required this.statsOf,
+    required this.onDeactivate,
+    required this.onActivate,
+  });
 
+  /// Gives the per-worker numbers (counted once by the page, see
+  /// `_workerStats`).
+  final Map<String, WorkerStats>? Function() statsOf;
   final void Function(StaffMember) onDeactivate;
   final void Function(StaffMember) onActivate;
 
   @override
   Widget build(BuildContext context) {
     final staff = context.watch<StaffProvider>();
-    final transactions = context.watch<TransactionData>();
-
-    // One pass over the transactions for ALL workers. null = still loading,
-    // so the tiles show "…" instead of a wrong 0.
-    final list = transactions.transactionDataList;
-    final stats = transactions.isLoading && list.isEmpty
-        ? null
-        : WorkerStats.byWorker(list);
-
-    staff.approved.where((m) => m.status == StaffStatus.approved).length;
+    // watch = this tab is rebuilt when a transaction changes. The numbers
+    // themselves come from the page's cache below.
+    context.watch<TransactionData>();
+    final stats = statsOf();
 
     return _StaffListView(
       members: staff.approved,
@@ -325,15 +312,6 @@ class _ApprovedTab extends StatelessWidget {
       loadFailed: staff.loadFailed,
       emptyIcon: Icons.groups_outlined,
       emptyText: 'No approved workers yet.',
-      // header: PeachHeroCard(
-      //   title: 'Active workers',
-      //   value: '$active',
-      //   subtitle:
-      //       '${staff.pendingCount} pending · '
-      //       '${staff.approved.length - active} deactivated · '
-      //       '${staff.declined.length} declined',
-      //   icon: Icons.groups_rounded,
-      // ),
       itemBuilder: (m) => ApprovedStaffTile(
         key: ValueKey(m.id),
         member: m,
@@ -378,7 +356,7 @@ class _StaffListView extends StatelessWidget {
     required this.emptyIcon,
     required this.emptyText,
     required this.itemBuilder,
-  }) : header = null;
+  });
 
   final List<StaffMember> members;
   final bool isLoading;
@@ -386,9 +364,6 @@ class _StaffListView extends StatelessWidget {
   final IconData emptyIcon;
   final String emptyText;
   final Widget Function(StaffMember) itemBuilder;
-
-  /// Optional card above the first row (it scrolls away with the list).
-  final Widget? header;
 
   @override
   Widget build(BuildContext context) {
@@ -407,15 +382,11 @@ class _StaffListView extends StatelessWidget {
 
     // ListView.builder only builds the rows that are on screen, so a long
     // list stays fast.
-    final hasHeader = header != null;
     return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: members.length + (hasHeader ? 1 : 0),
-      separatorBuilder: (_, _) => const SizedBox(height: 12),
-      itemBuilder: (_, i) {
-        if (hasHeader && i == 0) return header!;
-        return itemBuilder(members[i - (hasHeader ? 1 : 0)]);
-      },
+      padding: const EdgeInsets.all(AppTheme.spaceLg),
+      itemCount: members.length,
+      separatorBuilder: (_, _) => const SizedBox(height: AppTheme.spaceMd),
+      itemBuilder: (_, i) => itemBuilder(members[i]),
     );
   }
 }
@@ -430,19 +401,16 @@ class _EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 40),
+        padding: const EdgeInsets.symmetric(horizontal: AppTheme.space2xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 48, color: AppTheme.greyColor),
-            const SizedBox(height: 12),
+            Icon(icon, size: AppTheme.badgeMd, color: AppTheme.greyColor),
+            const SizedBox(height: AppTheme.spaceMd),
             Text(
               text,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 14,
-                color: AppTheme.textColorSecondary,
-              ),
+              style: Theme.of(context).textTheme.bodyMedium,
             ),
           ],
         ),

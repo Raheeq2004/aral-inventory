@@ -3,11 +3,15 @@ import 'dart:async'; // TimeoutException
 import 'package:aral_project/Admin/Models/item_row.dart';
 import 'package:aral_project/Admin/Models/transaction_types.dart';
 import 'package:aral_project/Admin/Models/transactions_model.dart';
+import 'package:aral_project/Admin/providers/staff_provider.dart';
 import 'package:aral_project/Admin/providers/transactions_repository.dart';
+import 'package:aral_project/Auth/staff_auth_service.dart';
 import 'package:aral_project/SharedComponents/app_snackbar.dart';
+import 'package:aral_project/SharedComponents/direction_badge.dart';
 import 'package:aral_project/SharedComponents/direction_segmented_button.dart';
 import 'package:aral_project/SharedComponents/offline_banner.dart';
 import 'package:aral_project/SharedComponents/quantity_validator.dart';
+import 'package:aral_project/SharedComponents/status_chip.dart';
 import 'package:aral_project/SharedComponents/transaction_type_dropdown.dart';
 import 'package:aral_project/StockKeeper/models/scan_labels.dart';
 import 'package:aral_project/Theme/theme.dart';
@@ -208,11 +212,18 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
     if (!mounted) return;
 
     final provider = context.read<TransactionData>();
+    // WHO is reversing: the id of the signed-in admin. It is saved on the
+    // reversal and on the original, so the audit trail says WHICH admin did
+    // it (before, it always saved the plain word 'Admin').
+    // `?.` = "if currentUser is null, the result is null";
+    // `??` = "and if it is null, use 'Admin' instead".
+    final String adminId =
+        context.read<StaffAuthService>().currentUser?.uid ?? 'Admin';
     setState(() => _isSaving = true);
 
     try {
       await provider
-          .reverseTransaction(original: tx, reversedBy: 'Admin')
+          .reverseTransaction(original: tx, reversedBy: adminId)
           .timeout(const Duration(seconds: 10));
       if (!mounted) return;
       _showMessage('Transaction #${tx.transactionId} reversed');
@@ -263,11 +274,43 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
   }
 
   // ===================================================================
+  // WHO LOGGED IT: turn the stored id into a real name
+  // ===================================================================
+  String _loggedByName(StaffProvider staff) {
+    final id = tx.stockKeeperId.trim();
+    if (id.isEmpty) return '—';
+
+    // 1. A worker: look the id up in the staff list (it also holds
+    //    deactivated workers, so old transactions keep their name).
+    for (final m in staff.approved) {
+      if (m.id == id) return m.fullName;
+    }
+
+    // 2. The signed-in admin (a reversal is logged under the admin's id).
+    final me = context.read<StaffAuthService>().currentUser;
+    if (me != null && me.uid == id) {
+      final name = (me.displayName ?? '').trim();
+      return name.isEmpty ? 'You' : name;
+    }
+
+    // 3. A Firebase id is long and has no spaces. Never show that to the
+    //    user. While the staff list is still loading, show a dots placeholder.
+    if (id.length >= 20 && !id.contains(' ')) {
+      return staff.isLoading ? '…' : 'Unknown worker';
+    }
+
+    // 4. Older records saved a plain word ('Admin', 'StockKeeper'): show it.
+    return id;
+  }
+
+  // ===================================================================
   // UI
   // ===================================================================
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // `watch` = rebuild when the staff list arrives, so "…" becomes the name.
+    final staff = context.watch<StaffProvider>();
     final locked = tx.reversed || tx.isReversal;
     final readOnly = locked || _isSaving || !_online;
 
@@ -286,15 +329,20 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
           actions: [
             if (!locked)
               Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: _ReverseIconButton(
+                padding: const EdgeInsets.only(right: AppTheme.spaceMd),
+                child: _ReverseButton(
                   onPressed: (_isSaving || !_online) ? null : _reverse,
                 ),
               ),
           ],
         ),
         body: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: const EdgeInsets.fromLTRB(
+            AppTheme.spaceLg,
+            AppTheme.spaceSm,
+            AppTheme.spaceLg,
+            AppTheme.spaceXl,
+          ),
           child: Form(
             key: _formKey,
             autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -312,22 +360,20 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                     title: 'Reversal of #${tx.reversalOf ?? '—'}',
                   ),
                 _SummaryCard(transaction: tx),
-                const SizedBox(height: 20),
+                const SizedBox(height: AppTheme.spaceXl),
 
                 // ============ SECTION 1: RECORD (read only) ============
-                const _SectionTitle('RECORD · READ ONLY'),
+                const _SectionTitle('Record · read only'),
                 Row(
                   children: [
                     Expanded(
                       child: _ReadOnlyField(
                         icon: Icons.person_outline,
                         label: 'Logged by',
-                        value: tx.stockKeeperId.isEmpty
-                            ? '—'
-                            : tx.stockKeeperId,
+                        value: _loggedByName(staff),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: AppTheme.spaceSm),
                     Expanded(
                       child: _ReadOnlyField(
                         icon: Icons.calendar_today_outlined,
@@ -338,10 +384,10 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: AppTheme.spaceXl),
 
                 // ============ SECTION 2: ITEM (read only) ============
-                const _SectionTitle('ITEM · READ ONLY'),
+                const _SectionTitle('Item · read only'),
                 _ItemCard(
                   itemCode: tx.itemCode.isNotEmpty
                       ? tx.itemCode
@@ -360,11 +406,11 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                               : '${NumberFormat('#,##0.#').format(_itemRow!.totalWeightKg)} kg'),
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: AppTheme.spaceXl),
 
                 // ============ SECTION 3: MOVEMENT (editable) ============
                 _SectionTitle(
-                  (locked || !_online) ? 'MOVEMENT' : 'MOVEMENT · EDITABLE',
+                  (locked || !_online) ? 'Movement' : 'Movement · editable',
                 ),
                 _SectionCard(
                   child: Column(
@@ -381,7 +427,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                                     : _resolveTypeLabel(null, _direction);
                               }),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: AppTheme.spaceLg),
 
                       const _FieldLabel('Quantity'),
                       TextFormField(
@@ -404,7 +450,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                                     (tx.direction == 'OUT' ? tx.quantity : 0),
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: AppTheme.spaceLg),
 
                       TransactionTypeDropdown(
                         direction: _direction,
@@ -417,7 +463,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                           }
                         },
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: AppTheme.spaceLg),
 
                       const _FieldLabel('Location'),
                       TextFormField(
@@ -442,7 +488,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                 ),
 
                 if (tx.editedAt != null) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: AppTheme.spaceSm),
                   Text(
                     'Last edited · '
                     '${DateFormat('d MMM y, HH:mm').format(tx.editedAt!.toLocal())}',
@@ -457,7 +503,12 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
             ? null
             : SafeArea(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppTheme.spaceLg,
+                    AppTheme.spaceSm,
+                    AppTheme.spaceLg,
+                    AppTheme.spaceMd,
+                  ),
                   child: Row(
                     children: [
                       Expanded(
@@ -466,7 +517,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                           child: const Text('Cancel'),
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: AppTheme.spaceMd),
                       Expanded(
                         child: !_online
                             ? FilledButton.icon(
@@ -478,11 +529,12 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                                 onPressed: _isSaving ? null : _save,
                                 icon: _isSaving
                                     ? const SizedBox(
-                                        width: 18,
-                                        height: 18,
+                                        width: AppTheme.iconMd,
+                                        height: AppTheme.iconMd,
                                         child: CircularProgressIndicator(
                                           strokeWidth: 2,
-                                          color: Colors.white,
+                                          // dark: the Save button is bright green
+                                          color: AppTheme.textColorPrimary,
                                         ),
                                       )
                                     : const Icon(Icons.check),
@@ -504,6 +556,15 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
 // Small private widgets (extracted to keep build() readable)
 // =====================================================================
 
+/// The big card at the top (design H2).
+///
+///   * a DARK-GREEN brand surface, so no green/red tint is used as a status
+///     fill any more (the old card turned mint for IN and pink for OUT);
+///   * the IN/OUT sign is the shared `DirectionBadge` (in its white
+///     "onDark" version): a filled circle with a down arrow = IN, an outlined
+///     circle with an up arrow = OUT;
+///   * the number is WHITE, with its + or − sign, so it never fights with
+///     the green of the buttons.
 class _SummaryCard extends StatelessWidget {
   const _SummaryCard({required this.transaction});
   final TransactionModel transaction;
@@ -512,55 +573,70 @@ class _SummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = transaction;
     final isIn = t.direction == 'IN';
-    final color = isIn ? AppTheme.successColor : AppTheme.errorColor;
+    final textTheme = Theme.of(context).textTheme;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                isIn ? Icons.arrow_downward : Icons.arrow_upward,
-                color: color,
-                size: 16,
-              ),
-              const SizedBox(width: 4),
-              Text(
-                isIn ? 'IN · STORE' : 'OUT · WITHDRAW',
-                style: TextStyle(
-                  color: color,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.8,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text.rich(
-            TextSpan(
-              style: TextStyle(color: color, fontWeight: FontWeight.w700),
-              children: [
-                TextSpan(
-                  text: '${isIn ? '+' : '−'}${t.quantity}',
-                  style: const TextStyle(fontSize: 32),
-                ),
-                const TextSpan(text: ' pcs', style: TextStyle(fontSize: 16)),
-              ],
+    // `Semantics` = what the screen reader (TalkBack) says out loud.
+    return Semantics(
+      label:
+          '${isIn ? 'In' : 'Out'}, ${isIn ? 'plus' : 'minus'} ${t.quantity} pieces',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          vertical: AppTheme.spaceXl,
+          horizontal: AppTheme.spaceLg,
+        ),
+        decoration: const BoxDecoration(
+          color: AppTheme.green800,
+          borderRadius: AppTheme.borderRadiusLg,
+        ),
+        child: Column(
+          children: [
+            DirectionBadge(
+              direction: t.direction,
+              size: AppTheme.badgeMd,
+              onDark: true,
             ),
-          ),
-        ],
+            const SizedBox(height: AppTheme.spaceSm),
+            Text(
+              isIn ? 'IN · STORE' : 'OUT · WITHDRAW',
+              style: textTheme.bodySmall?.copyWith(
+                color: AppTheme.green100,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.8,
+              ),
+            ),
+            const SizedBox(height: AppTheme.spaceXs),
+            // `Text.rich` = one line made of several differently styled parts.
+            Text.rich(
+              TextSpan(
+                style: textTheme.displayLarge?.copyWith(
+                  color: AppTheme.surfaceColor,
+                ),
+                children: [
+                  TextSpan(
+                    text:
+                        '${isIn ? '+' : '−'}'
+                        '${NumberFormat.decimalPattern().format(t.quantity)}',
+                  ),
+                  TextSpan(
+                    text: ' pcs',
+                    style: textTheme.titleMedium?.copyWith(
+                      color: AppTheme.green100,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
+/// One read-only fact (Logged by, Date). A very pale green fill says
+/// "you cannot edit this"; the editable card below stays white.
 class _ReadOnlyField extends StatelessWidget {
   const _ReadOnlyField({
     required this.icon,
@@ -574,35 +650,35 @@ class _ReadOnlyField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTheme.spaceMd,
+        vertical: AppTheme.spaceMd,
+      ),
       decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.borderColor),
+        color: AppTheme.secondaryContainer,
+        borderRadius: AppTheme.borderRadiusMd,
+        border: Border.all(color: AppTheme.green100),
       ),
       child: Row(
         children: [
-          Icon(icon, size: 18, color: AppTheme.textColorSecondary),
-          const SizedBox(width: 8),
+          Icon(
+            icon,
+            size: AppTheme.iconMd,
+            color: AppTheme.textColorSecondary,
+          ),
+          const SizedBox(width: AppTheme.spaceSm),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: AppTheme.textColorSecondary,
-                  ),
-                ),
+                Text(label, style: textTheme.bodySmall),
                 Text(
                   value,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
+                  style: textTheme.labelLarge?.copyWith(
                     color: AppTheme.textColorPrimary,
                   ),
                 ),
@@ -622,12 +698,15 @@ class _FieldLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.only(bottom: AppTheme.spaceSm),
       child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
     );
   }
 }
 
+/// "Reversed" / "Reversal of #2" at the top of a locked transaction.
+/// It used to be a YELLOW box. Yellow now means "Pending" only, so this is
+/// the grey "Reversed" chip (outline + undo icon) of the shared StatusChip.
 class _ReversedBanner extends StatelessWidget {
   const _ReversedBanner({required this.title});
 
@@ -635,36 +714,13 @@ class _ReversedBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppTheme.warningContainer,
-        border: Border.all(color: AppTheme.warningBorder),
-        borderRadius: BorderRadius.circular(12),
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppTheme.spaceMd),
       child: Row(
         children: [
-          const Icon(Icons.undo, size: 18, color: AppTheme.warningColor),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                style: textTheme.bodyMedium?.copyWith(
-                  color: AppTheme.warningColor,
-                ),
-                children: [
-                  TextSpan(
-                    text: title,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  const TextSpan(text: ' · read only'),
-                ],
-              ),
-            ),
-          ),
+          StatusChip(kind: StatusKind.reversed, label: title),
+          const SizedBox(width: AppTheme.spaceSm),
+          Text('Read only', style: Theme.of(context).textTheme.bodySmall),
         ],
       ),
     );
@@ -678,20 +734,21 @@ class _SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      padding: const EdgeInsets.only(
+        left: AppTheme.spaceXs,
+        bottom: AppTheme.spaceSm,
+      ),
       child: Text(
         text,
-        style: const TextStyle(
-          fontSize: 12,
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
           fontWeight: FontWeight.w600,
-          letterSpacing: 0.8,
-          color: AppTheme.textColorSecondary,
         ),
       ),
     );
   }
 }
 
+/// A white card with a thin border (the editable "Movement" section).
 class _SectionCard extends StatelessWidget {
   const _SectionCard({required this.child});
   final Widget child;
@@ -699,10 +756,10 @@ class _SectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppTheme.spaceLg),
       decoration: BoxDecoration(
         color: AppTheme.surfaceColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppTheme.borderRadiusMd,
         border: Border.all(color: AppTheme.borderColor),
       ),
       child: child,
@@ -710,6 +767,7 @@ class _SectionCard extends StatelessWidget {
   }
 }
 
+/// The item card (read-only, so the same pale green as `_ReadOnlyField`).
 class _ItemCard extends StatelessWidget {
   const _ItemCard({required this.itemCode, required this.chips});
   final String itemCode;
@@ -718,11 +776,11 @@ class _ItemCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppTheme.spaceLg),
       decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.borderColor),
+        color: AppTheme.secondaryContainer,
+        borderRadius: AppTheme.borderRadiusMd,
+        border: Border.all(color: AppTheme.green100),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -730,25 +788,21 @@ class _ItemCard extends StatelessWidget {
           Row(
             children: [
               const Icon(Icons.qr_code_2, color: AppTheme.textColorSecondary),
-              const SizedBox(width: 10),
+              const SizedBox(width: AppTheme.spaceMd),
               Expanded(
                 child: Text(
                   itemCode,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.textColorPrimary,
-                  ),
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
               const Icon(
                 Icons.lock_outline,
-                size: 18,
+                size: AppTheme.iconMd,
                 color: AppTheme.textColorSecondary,
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppTheme.spaceMd),
           chips,
         ],
       ),
@@ -756,21 +810,31 @@ class _ItemCard extends StatelessWidget {
   }
 }
 
-class _ReverseIconButton extends StatelessWidget {
-  const _ReverseIconButton({required this.onPressed});
+/// The "Reverse" button in the app bar. It had only an icon (a round undo
+/// arrow), so people could not tell what it does. Now the WORD is there.
+/// Brand green = an action (same as Save), never a status colour.
+class _ReverseButton extends StatelessWidget {
+  const _ReverseButton({required this.onPressed});
 
   final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return IconButton.outlined(
+    return OutlinedButton.icon(
       onPressed: onPressed,
-      tooltip: 'Reverse transaction',
-      icon: const Icon(Icons.undo),
-      style: IconButton.styleFrom(
-        foregroundColor: AppTheme.secondaryColor,
+      icon: const Icon(Icons.undo, size: AppTheme.iconSm),
+      label: const Text('Reverse'),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppTheme.onSecondaryContainer,
         backgroundColor: AppTheme.secondaryContainer,
-        side: const BorderSide(color: AppTheme.secondaryColor, width: 1.5),
+        side: const BorderSide(
+          color: AppTheme.primaryColor,
+          width: AppTheme.borderMedium,
+        ),
+        shape: const StadiumBorder(),
+        // The theme makes outlined buttons 48 high; 40 fits the app bar.
+        minimumSize: const Size(0, AppTheme.controlHeight - AppTheme.spaceSm),
+        padding: const EdgeInsets.symmetric(horizontal: AppTheme.spaceMd),
       ),
     );
   }
@@ -790,18 +854,21 @@ class _ReverseDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = transaction;
+    final textTheme = Theme.of(context).textTheme;
     final reversalIsIn = t.oppositeDirection == 'IN';
+    // Green/red is used ONLY for the signed movement ("IN +20"), like
+    // everywhere else. The two stock numbers are neutral.
     final moveColor = reversalIsIn
         ? AppTheme.successColor
         : AppTheme.errorColor;
     final notEnough = stockAfter != null && stockAfter! < 0;
 
+    // No `shape:` here: the dialog takes its look from `dialogTheme`.
     return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       title: Row(
         children: [
-          const Icon(Icons.undo, color: AppTheme.secondaryColor),
-          const SizedBox(width: 8),
+          const Icon(Icons.undo, color: AppTheme.primaryColor),
+          const SizedBox(width: AppTheme.spaceSm),
           Expanded(child: Text('Reverse transaction #${t.numericId}')),
         ],
       ),
@@ -809,18 +876,21 @@ class _ReverseDialog extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
+          Text(
             'This undoes the movement by adding the opposite '
             'transaction. Nothing is deleted.',
-            style: TextStyle(color: AppTheme.textColorSecondary),
+            style: textTheme.bodyMedium,
           ),
           if (stockNow != null && stockAfter != null) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: AppTheme.spaceMd),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppTheme.spaceMd,
+                vertical: AppTheme.spaceMd,
+              ),
               decoration: BoxDecoration(
-                color: const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(12),
+                color: AppTheme.secondaryContainer,
+                borderRadius: AppTheme.borderRadiusMd,
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -832,51 +902,53 @@ class _ReverseDialog extends StatelessWidget {
                       Text(
                         '${t.oppositeDirection} '
                         '${reversalIsIn ? '+' : '−'}${t.quantity}',
-                        style: TextStyle(
+                        style: textTheme.labelLarge?.copyWith(
                           color: moveColor,
-                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                      const SizedBox(width: 4),
-                      Icon(Icons.arrow_forward, size: 16, color: moveColor),
+                      const SizedBox(width: AppTheme.spaceXs),
+                      const Icon(
+                        Icons.arrow_forward,
+                        size: AppTheme.iconSm,
+                        color: AppTheme.textColorSecondary,
+                      ),
                     ],
                   ),
                   _StockNumber(
                     label: 'After',
                     value: stockAfter!,
-                    color: notEnough ? AppTheme.errorColor : moveColor,
+                    color: notEnough ? AppTheme.errorColor : null,
                   ),
                 ],
               ),
             ),
           ],
-          const SizedBox(height: 10),
+          const SizedBox(height: AppTheme.spaceSm),
           Row(
             children: [
               Icon(
                 notEnough ? Icons.error_outline : Icons.lock_outline,
-                size: 16,
+                size: AppTheme.iconSm,
                 color: notEnough
                     ? AppTheme.errorColor
-                    : AppTheme.secondaryColor,
+                    : AppTheme.textColorSecondary,
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: AppTheme.spaceXs),
               Expanded(
                 child: Text(
                   notEnough
                       ? 'Not enough stock to reverse this.'
                       : 'Transaction #${t.numericId} will be locked after this.',
-                  style: TextStyle(
-                    fontSize: 12,
+                  style: textTheme.bodySmall?.copyWith(
                     color: notEnough
                         ? AppTheme.errorColor
-                        : AppTheme.onSecondaryContainer,
+                        : AppTheme.textColorSecondary,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: AppTheme.spaceLg),
           Row(
             children: [
               Expanded(
@@ -885,17 +957,16 @@ class _ReverseDialog extends StatelessWidget {
                   child: const Text('Cancel'),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: AppTheme.spaceMd),
               Expanded(
+                // No colour override: the theme's bright-green button with
+                // dark text is the one that is readable.
                 child: FilledButton.icon(
                   onPressed: notEnough
                       ? null
                       : () => Navigator.pop(context, true),
-                  icon: const Icon(Icons.undo, size: 18),
+                  icon: const Icon(Icons.undo, size: AppTheme.iconMd),
                   label: const Text('Yes, reverse'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppTheme.secondaryColor,
-                  ),
                 ),
               ),
             ],
@@ -915,20 +986,13 @@ class _StockNumber extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     return Column(
       children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 11,
-            color: AppTheme.textColorSecondary,
-          ),
-        ),
+        Text(label, style: textTheme.bodySmall),
         Text(
           '$value',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
+          style: textTheme.titleLarge?.copyWith(
             color: color ?? AppTheme.textColorPrimary,
           ),
         ),
@@ -937,6 +1001,9 @@ class _StockNumber extends StatelessWidget {
   }
 }
 
+/// The three small boxes: Length · In stock · Total weight.
+/// "In stock" is NEUTRAL now. It was green, but stock is not a gain (green
+/// is only for a "+" number), and 375 pcs in green looked like an IN.
 class _ItemInfoChips extends StatelessWidget {
   const _ItemInfoChips({
     required this.length,
@@ -955,15 +1022,11 @@ class _ItemInfoChips extends StatelessWidget {
         Expanded(
           child: _InfoChip(label: 'Length', value: length),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: AppTheme.spaceSm),
         Expanded(
-          child: _InfoChip(
-            label: 'In stock',
-            value: stock,
-            valueColor: AppTheme.successColor,
-          ),
+          child: _InfoChip(label: 'In stock', value: stock),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: AppTheme.spaceSm),
         Expanded(
           child: _InfoChip(label: 'Total weight', value: weight),
         ),
@@ -973,39 +1036,35 @@ class _ItemInfoChips extends StatelessWidget {
 }
 
 class _InfoChip extends StatelessWidget {
-  const _InfoChip({required this.label, required this.value, this.valueColor});
+  const _InfoChip({required this.label, required this.value});
 
   final String label;
   final String value;
-  final Color? valueColor;
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTheme.spaceSm,
+        vertical: AppTheme.spaceSm,
+      ),
       decoration: BoxDecoration(
         color: AppTheme.surfaceColor,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppTheme.borderRadiusSm,
         border: Border.all(color: AppTheme.borderColor),
       ),
       child: Column(
         children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 11,
-              color: AppTheme.textColorSecondary,
-            ),
-          ),
-          const SizedBox(height: 2),
+          Text(label, style: textTheme.bodySmall),
+          const SizedBox(height: AppTheme.spaceXs / 2),
+          // FittedBox(scaleDown) = a long value shrinks instead of overflowing.
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
               value,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: valueColor ?? AppTheme.textColorPrimary,
+              style: textTheme.labelLarge?.copyWith(
+                color: AppTheme.textColorPrimary,
               ),
             ),
           ),

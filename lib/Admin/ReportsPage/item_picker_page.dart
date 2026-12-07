@@ -40,7 +40,7 @@ class ItemCatalog {
       _byFamily.putIfAbsent(e.family, () => []).add(e); // stays sorted
       _byKey[e.row.key] = e;
     }
-    // biggest families first 
+    // biggest families first
     families = _byFamily.keys.toList()
       ..sort((a, b) {
         final c = _byFamily[b]!.length.compareTo(_byFamily[a]!.length);
@@ -87,7 +87,8 @@ class ItemPickerPage extends StatefulWidget {
 }
 
 class _ItemPickerPageState extends State<ItemPickerPage> {
-  static const double _rowHeight = 48;
+  /// Height of one item row (the standard control height).
+  static const double _rowHeight = AppTheme.controlHeight;
   static const int _chipCount = 3; // chips before the "+N more"
   static const double _expandedChipsMaxHeight = 176;
 
@@ -176,53 +177,68 @@ class _ItemPickerPageState extends State<ItemPickerPage> {
           if (_picked.isNotEmpty)
             TextButton(
               onPressed: () => setState(_picked.clear),
-              child: const Text(
-                'Clear',
-                style: TextStyle(
-                  color: AppTheme.secondaryColor,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+              child: const Text('Clear'),
             ),
           Padding(
-            padding: const EdgeInsets.only(right: 16, left: 4),
+            padding: const EdgeInsets.only(
+              right: AppTheme.spaceLg,
+              left: AppTheme.spaceXs,
+            ),
             child: Center(child: _countLabel(context)),
           ),
         ],
       ),
       body: Column(
         children: [
+          // The search bar gets its light-green look from the theme
+          // (searchBarTheme), the same as on the Transactions page.
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: TextField(
+            padding: const EdgeInsets.fromLTRB(
+              AppTheme.spaceLg,
+              AppTheme.spaceSm,
+              AppTheme.spaceLg,
+              AppTheme.spaceSm,
+            ),
+            child: SearchBar(
               controller: _controller,
               onChanged: _onChanged,
               textInputAction: TextInputAction.search,
-              autocorrect: false,
-              decoration: InputDecoration(
-                hintText: 'Search code…',
-                prefixIcon: const Icon(Icons.search, size: 20),
-                suffixIcon: _controller.text.isEmpty
-                    ? null
-                    : IconButton(
-                        icon: const Icon(Icons.close, size: 18),
-                        onPressed: _clearText,
-                      ),
-              ),
+              hintText: 'Search code…',
+              leading: const Icon(Icons.search, size: AppTheme.iconMd),
+              trailing: [
+                if (_controller.text.isNotEmpty)
+                  IconButton(
+                    tooltip: 'Clear search',
+                    icon: const Icon(Icons.close, size: AppTheme.iconMd),
+                    onPressed: _clearText,
+                  ),
+              ],
             ),
           ),
           if (!searching) _familyChips(),
           Expanded(child: _list(searching)),
         ],
       ),
-      // lifted above the phone's own buttons
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        child: ReportButton(
-          label: _picked.isEmpty
-              ? 'Show all items'
-              : 'Done · ${_picked.length} selected',
-          onPressed: _done,
+      // The main button, pinned above the phone's own buttons, with the same
+      // thin top line as the Export bar of the Reports page.
+      bottomNavigationBar: DecoratedBox(
+        decoration: const BoxDecoration(
+          color: AppTheme.surfaceColor,
+          border: Border(top: BorderSide(color: AppTheme.borderColor)),
+        ),
+        child: SafeArea(
+          minimum: const EdgeInsets.fromLTRB(
+            AppTheme.spaceLg,
+            AppTheme.spaceMd,
+            AppTheme.spaceLg,
+            AppTheme.spaceLg,
+          ),
+          child: ReportButton(
+            label: _picked.isEmpty
+                ? 'Show all items'
+                : 'Done · ${_picked.length} selected',
+            onPressed: _done,
+          ),
         ),
       ),
     );
@@ -239,10 +255,9 @@ class _ItemPickerPageState extends State<ItemPickerPage> {
     }
     return Text(
       '${fmtCount(_picked.length)} selected',
-      style: const TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-        color: AppTheme.secondaryColor,
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+        color: AppTheme.primaryColor,
+        fontWeight: FontWeight.w600,
       ),
     );
   }
@@ -258,8 +273,8 @@ class _ItemPickerPageState extends State<ItemPickerPage> {
     final chips = Align(
       alignment: Alignment.centerLeft,
       child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
+        spacing: AppTheme.spaceSm,
+        runSpacing: AppTheme.spaceSm,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           ReportChip(
@@ -284,7 +299,12 @@ class _ItemPickerPageState extends State<ItemPickerPage> {
     );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: const EdgeInsets.fromLTRB(
+        AppTheme.spaceLg,
+        0,
+        AppTheme.spaceLg,
+        AppTheme.spaceSm,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -296,7 +316,7 @@ class _ItemPickerPageState extends State<ItemPickerPage> {
               icon: Icons.expand_less,
               onTap: () => setState(() => _allFamilies = false),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppTheme.spaceSm),
           ],
           if (_allFamilies)
             // 46+ chips scroll inside their own box: the item list below
@@ -317,7 +337,7 @@ class _ItemPickerPageState extends State<ItemPickerPage> {
   Widget _list(bool searching) {
     if (_results.isEmpty) {
       return Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(AppTheme.spaceXl),
         child: Text(
           'No items match $_query. Check the code.',
           style: Theme.of(context).textTheme.bodyMedium,
@@ -329,15 +349,15 @@ class _ItemPickerPageState extends State<ItemPickerPage> {
         !searching && _family == null && widget.recent.isNotEmpty;
     final n = _results.length;
     final title = searching
-        ? (n == 1 ? '1 MATCH' : '${fmtCount(n)} MATCHES')
-        : (_family ?? 'ALL ITEMS');
+        ? (n == 1 ? '1 match' : '${fmtCount(n)} matches')
+        : (_family ?? 'All items');
     final narrowed = searching || _family != null;
 
     return CustomScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
         if (showRecent) ...[
-          _header('RECENT'),
+          _header('Recent'),
           SliverToBoxAdapter(
             child: Column(children: [for (final e in widget.recent) _tile(e)]),
           ),
@@ -349,16 +369,12 @@ class _ItemPickerPageState extends State<ItemPickerPage> {
                   onPressed: _toggleAllShown,
                   style: TextButton.styleFrom(
                     visualDensity: VisualDensity.compact,
-                    shape: const StadiumBorder(),
+                    foregroundColor: AppTheme.primaryColor,
                   ),
                   child: Text(
                     _allShownPicked
                         ? 'Unselect all'
                         : 'Select all ${fmtCount(n)}',
-                    style: const TextStyle(
-                      color: AppTheme.secondaryColor,
-                      fontWeight: FontWeight.w600,
-                    ),
                   ),
                 )
               : null,
@@ -370,7 +386,7 @@ class _ItemPickerPageState extends State<ItemPickerPage> {
             childCount: _results.length,
           ),
         ),
-        const SliverToBoxAdapter(child: SizedBox(height: 24)),
+        const SliverToBoxAdapter(child: SizedBox(height: AppTheme.spaceXl)),
       ],
     );
   }
@@ -378,20 +394,20 @@ class _ItemPickerPageState extends State<ItemPickerPage> {
   SliverToBoxAdapter _header(String text, {Widget? trailing}) =>
       SliverToBoxAdapter(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+          padding: const EdgeInsets.fromLTRB(
+            AppTheme.spaceLg,
+            AppTheme.spaceSm,
+            AppTheme.spaceSm,
+            0,
+          ),
           child: SizedBox(
-            height: 36,
+            height: AppTheme.badgeSm + AppTheme.spaceSm,
             child: Row(
               children: [
                 Expanded(
                   child: Text(
                     text,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.6,
-                      color: AppTheme.textColorSecondary,
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),
                 ?trailing,
@@ -407,23 +423,19 @@ class _ItemPickerPageState extends State<ItemPickerPage> {
       onTap: () => _toggle(e.row),
       child: Container(
         height: _rowHeight,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: AppTheme.spaceLg),
         decoration: BoxDecoration(
-          color: isSelected
-              ? AppTheme.secondaryContainer.withValues(alpha: 0.35)
-              : null,
+          color: isSelected ? AppTheme.secondaryContainer : null,
           border: const Border(bottom: BorderSide(color: AppTheme.borderColor)),
         ),
         child: Row(
           children: [
             Icon(
               isSelected ? Icons.check_circle : Icons.circle_outlined,
-              size: 22,
-              color: isSelected
-                  ? AppTheme.secondaryColor
-                  : AppTheme.textColorSecondary.withValues(alpha: 0.6),
+              size: AppTheme.iconLg,
+              color: isSelected ? AppTheme.primaryColor : AppTheme.greyColor,
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: AppTheme.spaceMd),
             Expanded(child: _highlighted(e)),
             if (e.length > 0)
               Text(
@@ -438,7 +450,7 @@ class _ItemPickerPageState extends State<ItemPickerPage> {
 
   /// The code with the typed part marked (peach background).
   Widget _highlighted(ItemEntry e) {
-    final base = Theme.of(context).textTheme.bodyLarge!.copyWith(fontSize: 15);
+    final base = Theme.of(context).textTheme.bodyLarge!;
     final q = _query.toLowerCase();
     final i = q.isEmpty ? -1 : e.lower.indexOf(q);
     if (i < 0) {
@@ -456,9 +468,10 @@ class _ItemPickerPageState extends State<ItemPickerPage> {
           TextSpan(text: e.code.substring(0, i)),
           TextSpan(
             text: e.code.substring(i, i + q.length),
+            // the typed part: light green background
             style: const TextStyle(
-              backgroundColor: AppTheme.secondaryContainer,
-              color: AppTheme.onSecondaryContainer,
+              backgroundColor: AppTheme.primaryContainer,
+              color: AppTheme.onPrimaryContainer,
               fontWeight: FontWeight.w600,
             ),
           ),

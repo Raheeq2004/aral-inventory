@@ -2,17 +2,18 @@ import 'package:aral_project/Admin/ReportsPage/report_filters.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
 
-/// How many rows the preview table shows on the main page / on the
-/// confirmation page.
+/// How many rows the preview table shows.
 const int kPreviewRows = 4;
-const int kConfirmPreviewRows = 10;
 
 // =====================================================================
-// THE PREVIEW  (file card + first rows of the file)
+// THE PREVIEW  (file name + the first rows of the file)
 // =====================================================================
 // This widget is SELF-CONTAINED: it only gets plain data (texts) and uses
-// nothing from the page. That is what makes it movable: put it in the main
-// page, in the confirmation page, or anywhere else, with no other change.
+// nothing from the page, so it can be placed anywhere.
+//
+// How the colours work (decision A of the app):
+//   • words like IN / OUT stay plain dark text,
+//   • ONLY a signed number is coloured: "+151" green, "−200" red.
 // =====================================================================
 class ReportPreview extends StatelessWidget {
   const ReportPreview({
@@ -22,7 +23,8 @@ class ReportPreview extends StatelessWidget {
     required this.headers,
     required this.rows,
     this.columnFlex,
-    this.cellColor,
+    this.numericColumns = const {},
+    this.signedColumn,
     this.emptyTitle = 'No transactions match.',
     this.emptyHint = 'Try a longer period or fewer filters.',
   });
@@ -37,11 +39,25 @@ class ReportPreview extends StatelessWidget {
   /// Relative width of each column (same length as [headers]).
   final List<double>? columnFlex;
 
-  /// Optional colour of one cell (e.g. IN = green, OUT = red).
-  final Color? Function(int column, String value)? cellColor;
+  /// Columns that hold numbers: aligned to the right.
+  final Set<int> numericColumns;
+
+  /// The column that holds signed numbers ("+151" / "−200"): coloured and
+  /// aligned to the right. `null` = no coloured column.
+  final int? signedColumn;
 
   final String emptyTitle;
   final String emptyHint;
+
+  /// "+151" -> green, "−200" -> red, anything else -> null (plain).
+  /// Both the real minus "−" and the hyphen "-" are understood.
+  static Color? _signColor(String value) {
+    if (value.startsWith('+')) return AppTheme.successColor;
+    if (value.startsWith('−') || value.startsWith('-')) {
+      return AppTheme.errorColor;
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -52,53 +68,45 @@ class ReportPreview extends StatelessWidget {
       color: AppTheme.surfaceColor,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppTheme.borderRadiusMd,
         side: const BorderSide(color: AppTheme.borderColor),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(AppTheme.spaceMd),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // ---- file card ----
+            // ---- file name + row count ----
             Row(
               children: [
                 const Icon(
                   Icons.description_outlined,
-                  size: 20,
-                  color: AppTheme.successColor,
+                  size: AppTheme.iconMd,
+                  color: AppTheme.primaryColor,
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: AppTheme.spaceSm),
                 Expanded(
                   child: Text(
                     fileName,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodyLarge?.copyWith(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: textTheme.labelLarge,
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: AppTheme.spaceSm),
                 Text(rowsText(totalRows), style: textTheme.bodySmall),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: AppTheme.spaceMd),
 
-            // ---- nothing matches (screen 13) ----
+            // ---- nothing matches ----
             if (totalRows == 0)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 18),
+                padding: const EdgeInsets.symmetric(vertical: AppTheme.spaceLg),
                 child: Column(
                   children: [
-                    Text(
-                      emptyTitle,
-                      style: textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
+                    Text(emptyTitle, style: textTheme.titleMedium),
+                    const SizedBox(height: AppTheme.spaceXs),
                     Text(
                       emptyHint,
                       textAlign: TextAlign.center,
@@ -110,7 +118,7 @@ class ReportPreview extends StatelessWidget {
             else ...[
               // ---- the table ----
               ClipRRect(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: AppTheme.borderRadiusSm,
                 child: Table(
                   columnWidths: {
                     for (var i = 0; i < headers.length; i++)
@@ -118,24 +126,36 @@ class ReportPreview extends StatelessWidget {
                   },
                   border: TableBorder.all(
                     color: AppTheme.borderColor,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: AppTheme.borderRadiusSm,
                   ),
                   children: [
-                    // header = BLUE (primaryContainer)
+                    // header = pale green
                     TableRow(
                       decoration: const BoxDecoration(
                         color: AppTheme.primaryContainer,
                       ),
                       children: [
-                        for (final h in headers)
-                          _cell(h, header: true, color: null),
+                        for (var c = 0; c < headers.length; c++)
+                          _cell(
+                            context,
+                            headers[c],
+                            header: true,
+                            alignEnd: _isNumeric(c),
+                          ),
                       ],
                     ),
                     for (final row in rows)
                       TableRow(
                         children: [
                           for (var c = 0; c < row.length; c++)
-                            _cell(row[c], color: cellColor?.call(c, row[c])),
+                            _cell(
+                              context,
+                              row[c],
+                              alignEnd: _isNumeric(c),
+                              color: c == signedColumn
+                                  ? _signColor(row[c])
+                                  : null,
+                            ),
                         ],
                       ),
                   ],
@@ -143,7 +163,7 @@ class ReportPreview extends StatelessWidget {
               ),
               if (more > 0)
                 Padding(
-                  padding: const EdgeInsets.only(top: 8),
+                  padding: const EdgeInsets.only(top: AppTheme.spaceSm),
                   child: Center(
                     child: Text(
                       '+ ${fmtCount(more)} more rows',
@@ -158,19 +178,29 @@ class ReportPreview extends StatelessWidget {
     );
   }
 
-  Widget _cell(String text, {bool header = false, Color? color}) {
+  bool _isNumeric(int column) =>
+      column == signedColumn || numericColumns.contains(column);
+
+  Widget _cell(
+    BuildContext context,
+    String text, {
+    bool header = false,
+    bool alignEnd = false,
+    Color? color,
+  }) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTheme.spaceSm,
+        vertical: AppTheme.spaceSm,
+      ),
       child: Text(
         text,
         maxLines: 1,
         softWrap: false,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 12.5,
-          fontWeight: header || color != null
-              ? FontWeight.w700
-              : FontWeight.w500,
+        textAlign: alignEnd ? TextAlign.end : TextAlign.start,
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+          fontWeight: header || color != null ? FontWeight.w600 : null,
           color: header
               ? AppTheme.onPrimaryContainer
               : (color ?? AppTheme.textColorPrimary),

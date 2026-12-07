@@ -1,30 +1,43 @@
 // =====================================================================
-// ARAL Inventory – A1 · Admin Dashboard (v2 "peach")
+// ARAL Inventory – A1 · Admin Dashboard (v3, "simple in / out")
 // =====================================================================
-//
-// Matches Figma: 🛡️ Admin App → "A1 · Dashboard v2 (sunrise)" and
-// "A1b · Dashboard – no scans today".
 //
 // What's on the page (top → bottom):
-//   1) Greeting      → "Good evening, Admin" + today's date
-//   2) Hero card     → peach gradient, "Transactions today" + last activity
-//   3) IN / OUT row  → two cards: pieces IN today, pieces OUT today
-//   4) Empty state   → only when there are no transactions today
-//   5) Recent        → the 5 NEWEST transactions (sorted by date)
+//   1) Greeting      "Good evening, Raheeq"
+//   2) Switch        Today · Week · Month   (+ the dates it covers)
+//   3) Three numbers +151 in · −20 out · +131 net   (only the signs are
+//                    coloured: green / red, see SignedQuantity)
+//   4) Chart         dark bar = IN, light bar = OUT, latest one highlighted
+//   5) Recent        the 3 newest transactions → tap one to open it
 //
-// Fixes compared to the old version:
-//   • Recent is sorted newest-first (before: Firebase key order).
-//   • Reversals are NOT counted in today's numbers (see _countsForToday).
-//   • Dates are compared in LOCAL time (Jordan), not UTC.
-//   • Tapping a card opens Transactions already filtered (Today + IN/OUT).
-//   • "See all" clears old filters so it really shows all.
-//   • Pull down to refresh (reloads from Firebase).
+// The pages (Transactions, Reports, Staff) are in the bottom bar, and the
+// account items (Import items, Change password, Log out) are behind the
+// round letter at the top right. Both live in admin_routing.dart.
+//
+// What changed compared to v2 (the "peach" version):
+//   • No boxes: one calm surface, thin lines between rows.
+//   • The worker's NAME is shown, not the raw Firebase id.
+//   • Reversals (and the original they cancel) are NOT counted in the
+//     numbers or the chart (see dashboard_stats.dart).
+//   • A failed load shows a red-outlined note instead of looking like "0".
+//   • "Recent" no longer sorts the whole history: it picks the 3 newest.
+//   • "All warehouses" and the approvals message are gone (the Staff tab
+//     already has the yellow number).
 // =====================================================================
 
+import 'package:aral_project/Admin/DashboardPage/dashboard_demo_data.dart';
+import 'package:aral_project/Admin/DashboardPage/dashboard_stats.dart';
+import 'package:aral_project/Admin/DashboardPage/in_out_chart.dart';
+import 'package:aral_project/Admin/Models/staff_member.dart';
 import 'package:aral_project/Admin/Models/transactions_model.dart';
-import 'package:aral_project/Admin/components/transactions.dart';
+import 'package:aral_project/Admin/TransactionDetailPage/transaction_detail.dart';
 import 'package:aral_project/Admin/providers/filter_provider.dart';
+import 'package:aral_project/Admin/providers/staff_provider.dart';
 import 'package:aral_project/Admin/providers/transactions_repository.dart';
+import 'package:aral_project/Auth/staff_auth_service.dart';
+import 'package:aral_project/SharedComponents/direction_badge.dart';
+import 'package:aral_project/SharedComponents/signed_quantity.dart';
+import 'package:aral_project/SharedComponents/staged_reveal.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
 
@@ -33,68 +46,110 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
-// The filter values the filter sheet uses (filter_sheet.dart).
-// We must use the SAME text, or the chips/filters won't match.
-const String _kToday = 'Today';
-const String _kMovementIn = 'IN • received';
-const String _kMovementOut = 'OUT • issued';
-
-/// StatelessWidget: the page keeps no state of its own.
-/// All data comes from the TransactionData provider (via Consumer).
-class AdminDashboard extends StatelessWidget {
+/// StatefulWidget: this page REMEMBERS two things while it is open:
+///   • which period the admin picked (Today / Week / Month)
+///   • the opening animation (the parts that appear one after another)
+/// Everything else (the transactions) comes from the TransactionData provider.
+class AdminDashboard extends StatefulWidget {
   const AdminDashboard({super.key, this.onNavigateToTransactions});
 
   /// Given by AdminRouting: call it with 1 to switch to the Transactions tab.
   /// `Function(int)?` → a function that takes an int; `?` = may be null.
   final Function(int)? onNavigateToTransactions;
 
-  // -------------------------------------------------------------------
-  // Helpers (small functions used by build)
-  // -------------------------------------------------------------------
+  @override
+  State<AdminDashboard> createState() => _AdminDashboardState();
+}
 
-  /// true if [date] is today (in the phone's local time).
-  static bool _isToday(DateTime date) {
-    final d = date.toLocal(); // Firebase time may be UTC → convert first
-    final now = DateTime.now();
-    return d.year == now.year && d.month == now.month && d.day == now.day;
+class _AdminDashboardState extends State<AdminDashboard>
+    with SingleTickerProviderStateMixin {
+  // The opening lasts 1.3 s; each part says "I appear at millisecond X".
+  static const RevealTimeline _timeline = RevealTimeline(1300);
+
+  late final AnimationController _intro;
+
+  /// What the admin sees first. Change this one word to start on Today.
+  DashPeriod _period = DashPeriod.week;
+
+  bool _motionChecked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // `vsync: this` ties the animation to the screen refresh, so it stops
+    // when the page is not visible (saves battery).
+    _intro = AnimationController(vsync: this, duration: _timeline.duration)
+      ..forward();
+
+    // A loud reminder in the console while the fake data is on.
+    if (kDemoData) {
+      debugPrint(
+        '⚠️ DEMO DATA IS ON for the Dashboard '
+        '(dashboard_demo_data.dart → kDemoData). Turn it off after the demo.',
+      );
+    }
   }
 
-  /// Should this transaction count in TODAY's numbers?
-  /// A reversal (and the original it cancels) is not a real stock
-  /// movement: reversing "OUT 150" adds "IN 150", and counting it would
-  /// show 150 pieces IN that never arrived. So we skip both.
-  // static bool _countsForToday(TransactionModel tx) =>
-  //     !tx.isReversal && !tx.reversed;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The phone's "reduce motion" setting: show everything at once.
+    if (!_motionChecked && MediaQuery.disableAnimationsOf(context)) {
+      _motionChecked = true;
+      _intro.value = 1;
+    }
+  }
+
+  @override
+  void dispose() {
+    _intro.dispose(); // always free a controller, or it leaks
+    super.dispose();
+  }
+
+  // -------------------------------------------------------------------
+  // Helpers
+  // -------------------------------------------------------------------
 
   /// "Good morning / afternoon / evening" depending on the hour.
   static String _greeting() {
-    final hour = DateTime.now().hour; // 0..23
+    final int hour = DateTime.now().hour; // 0..23
     if (hour < 12) return 'Good morning';
     if (hour < 17) return 'Good afternoon';
     return 'Good evening';
   }
 
-  /// Opens the Transactions tab with filters already applied.
-  /// The filters live in TWO providers:
+  /// "Sara M." from a staff account (first name + the initial of the last).
+  static String _shortName(StaffMember m) {
+    final String first = m.firstName.trim();
+    final String last = m.lastName.trim();
+    return last.isEmpty ? first : '$first ${last[0].toUpperCase()}.';
+  }
+
+  /// "See all": opens the Transactions tab with NO filters.
+  /// The filters live in TWO providers, so we clear both:
   ///   • TransactionFilterProvider → what the chips / sheet SHOW
   ///   • TransactionData           → what the list actually FILTERS
-  /// so we update both, then switch tab.
-  void _openTransactions(
-    BuildContext context, {
-    String? date,
-    String? movement,
-  }) {
+  void _openAllTransactions(BuildContext context) {
     // context.read = get the provider ONCE (no rebuild on changes).
     // Right choice inside onTap / onPressed.
-    final filters = context.read<TransactionFilterProvider>();
-    filters.resetAll(); // start clean (setDate/setMovement TOGGLE values)
-    if (date != null) filters.setDate(date);
-    if (movement != null) filters.setMovement(movement);
-
-    context.read<TransactionData>().setFilters(date: date, movement: movement);
+    context.read<TransactionFilterProvider>().resetAll();
+    context.read<TransactionData>().setFilters(); // all null = no filters
 
     // `?.call(1)` = call the function only if it's not null.
-    onNavigateToTransactions?.call(1);
+    widget.onNavigateToTransactions?.call(1);
+  }
+
+  /// One entry of the "reveal" animation: appears at [startMs] and rises
+  /// a little while fading in.
+  Widget _reveal(int startMs, Widget child) {
+    return StagedReveal.ms(
+      animation: _intro,
+      timeline: _timeline,
+      startMs: startMs,
+      durationMs: 600,
+      rise: AppTheme.spaceMd,
+      child: child,
+    );
   }
 
   // -------------------------------------------------------------------
@@ -102,160 +157,175 @@ class AdminDashboard extends StatelessWidget {
   // -------------------------------------------------------------------
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final textTheme = theme.textTheme;
+    final TextTheme text = Theme.of(context).textTheme;
 
     // Consumer rebuilds ONLY this part when TransactionData calls
     // notifyListeners() (after loading, editing, reversing…).
     return Consumer<TransactionData>(
       builder: (context, data, child) {
-        final all = data.transactionDataList;
+        // Staff names, so a row says "Sara M." and not a long Firebase id.
+        // `watch` = rebuild when the staff list changes (rare).
+        final StaffProvider staff = context.watch<StaffProvider>();
 
-        // First load: nothing yet → show a spinner instead of zeros.
-        if (data.isLoading && all.isEmpty) {
+        // First load: nothing yet → a spinner instead of fake zeros.
+        if (data.isLoading && data.transactionDataList.isEmpty && !kDemoData) {
           return const Center(child: CircularProgressIndicator());
         }
 
-        // ---- Today's numbers ------------------------------------------
-        // where = keep only the items that match the test.
-        // Count ALL of today's transactions (reversals included),
-        // so the cards always match the Transactions list (Today filter).
-        final today = all.where((tx) => _isToday(tx.timestamp)).toList();
+        // TEMPORARY (demo): real transactions + invented ones.
+        // When kDemoData is false this is simply the real list.
+        final List<TransactionModel> all = withDemoData(
+          data.transactionDataList,
+          workerIds: [for (final StaffMember m in staff.approved) m.id],
+        );
 
-        // fold = walk the list and build ONE value (here: a sum).
-        //   start at 0, then for each tx: sum + tx.quantity
-        final piecesIn = today
-            .where((tx) => tx.direction.toUpperCase() == 'IN')
-            .fold<int>(0, (sum, tx) => sum + tx.quantity);
-        final piecesOut = today
-            .where((tx) => tx.direction.toUpperCase() == 'OUT')
-            .fold<int>(0, (sum, tx) => sum + tx.quantity);
+        // ---- everything the page shows, worked out once per rebuild ---
+        final DashSummary summary = DashSummary.build(all, _period);
+        final List<TransactionModel> recent = newestTransactions(all, 3);
 
-        // Last activity today = the newest of today's transactions.
-        // reduce = compare items two by two and keep one (the newest).
-        final TransactionModel? last = today.isEmpty
-            ? null
-            : today.reduce((a, b) => a.timestamp.isAfter(b.timestamp) ? a : b);
-        final lastLine = last == null
-            ? 'No scans yet today'
-            : 'Last: ${DateFormat('HH:mm').format(last.timestamp.toLocal())}'
-                  ' by ${last.stockKeeperId} • ${last.itemCode} (${last.quantity})';
+        final Map<String, String> names = {
+          // names of the invented workers (only used by the demo data)
+          if (kDemoData) ...kDemoWorkerNames,
+          for (final StaffMember m in staff.approved) m.id: _shortName(m),
+        };
+        final String? myUid = context.read<StaffAuthService>().currentUser?.uid;
+        String workerOf(TransactionModel tx) =>
+            names[tx.stockKeeperId] ??
+            (tx.stockKeeperId == myUid
+                ? 'You'
+                : (staff.isLoading ? '' : 'Unknown'));
 
-        // ---- Recent: 5 newest, ALL transactions (reversals included) ----
-        // [...all] = a COPY, so we don't reorder the provider's list.
-        // `..sort(...)` (cascade) sorts the copy and returns the copy itself,
-        // so we can continue with .take(5).
-        // b.compareTo(a) → descending → newest first.
-        final recent = ([
-          ...all,
-        ]..sort((a, b) => b.timestamp.compareTo(a.timestamp))).take(5).toList();
+        // The admin's first name (saved on the account at sign-up).
+        final String saved =
+            (context.read<StaffAuthService>().currentUser?.displayName ?? '')
+                .trim();
+        final String firstName = saved.isEmpty ? 'Admin' : saved.split(' ').first;
 
-        // RefreshIndicator = pull down to reload. onRefresh must return a
-        // Future → getTransactions() is async, so it fits.
+        // RefreshIndicator = pull down to reload. It needs a scrollable
+        // child, so the page is a ListView.
         return RefreshIndicator(
           onRefresh: data.getTransactions,
-          child: SingleChildScrollView(
-            // Always scrollable, even when the content is short,
-            // otherwise pull-to-refresh can't be triggered.
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // 1) Greeting ------------------------------------------
-                Text(
-                  '${_greeting()}, Admin',
-                  style: textTheme.displaySmall?.copyWith(fontSize: 22),
+          color: AppTheme.primaryColor,
+          // On a tablet the page stays a comfortable width, centred.
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: ListView(
+                // Always scrollable, even when short, so pull-to-refresh works.
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(
+                  AppTheme.spaceLg,
+                  AppTheme.spaceLg,
+                  AppTheme.spaceLg,
+                  AppTheme.space2xl,
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  '${DateFormat('EEEE, d MMMM y').format(DateTime.now())}'
-                  ' • All warehouses',
-                  style: textTheme.bodySmall,
-                ),
-                const SizedBox(height: 16),
-
-                // 2) Hero card -----------------------------------------
-                _HeroCard(
-                  count: today.length,
-                  subtitle: lastLine,
-                  onTap: () => _openTransactions(context, date: _kToday),
-                ),
-                const SizedBox(height: 12),
-
-                // 3) IN / OUT row --------------------------------------
-                // Expanded = each card takes an equal share of the width.
-                Row(
-                  children: [
-                    Expanded(
-                      child: _StatCard(
-                        icon: Icons.arrow_downward_rounded,
-                        value: piecesIn,
-                        label: 'Items IN today',
-                        color: AppTheme.successColor,
-                        onTap: () => _openTransactions(
-                          context,
-                          date: _kToday,
-                          movement: _kMovementIn,
-                        ),
-                      ),
+                children: [
+                  // 1) Greeting ------------------------------------------
+                  _reveal(
+                    0,
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${_greeting()},', style: text.bodyMedium),
+                        Text(firstName, style: text.headlineMedium),
+                      ],
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _StatCard(
-                        icon: Icons.arrow_upward_rounded,
-                        value: piecesOut,
-                        label: 'Items OUT today',
-                        color: theme.colorScheme.error,
-                        onTap: () => _openTransactions(
-                          context,
-                          date: _kToday,
-                          movement: _kMovementOut,
-                        ),
-                      ),
-                    ),
+                  ),
+
+                  // A failed load must NOT look like "no transactions".
+                  if (data.loadFailed && !kDemoData) ...[
+                    const SizedBox(height: AppTheme.spaceLg),
+                    const _LoadFailedNote(),
                   ],
-                ),
 
-                // 4) Empty state (collection-if: only added when true) --
-                if (today.isEmpty) ...[
-                  const SizedBox(height: 16),
-                  const _EmptyToday(),
+                  // 2) Today · Week · Month ------------------------------
+                  const SizedBox(height: AppTheme.spaceXl),
+                  _reveal(
+                    120,
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _PeriodSwitch(
+                          selected: _period,
+                          // setState = "something I remember changed:
+                          // redraw me".
+                          onChanged: (p) => setState(() => _period = p),
+                        ),
+                        const SizedBox(height: AppTheme.spaceSm),
+                        Text(summary.rangeLabel, style: text.bodySmall),
+                      ],
+                    ),
+                  ),
+
+                  // 3) in · out · net ------------------------------------
+                  const SizedBox(height: AppTheme.spaceLg),
+                  _reveal(220, _StatsRow(summary: summary)),
+
+                  // 4) Chart ---------------------------------------------
+                  const SizedBox(height: AppTheme.spaceLg),
+                  _reveal(
+                    320,
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        InOutChart(summary: summary),
+                        const SizedBox(height: AppTheme.spaceSm),
+                        const InOutLegend(),
+                        if (summary.isEmpty) ...[
+                          const SizedBox(height: AppTheme.spaceMd),
+                          // ONE quiet sentence (v2 said "nothing" 3 times).
+                          Text(
+                            _period == DashPeriod.today
+                                ? 'Quiet so far. The first scan of the day '
+                                      'shows up here.'
+                                : 'No movements in this period.',
+                            style: text.bodyMedium,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+
+                  // 5) Recent activity -----------------------------------
+                  const SizedBox(height: AppTheme.spaceXl),
+                  _reveal(
+                    480,
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text('Recent activity', style: text.titleLarge),
+                            TextButton(
+                              onPressed: () => _openAllTransactions(context),
+                              child: const Text('See all'),
+                            ),
+                          ],
+                        ),
+                        if (recent.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: AppTheme.spaceMd,
+                            ),
+                            child: Text(
+                              'No transactions yet.',
+                              style: text.bodyMedium,
+                            ),
+                          )
+                        else
+                          // The spread `...` puts the rows (and the thin
+                          // line before each one) straight into this Column.
+                          for (final TransactionModel tx in recent) ...[
+                            const Divider(height: 1),
+                            _RecentRow(tx: tx, worker: workerOf(tx)),
+                          ],
+                      ],
+                    ),
+                  ),
                 ],
-
-                // 5) Recent --------------------------------------------
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Recent transactions',
-                        style: textTheme.titleMedium?.copyWith(
-                          color: AppTheme.textColorPrimary,
-                        ),
-                      ),
-                    ),
-                    TextButton(
-                      // No date/movement → resetAll only → shows ALL.
-                      onPressed: () => _openTransactions(context),
-                      child: const Text('See all'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                if (recent.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 24),
-                    child: Text(
-                      'No transactions yet',
-                      textAlign: TextAlign.center,
-                      style: textTheme.bodyMedium,
-                    ),
-                  )
-                else
-                  // `...` (spread) puts every card of the list into children.
-                  ...recent.map((tx) => TransactionsCard(tx)),
-              ],
+              ),
             ),
           ),
         );
@@ -265,253 +335,287 @@ class AdminDashboard extends StatelessWidget {
 }
 
 // =====================================================================
-// Hero card: peach gradient + "Transactions today"
+// Small private widgets (only used by this page, so they live here)
 // =====================================================================
-class _HeroCard extends StatelessWidget {
-  const _HeroCard({
-    required this.count,
-    required this.subtitle,
-    required this.onTap,
-  });
 
-  final int count;
-  final String subtitle;
-  final VoidCallback onTap; // VoidCallback = a function with no args/result
+/// Today · Week · Month: a grey pill track with a dark pill on the choice.
+class _PeriodSwitch extends StatelessWidget {
+  const _PeriodSwitch({required this.selected, required this.onChanged});
+
+  final DashPeriod selected;
+  final ValueChanged<DashPeriod> onChanged;
+
+  static const Map<DashPeriod, String> _words = {
+    DashPeriod.today: 'Today',
+    DashPeriod.week: 'Week',
+    DashPeriod.month: 'Month',
+  };
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    // Dark brown text: the peach is light, so white text would be hard
-    // to read (design-system note on peachGradient in Figma).
-    final onPeach = scheme.onSecondaryContainer;
-    final radius = BorderRadius.circular(20);
+    final TextStyle? label = Theme.of(context).textTheme.labelLarge;
+    final bool still = MediaQuery.disableAnimationsOf(context);
 
-    // DecoratedBox draws the soft orange shadow OUTSIDE the card.
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFFF39966).withValues(alpha: 0.22),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: const BoxDecoration(
+        color: AppTheme.graphite100,
+        borderRadius: AppTheme.borderRadiusFull,
       ),
-      // Material + Ink + InkWell = a tappable box with the ripple effect
-      // drawn ON TOP of the gradient (a plain Container would hide it).
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: radius,
-        clipBehavior: Clip.antiAlias, // cut the circles at the round corners
-        child: Ink(
-          decoration: const BoxDecoration(gradient: AppTheme.peachGradient),
-          child: InkWell(
-            onTap: onTap,
-            // Stack = widgets on top of each other.
-            // The Padding (not Positioned) gives the Stack its size;
-            // the Positioned circles are placed relative to it.
-            child: Stack(
-              children: [
-                const Positioned(
-                  right: -40,
-                  top: -60,
-                  child: _DecorCircle(size: 150, opacity: 0.35),
-                ),
-                const Positioned(
-                  right: 20,
-                  bottom: -40,
-                  child: _DecorCircle(size: 80, opacity: 0.30),
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Transactions today',
-                              style: TextStyle(fontSize: 14, color: onPeach),
-                            ),
-                            Text(
-                              '$count',
-                              style: TextStyle(
-                                fontSize: 36,
-                                height: 1.2,
-                                fontWeight: FontWeight.w500,
-                                color: onPeach,
-                              ),
-                            ),
-                            Text(
-                              subtitle,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: onPeach,
-                              ),
-                            ),
-                          ],
-                        ),
+      child: Row(
+        children: [
+          for (final DashPeriod p in DashPeriod.values)
+            // Expanded = the three choices share the width equally.
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: p == selected,
+                label: _words[p],
+                excludeSemantics: true,
+                child: InkWell(
+                  onTap: () => onChanged(p),
+                  borderRadius: AppTheme.borderRadiusFull,
+                  child: AnimatedContainer(
+                    duration: still ? Duration.zero : AppTheme.durBase,
+                    curve: AppTheme.easeMove,
+                    // 38 + the 3 px frame twice = 44 px: a comfortable touch.
+                    height: 38,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: p == selected
+                          ? AppTheme.textColorPrimary
+                          : Colors.transparent,
+                      borderRadius: AppTheme.borderRadiusFull,
+                    ),
+                    child: Text(
+                      _words[p]!,
+                      style: label?.copyWith(
+                        color: p == selected
+                            ? AppTheme.surfaceColor
+                            : AppTheme.textColorSecondary,
                       ),
-                      // White circle with the orange list icon.
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.format_list_bulleted_rounded,
-                          color: scheme.secondary, // burnt orange
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// +151 in  |  −20 out  |  +131 net  (one row, thin lines between).
+class _StatsRow extends StatelessWidget {
+  const _StatsRow({required this.summary});
+
+  final DashSummary summary;
+
+  /// A signed number, or a plain grey "0" when there is nothing to sign.
+  Widget _value(BuildContext context, String direction, int quantity) {
+    final TextStyle big = Theme.of(context).textTheme.displaySmall!;
+    if (quantity == 0) {
+      return Text(
+        '0',
+        style: big.copyWith(
+          fontWeight: FontWeight.bold,
+          color: AppTheme.textColorSecondary,
         ),
-      ),
+      );
+    }
+    return SignedQuantity(
+      direction: direction,
+      quantity: quantity,
+      style: big,
     );
   }
-}
-
-/// A see-through white circle used as decoration on the hero card.
-class _DecorCircle extends StatelessWidget {
-  const _DecorCircle({required this.size, required this.opacity});
-  final double size;
-  final double opacity;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: opacity),
-        shape: BoxShape.circle,
-      ),
-    );
-  }
-}
+    final TextStyle? small = Theme.of(context).textTheme.bodySmall;
 
-// =====================================================================
-// IN / OUT card
-// =====================================================================
-class _StatCard extends StatelessWidget {
-  const _StatCard({
-    required this.icon,
-    required this.value,
-    required this.label,
-    required this.color,
-    required this.onTap,
-  });
+    // net can be negative: then it is shown as an OUT-style "−" number.
+    final int net = summary.net;
+    final String netDirection = net >= 0 ? 'IN' : 'OUT';
+    final int netAmount = net.abs();
 
-  final IconData icon;
-  final int value;
-  final String label;
-  final Color color; // green for IN, red for OUT
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    // Card uses cardTheme from theme.dart (white, thin border, radius 12).
-    // margin: zero → the Row controls the spacing, not the Card.
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias, // ripple stays inside the corners
-      child: InkWell(
-        onTap: onTap,
+    Widget cell(Widget value, String word, {bool first = false}) {
+      return Expanded(
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.only(left: first ? 0 : AppTheme.spaceLg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  // Same soft circle style as the transaction list icons.
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.15),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(icon, size: 20, color: color),
-                  ),
-                  const Spacer(), // pushes the chevron to the right
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: AppTheme.textColorSecondary,
-                  ),
-                ],
+              // FittedBox = shrink the number a little instead of overflowing
+              // when it gets long (e.g. "+12,345" on a small phone).
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: value,
               ),
-              const SizedBox(height: 12),
-              Text(
-                '$value',
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w500,
-                  color: color,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(label, style: textTheme.bodySmall),
+              Text(word, style: small),
             ],
           ),
+        ),
+      );
+    }
+
+    Widget line() => Container(
+      width: 1,
+      height: AppTheme.controlHeight - AppTheme.spaceXs,
+      color: AppTheme.borderColor,
+    );
+
+    // `Semantics(container: true...)`: read as one sentence by TalkBack.
+    return Semantics(
+      container: true,
+      label:
+          'In ${summary.inTotal}, out ${summary.outTotal}, '
+          'net $net',
+      excludeSemantics: true,
+      child: Row(
+        children: [
+          cell(_value(context, 'IN', summary.inTotal), 'in', first: true),
+          line(),
+          cell(_value(context, 'OUT', summary.outTotal), 'out'),
+          line(),
+          cell(_value(context, netDirection, netAmount), 'net'),
+        ],
+      ),
+    );
+  }
+}
+
+/// One line of "Recent activity".
+class _RecentRow extends StatelessWidget {
+  const _RecentRow({required this.tx, required this.worker});
+
+  final TransactionModel tx;
+
+  /// "Sara M." (can be empty while the staff list is still loading).
+  final String worker;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme text = Theme.of(context).textTheme;
+    final DateTime when = tx.timestamp.toLocal();
+    final DateTime now = DateTime.now();
+    final bool isToday =
+        when.year == now.year && when.month == now.month && when.day == now.day;
+
+    final String direction = tx.direction.toUpperCase();
+    final String title = tx.itemCode.isNotEmpty
+        ? tx.itemCode
+        : (tx.itemName.isNotEmpty ? tx.itemName : 'Unknown item');
+
+    // "Shelf B3 · Sara M. · Reversed": only the parts that exist.
+    final String subtitle = [
+      if (tx.locationCode.isNotEmpty) tx.locationCode,
+      if (worker.isNotEmpty) worker,
+      if (tx.reversed)
+        'Reversed'
+      else if (tx.isReversal)
+        'Reversal',
+    ].join(' · ');
+
+    return InkWell(
+      // A demo row is not a real transaction: tapping does nothing
+      // (`onTap: null` also removes the ripple).
+      onTap: isDemoTransaction(tx)
+          ? null
+          : () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => TransactionDetailPage(transaction: tx),
+              ),
+            ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppTheme.spaceMd),
+        child: Row(
+          children: [
+            DirectionBadge(direction: direction, size: AppTheme.badgeSm),
+            const SizedBox(width: AppTheme.spaceMd),
+            // Expanded + ellipsis: a long item name is cut with "…" and never
+            // pushes the quantity off the screen.
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: text.titleMedium,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (subtitle.isNotEmpty)
+                    Text(
+                      subtitle,
+                      style: text.bodySmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppTheme.spaceMd),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                SignedQuantity(
+                  direction: direction,
+                  quantity: tx.quantity,
+                  reversed: tx.reversed,
+                  style: text.titleMedium,
+                ),
+                Text(
+                  // Today → the time; older → the date.
+                  isToday
+                      ? DateFormat('HH:mm').format(when)
+                      : DateFormat('d MMM').format(when),
+                  style: text.bodySmall,
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-// =====================================================================
-// Empty state: no transactions today
-// =====================================================================
-class _EmptyToday extends StatelessWidget {
-  const _EmptyToday();
+/// Shown when the download failed: red OUTLINE + icon + dark text
+/// (errors are never a solid red block, see theme.dart).
+class _LoadFailedNote extends StatelessWidget {
+  const _LoadFailedNote();
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+      padding: const EdgeInsets.all(AppTheme.spaceMd),
       decoration: BoxDecoration(
         color: AppTheme.surfaceColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.borderColor),
+        borderRadius: AppTheme.borderRadiusMd,
+        border: Border.all(
+          color: AppTheme.errorColor,
+          width: AppTheme.borderMedium,
+        ),
       ),
-      child: Column(
+      child: Row(
         children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: const BoxDecoration(
-              color: AppTheme.backgroundColor,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.qr_code_scanner_rounded,
-              color: AppTheme.textColorSecondary,
-            ),
+          const Icon(
+            Icons.error_outline_rounded,
+            size: AppTheme.iconMd,
+            color: AppTheme.errorColor,
           ),
-          const SizedBox(height: 8),
-          Text(
-            'No transactions yet today',
-            style: textTheme.titleSmall?.copyWith(
-              color: AppTheme.textColorPrimary,
+          const SizedBox(width: AppTheme.spaceMd),
+          Expanded(
+            child: Text(
+              'Couldn\'t load the latest transactions. '
+              'Pull down to try again.',
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: AppTheme.textColorPrimary,
+              ),
             ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'Scans from workers will appear here',
-            style: textTheme.bodySmall,
           ),
         ],
       ),

@@ -13,16 +13,22 @@ import 'package:provider/provider.dart';
 //   WORKER (isAdmin: false)          ADMIN (isAdmin: true)
 //   ───────────────────────          ──────────────────────
 //   header: name + "Stock keeper"    header: name + "Administrator"
-//   MY PHONE   · Pending sync        INVENTORY  · Import items
-//   ACCOUNT    · Change password     ACCOUNT    · Change password
-//   Log out                          Log out
+//   Pending sync                     Import items
+//   ─────────────                    ─────────────
+//   Change password                  Change password
+//   [ Log out ]                      [ Log out ]
 //
 // "Pending sync" is only for workers: it counts the scans waiting on THIS
 // phone, and an admin does not scan. "Import items" is only for the admin.
 //
-// DESIGN (v2): the header is one of the few "brand moments", so it gets the
-// dark-green gradient. Everything else is white with dark text. No colours
-// are written in this file: they all come from AppTheme.
+// DESIGN (v3):
+//   • the panel is plain white (the theme's drawer tint is switched off);
+//   • the header is the one "brand moment" (dark-green gradient), compact;
+//   • every row looks the same: light-green icon square · title · arrow.
+//     No subtitles and no section captions, so nothing is uneven;
+//   • Log out is a red-outline button pinned at the bottom, away from the
+//     other rows, so it is hard to tap by accident.
+// No colours are written in this file: they all come from AppTheme.
 // ─────────────────────────────────────────────────────────────────────────
 class EndDrawerMenu extends StatelessWidget {
   const EndDrawerMenu({
@@ -41,6 +47,55 @@ class EndDrawerMenu extends StatelessWidget {
   /// file does not need to know the Admin pages. null → the row is hidden.
   final VoidCallback? onOpenImport;
 
+  // ───────────────────────── actions ─────────────────────────
+
+  void _openImport(BuildContext context) {
+    Navigator.of(context).pop(); // close the drawer first
+    onOpenImport!();
+  }
+
+  void _openPendingSync(BuildContext context) {
+    final navigator = Navigator.of(context);
+    navigator.pop(); // close the drawer first
+    navigator.push(MaterialPageRoute(builder: (_) => const PendingSyncPage()));
+  }
+
+  void _openChangePassword(BuildContext context, StaffAuthService auth) {
+    final rootContext = Navigator.of(context, rootNavigator: true).context;
+    Navigator.of(context).pop(); // close the drawer first
+    showDialog<void>(
+      context: rootContext,
+      builder: (_) => _ChangePasswordDialog(auth: auth),
+    );
+  }
+
+  Future<void> _logOut(BuildContext context, StaffAuthService auth) async {
+    // Everything below is taken BEFORE the first `await`: afterwards the
+    // drawer (and its context) may already be gone.
+    final rootNavigator = Navigator.of(context, rootNavigator: true);
+    final drawerNavigator = Navigator.of(context);
+    final rootContext = rootNavigator.context;
+
+    if (drawerNavigator.canPop()) drawerNavigator.pop();
+
+    try {
+      await auth.signOut();
+      rootNavigator.popUntil((route) => route.isFirst);
+    } catch (_) {
+      // The toast is shown after an `await`, so first check the screen is
+      // still there.
+      if (rootContext.mounted) {
+        showAppSnackBar(
+          rootContext,
+          'Could not log out. Try again.',
+          isError: true,
+        );
+      }
+    }
+  }
+
+  // ───────────────────────── the menu ─────────────────────────
+
   @override
   Widget build(BuildContext context) {
     final auth =
@@ -55,10 +110,14 @@ class EndDrawerMenu extends StatelessWidget {
         : (isAdmin ? 'Admin' : 'Stock keeper');
 
     return Drawer(
-      // NOTE: no SafeArea around everything any more. The gradient header
-      // must reach the very top of the screen (behind the status bar), so the
-      // header adds the top gap itself, and only the Log out row is wrapped
-      // in a SafeArea at the bottom.
+      // Plain white: without these two lines Material 3 tints the drawer
+      // grey-green.
+      backgroundColor: AppTheme.surfaceColor,
+      surfaceTintColor: Colors.transparent,
+      // NOTE: no SafeArea around everything. The gradient header must reach
+      // the very top of the screen (behind the status bar), so the header
+      // adds the top gap itself, and only the Log out button is wrapped in a
+      // SafeArea at the bottom.
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -68,27 +127,23 @@ class EndDrawerMenu extends StatelessWidget {
           // of room, and "Log out" stays pinned at the bottom.
           Expanded(
             child: ListView(
-              padding: EdgeInsets.zero,
+              padding: const EdgeInsets.all(AppTheme.spaceMd),
               children: [
-                if (isAdmin && onOpenImport != null) ...[
-                  const _SectionLabel('INVENTORY'),
-                  ListTile(
-                    leading: const Icon(Icons.table_chart_outlined),
-                    title: const Text('Import items'),
-                    subtitle: const Text('Add from Excel · print QR labels'),
-                    onTap: () {
-                      Navigator.of(context).pop(); // close the drawer first
-                      onOpenImport!();
-                    },
+                // ── group 1: what this role does in the app ──
+                if (isAdmin && onOpenImport != null)
+                  _MenuRow(
+                    icon: Icons.table_chart_outlined,
+                    title: 'Import items',
+                    onTap: () => _openImport(context),
                   ),
-                ],
-                if (!isAdmin) ...[
-                  const _SectionLabel('MY PHONE'),
-                  ListTile(
-                    leading: const Icon(Icons.sync_rounded),
-                    title: const Text('Pending sync'),
-                    // number of transactions still waiting on this phone
-                    trailing: Builder(
+                if (!isAdmin)
+                  _MenuRow(
+                    icon: Icons.sync_rounded,
+                    title: 'Pending sync',
+                    // Number of transactions still waiting on this phone.
+                    // `Builder` gives a small context of its own, so only
+                    // this badge redraws when the number changes.
+                    badge: Builder(
                       builder: (context) {
                         final n = context
                             .watch<PendingSyncProvider>()
@@ -103,76 +158,127 @@ class EndDrawerMenu extends StatelessWidget {
                               );
                       },
                     ),
-                    onTap: () {
-                      final navigator = Navigator.of(context);
-                      navigator.pop(); // close the drawer first
-                      navigator.push(
-                        MaterialPageRoute(
-                          builder: (_) => const PendingSyncPage(),
-                        ),
-                      );
-                    },
+                    onTap: () => _openPendingSync(context),
                   ),
-                ],
-                const _SectionLabel('ACCOUNT'),
-                ListTile(
-                  leading: const Icon(Icons.lock_reset_rounded),
-                  title: const Text('Change password'),
-                  onTap: () {
-                    final rootContext = Navigator.of(
-                      context,
-                      rootNavigator: true,
-                    ).context;
-                    Navigator.of(context).pop(); // Close the drawer first
-                    showDialog<void>(
-                      context: rootContext,
-                      builder: (_) => _ChangePasswordDialog(auth: auth),
-                    );
-                  },
+
+                // a thin line between the two groups (replaces the captions)
+                const Divider(height: AppTheme.spaceLg),
+
+                // ── group 2: the account ──
+                _MenuRow(
+                  icon: Icons.lock_reset_rounded,
+                  title: 'Change password',
+                  onTap: () => _openChangePassword(context, auth),
                 ),
               ],
             ),
           ),
 
-          const Divider(height: 1),
-          // SafeArea(top: false) = keep the row above the phone's bottom
-          // gesture bar, but do not add a gap at the top.
-          SafeArea(
-            top: false,
-            child: ListTile(
-              // Log out is NOT red: red is kept for real errors and negative
-              // numbers. A normal action gets a normal dark look.
-              leading: const Icon(Icons.logout_rounded),
-              title: Text(
-                'Log out',
-                style: Theme.of(context).textTheme.titleMedium,
+          // Log out: pinned at the bottom, under a thin line.
+          DecoratedBox(
+            decoration: const BoxDecoration(
+              border: Border(top: BorderSide(color: AppTheme.borderColor)),
+            ),
+            // SafeArea(top: false) = keep the button above the phone's
+            // bottom gesture bar, but do not add a gap at the top.
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppTheme.spaceLg,
+                  AppTheme.spaceMd,
+                  AppTheme.spaceLg,
+                  AppTheme.spaceLg,
+                ),
+                child: SizedBox(
+                  height: AppTheme.controlHeight,
+                  // Red outline + red icon + red word: it is a "leave"
+                  // action, so it is the only red thing in the menu.
+                  child: OutlinedButton.icon(
+                    onPressed: () => _logOut(context, auth),
+                    icon: const Icon(
+                      Icons.logout_rounded,
+                      size: AppTheme.iconMd,
+                    ),
+                    label: const Text('Log out'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.errorColor,
+                      side: const BorderSide(
+                        color: AppTheme.errorColor,
+                        width: AppTheme.borderMedium,
+                      ),
+                    ),
+                  ),
+                ),
               ),
-              onTap: () async {
-                final rootNavigator = Navigator.of(
-                  context,
-                  rootNavigator: true,
-                );
-                final drawerNavigator = Navigator.of(context);
-                final rootContext = rootNavigator.context;
-
-                if (drawerNavigator.canPop()) {
-                  drawerNavigator.pop();
-                }
-
-                try {
-                  await auth.signOut();
-                  rootNavigator.popUntil((route) => route.isFirst);
-                } catch (_) {
-                  showAppSnackBar(
-                    rootContext,
-                    'Could not log out. Try again.',
-                    isError: true,
-                  );
-                }
-              },
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// One row of the menu: light-green icon square · title · (badge) · arrow.
+/// All rows share this widget, so they always have the same height and look.
+class _MenuRow extends StatelessWidget {
+  const _MenuRow({
+    required this.icon,
+    required this.title,
+    required this.onTap,
+    this.badge,
+  });
+
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+
+  /// Optional small widget before the arrow (the "Pending sync" count).
+  final Widget? badge;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: AppTheme.borderRadiusMd, // the ripple follows the corners
+      onTap: onTap,
+      child: SizedBox(
+        height: AppTheme.controlHeight + AppTheme.spaceSm, // 56
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppTheme.spaceSm),
+          child: Row(
+            children: [
+              // The same light-green icon square as on the other pages.
+              Container(
+                width: AppTheme.iconLg + AppTheme.spaceMd, // 36
+                height: AppTheme.iconLg + AppTheme.spaceMd,
+                decoration: const BoxDecoration(
+                  color: AppTheme.secondaryContainer,
+                  borderRadius: AppTheme.borderRadiusMd,
+                ),
+                child: Icon(
+                  icon,
+                  size: AppTheme.iconMd,
+                  color: AppTheme.primaryColor,
+                ),
+              ),
+              const SizedBox(width: AppTheme.spaceMd),
+              Expanded(
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              if (badge != null) ...[
+                badge!,
+                const SizedBox(width: AppTheme.spaceSm),
+              ],
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: AppTheme.textColorSecondary,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -197,22 +303,23 @@ class _DrawerHeader extends StatelessWidget {
       // `MediaQuery.paddingOf(context).top` = height of the status bar, so
       // the content starts BELOW it while the gradient fills behind it.
       padding: EdgeInsets.fromLTRB(
-        AppTheme.spaceXl - 4,
-        MediaQuery.paddingOf(context).top + AppTheme.spaceXl,
-        AppTheme.spaceXl - 4,
-        AppTheme.spaceXl - 4,
+        AppTheme.spaceLg,
+        MediaQuery.paddingOf(context).top + AppTheme.spaceLg,
+        AppTheme.spaceLg,
+        AppTheme.spaceLg,
       ),
       child: Row(
         children: [
           CircleAvatar(
-            radius: AppTheme.spaceXl,
+            radius: AppTheme.badgeMd / 2,
             backgroundColor: AppTheme.surfaceColor,
             child: Text(
-              String.fromCharCode(name.runes.first).toUpperCase(), // first letter
+              String.fromCharCode(name.runes.first)
+                  .toUpperCase(), // first letter
               style: text.titleLarge,
             ),
           ),
-          const SizedBox(width: AppTheme.spaceLg),
+          const SizedBox(width: AppTheme.spaceMd),
           // Expanded: a long name ends with "..." instead of overflowing.
           Expanded(
             child: Column(
@@ -229,10 +336,10 @@ class _DrawerHeader extends StatelessWidget {
                 const SizedBox(height: AppTheme.spaceXs),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: AppTheme.spaceMd - 2,
+                    horizontal: AppTheme.spaceMd,
                     vertical: AppTheme.spaceXs / 2,
                   ),
-                  decoration: BoxDecoration(
+                  decoration: const BoxDecoration(
                     color: AppTheme.primaryContainer,
                     borderRadius: AppTheme.borderRadiusFull,
                   ),
@@ -248,32 +355,6 @@ class _DrawerHeader extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// The small grey group title: INVENTORY · MY PHONE · ACCOUNT.
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppTheme.spaceXl - 4,
-        AppTheme.spaceLg,
-        AppTheme.spaceXl - 4,
-        AppTheme.spaceXs,
-      ),
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          letterSpacing: 0.8,
-          fontWeight: FontWeight.w700,
-        ),
       ),
     );
   }
@@ -363,11 +444,13 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
       // context is gone once it is popped.
       final rootContext = Navigator.of(context, rootNavigator: true).context;
       Navigator.of(context).pop();
-      showAppSnackBar(
-        rootContext,
-        'Password updated successfully',
-        isSuccess: true,
-      );
+      if (rootContext.mounted) {
+        showAppSnackBar(
+          rootContext,
+          'Password updated successfully',
+          isSuccess: true,
+        );
+      }
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
       setState(() {

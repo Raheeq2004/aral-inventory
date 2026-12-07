@@ -18,6 +18,7 @@ class TransactionData extends ChangeNotifier {
 
   List<TransactionModel> transactionDataList = [];
   bool isLoading = false;
+  bool loadFailed = false;
 
   // Search and Filter states
   String _searchQuery = '';
@@ -147,6 +148,7 @@ class TransactionData extends ChangeNotifier {
 
   Future<void> getTransactions() async {
     isLoading = true;
+    loadFailed = false;
     notifyListeners();
     try {
       final snapshot = await FirebaseDatabase.instance
@@ -170,6 +172,7 @@ class TransactionData extends ChangeNotifier {
         );
       }
     } catch (e) {
+      loadFailed = true;
       debugPrint('DEBUG ERROR: Failed to fetch data: $e');
     } finally {
       isLoading = false;
