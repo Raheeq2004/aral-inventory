@@ -284,8 +284,8 @@ class _MenuRow extends StatelessWidget {
   }
 }
 
-/// Top of the menu: dark-green gradient, a round white avatar with the first
-/// letter, the name, and a small mint chip with the role.
+/// Top of the menu (AURORA): a pale mint gradient, a round white avatar with
+/// the first letter, the name, and a small white chip with the role.
 class _DrawerHeader extends StatelessWidget {
   const _DrawerHeader({required this.name, required this.isAdmin});
 
@@ -297,9 +297,12 @@ class _DrawerHeader extends StatelessWidget {
     final TextTheme text = Theme.of(context).textTheme;
 
     return Container(
-      // The gradient lives in the theme (brandGradient): one colour in three
-      // shades, dark at the top → lighter at the bottom.
-      decoration: const BoxDecoration(gradient: AppTheme.brandGradient),
+      // The gradient lives in the theme (tintGradient): the palest green,
+      // diagonal. A thin line under it separates it from the menu rows.
+      decoration: const BoxDecoration(
+        gradient: AppTheme.tintGradient,
+        border: Border(bottom: BorderSide(color: AppTheme.green100)),
+      ),
       // `MediaQuery.paddingOf(context).top` = height of the status bar, so
       // the content starts BELOW it while the gradient fills behind it.
       padding: EdgeInsets.fromLTRB(
@@ -313,6 +316,8 @@ class _DrawerHeader extends StatelessWidget {
           CircleAvatar(
             radius: AppTheme.badgeMd / 2,
             backgroundColor: AppTheme.surfaceColor,
+            // The letter's colour (dark green).
+            foregroundColor: AppTheme.onSecondaryContainer,
             child: Text(
               String.fromCharCode(name.runes.first)
                   .toUpperCase(), // first letter
@@ -329,9 +334,7 @@ class _DrawerHeader extends StatelessWidget {
                   name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: text.titleLarge?.copyWith(
-                    color: AppTheme.surfaceColor,
-                  ),
+                  style: text.titleLarge,
                 ),
                 const SizedBox(height: AppTheme.spaceXs),
                 Container(
@@ -339,15 +342,16 @@ class _DrawerHeader extends StatelessWidget {
                     horizontal: AppTheme.spaceMd,
                     vertical: AppTheme.spaceXs / 2,
                   ),
-                  decoration: const BoxDecoration(
-                    color: AppTheme.primaryContainer,
+                  decoration: BoxDecoration(
+                    color: AppTheme.surfaceColor,
                     borderRadius: AppTheme.borderRadiusFull,
+                    border: Border.all(color: AppTheme.primaryColor),
                   ),
                   child: Text(
                     isAdmin ? 'Administrator' : 'Stock keeper',
                     style: text.bodySmall?.copyWith(
                       fontWeight: FontWeight.w600,
-                      color: AppTheme.onPrimaryContainer,
+                      color: AppTheme.primaryColor,
                     ),
                   ),
                 ),

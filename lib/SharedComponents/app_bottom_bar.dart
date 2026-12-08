@@ -78,11 +78,18 @@ class AppBottomBar extends StatelessWidget {
           AppTheme.spaceMd,
           AppTheme.spaceSm,
         ),
-        // Material = the dark-green surface. `clipBehavior` cuts the touch
-        // ripples at the rounded corners.
+        // Material = the bar's surface. AURORA: WHITE with a thin line and a
+        // very soft shadow (it was dark green). `clipBehavior` cuts the
+        // touch ripples at the rounded corners. `shape` + `elevation`
+        // draw the line and the shadow; `shadowColor` keeps it gentle.
         child: Material(
-          color: AppTheme.green800,
-          borderRadius: AppTheme.borderRadiusLg,
+          color: AppTheme.surfaceColor,
+          elevation: 3,
+          shadowColor: AppTheme.graphite900.withValues(alpha: 0.12),
+          shape: RoundedRectangleBorder(
+            borderRadius: AppTheme.borderRadiusLg,
+            side: const BorderSide(color: AppTheme.borderColor),
+          ),
           clipBehavior: Clip.antiAlias,
           child: SizedBox(
             height: _barHeight,
@@ -149,10 +156,10 @@ class _BottomItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // On the green bubble: dark icon. On the dark-green bar: pale-green icon.
+    // On the green bubble: dark icon. On the white bar: grey icon.
     final Color iconInk = selected
         ? AppTheme.textColorPrimary
-        : AppTheme.green100;
+        : AppTheme.textColorSecondary;
 
     // The icon, with the yellow bubble on top when something waits.
     // TweenAnimationBuilder fades the icon colour from the old value to the
@@ -205,8 +212,8 @@ class _BottomItem extends StatelessWidget {
                     duration: speed,
                     style: Theme.of(context).textTheme.labelMedium!.copyWith(
                       color: selected
-                          ? AppTheme.surfaceColor
-                          : AppTheme.green100,
+                          ? AppTheme.textColorPrimary
+                          : AppTheme.textColorSecondary,
                       fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                     ),
                     child: Text(destination.label, maxLines: 1),

@@ -903,17 +903,25 @@ class _OperationsSwitch extends StatelessWidget {
                       vertical: AppTheme.spaceSm,
                     ),
                     alignment: Alignment.center,
+                    // AURORA: the chosen side is a MINT pill with a green
+                    // outline (same as the Dashboard switch), not black.
                     decoration: BoxDecoration(
                       color: o == value
-                          ? AppTheme.textColorPrimary
+                          ? AppTheme.primaryContainer
                           : Colors.transparent,
                       borderRadius: AppTheme.borderRadiusFull,
+                      border: o == value
+                          ? Border.all(
+                              color: AppTheme.primaryColor,
+                              width: AppTheme.borderMedium,
+                            )
+                          : null,
                     ),
                     child: Text(
                       _labels[o]!,
                       style: text.labelLarge?.copyWith(
                         color: o == value
-                            ? AppTheme.surfaceColor
+                            ? AppTheme.onSecondaryContainer
                             : AppTheme.textColorSecondary,
                       ),
                     ),
@@ -1068,12 +1076,15 @@ class _ErrorCard extends StatelessWidget {
                     ?.copyWith(color: AppTheme.textColorPrimary),
               ),
             ),
+            // The error card's button calls the function passed in
+            // (`onRetry`), NOT the page's `_resetAll`: `_resetAll` lives in
+            // the page's State class, so this separate widget cannot see it.
             TextButton(
-              onPressed: _resetAll,
+              onPressed: onRetry,
               style: TextButton.styleFrom(
                 foregroundColor: AppTheme.primaryColor,
               ),
-              child: const Text('Reset all'),
+              child: const Text('Try again'),
             ),
           ],
         ),

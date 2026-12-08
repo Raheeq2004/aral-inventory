@@ -10,7 +10,7 @@ import 'package:flutter/material.dart';
 // THE PIECES OF THE LOG IN / SIGN UP PAGES  ·  design "A"
 //
 //   ┌──────────────────────────┐
-//   │  dark green header       │  logo, ARAL INVENTORY, title, sentence
+//   │  bright mint header      │  logo, ARAL INVENTORY, title, sentence
 //   │   ╭──╮  Log in | Sign up │  a wave; the crest slides under the tab
 //   │──╯  ╰───────────────────│
 //   │  light page              │  fields, buttons, Google, footer link
@@ -23,7 +23,7 @@ import 'package:flutter/material.dart';
 enum AuthMode { login, signUp }
 
 abstract final class AuthLayout {
-  /// On wide screens the content is capped to this width; the dark header
+  /// On wide screens the content is capped to this width; the bright header
   /// background still spans the full width.
   static const double maxWidth = 480;
 }
@@ -74,14 +74,14 @@ class AuthReveal extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Header: ONE dark green surface with the logo, the title and a wavy edge
+// Header: ONE bright mint surface with the logo, the title and a wavy edge
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// The top of the page. It is a single surface:
-///   • a dark gradient (graphite at the top → deep green at the bottom),
-///     with a green glow behind the logo,
-///   • the logo, "ARAL INVENTORY", a title and a sentence,
-///   • a wavy bottom edge. The light page is "cut" into the dark surface by
+///   • a BRIGHT gradient (white at the top → pale mint at the bottom, the
+///     "Aurora" look), with a soft green glow behind the logo,
+///   • the logo, "ARAL INVENTORY", a title and a sentence (all DARK text),
+///   • a wavy bottom edge. The page colour is "cut" into the header by
 ///     that wave, so the gradient flows behind the tabs without any seam.
 ///
 /// If [progress] is given, the "Log in" and "Sign up" tabs sit on the wave and
@@ -131,7 +131,7 @@ class AuthHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // SafeArea keeps the words below the phone's status bar, while
-              // the dark colour above still reaches the top of the screen.
+              // the header colour above still reaches the top of the screen.
               SafeArea(
                 bottom: false,
                 child: Center(
@@ -152,10 +152,9 @@ class AuthHeader extends StatelessWidget {
                             intro: intro,
                             startMs: AuthTiming.logo,
                             rise: AppTheme.spaceLg,
-                            child: const AralLogo(
-                              size: _logoSize,
-                              stripeColor: AppTheme.surfaceColor,
-                            ),
+                            // The default stripe colour is graphite: right for
+                            // a bright background.
+                            child: const AralLogo(size: _logoSize),
                           ),
                           const SizedBox(width: AppTheme.spaceLg),
                           Expanded(
@@ -170,7 +169,7 @@ class AuthHeader extends StatelessWidget {
                                     style: text.labelSmall?.copyWith(
                                       fontWeight: FontWeight.w600,
                                       letterSpacing: 2,
-                                      color: AppTheme.green300,
+                                      color: AppTheme.primaryColor,
                                     ),
                                   ),
                                 ),
@@ -201,17 +200,10 @@ class AuthHeader extends StatelessWidget {
                                           title,
                                           style: text.titleLarge?.copyWith(
                                             fontWeight: FontWeight.w700,
-                                            color: AppTheme.surfaceColor,
                                           ),
                                         ),
                                         const SizedBox(height: 2),
-                                        Text(
-                                          subtitle,
-                                          style: text.bodySmall?.copyWith(
-                                            color: AppTheme.surfaceColor
-                                                .withValues(alpha: 0.72),
-                                          ),
-                                        ),
+                                        Text(subtitle, style: text.bodySmall),
                                       ],
                                     ),
                                   ),
@@ -254,11 +246,11 @@ class AuthHeader extends StatelessWidget {
                                       child: _TabLabel(
                                         label: 'Log in',
                                         selected: v < 0.5,
-                                        // dark on the light crest → white
-                                        // when the crest moves away
+                                        // dark on the crest → grey when
+                                        // the crest moves away
                                         color: Color.lerp(
-                                          AppTheme.graphite900,
-                                          AppTheme.surfaceColor,
+                                          AppTheme.textColorPrimary,
+                                          AppTheme.textColorSecondary,
                                           v,
                                         )!,
                                         onTap: () =>
@@ -270,8 +262,8 @@ class AuthHeader extends StatelessWidget {
                                         label: 'Sign up',
                                         selected: v >= 0.5,
                                         color: Color.lerp(
-                                          AppTheme.surfaceColor,
-                                          AppTheme.graphite900,
+                                          AppTheme.textColorSecondary,
+                                          AppTheme.textColorPrimary,
                                           v,
                                         )!,
                                         onTap: () => onModeSelected?.call(
@@ -297,7 +289,7 @@ class AuthHeader extends StatelessWidget {
   }
 }
 
-/// The header's background: graphite → deep green, a big green glow behind
+/// The header's background: white → pale mint, a big soft green glow behind
 /// the logo (top-left) and a smaller one under the tab that is NOT selected.
 /// The small glow slides across when the tab changes, together with the wave.
 class _HeaderBackground extends StatelessWidget {
@@ -305,19 +297,11 @@ class _HeaderBackground extends StatelessWidget {
 
   final Animation<double> progress;
 
-  /// The deep green at the bottom of the gradient (graphite + a bit of green).
-  static const Color _deepGreen = Color(0xFF0F2A22);
-
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [AppTheme.graphite900, _deepGreen],
-        ),
-      ),
+      // The gradient lives in the theme (auroraHeaderGradient).
+      decoration: const BoxDecoration(gradient: AppTheme.auroraHeaderGradient),
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -325,7 +309,7 @@ class _HeaderBackground extends StatelessWidget {
           Positioned(
             left: -70,
             top: -40,
-            child: const _Glow(size: 280, alpha: 0.38),
+            child: const _Glow(size: 280, alpha: 0.30),
           ),
           // Glow 2: centred on the bottom edge, following the wave.
           // LayoutBuilder tells us the width, so we can place it by hand.
@@ -346,7 +330,7 @@ class _HeaderBackground extends StatelessWidget {
                         Positioned(
                           left: box.maxWidth * t - size / 2,
                           bottom: -size / 2,
-                          child: const _Glow(size: size, alpha: 0.30),
+                          child: const _Glow(size: size, alpha: 0.26),
                         ),
                       ],
                     );
@@ -424,8 +408,8 @@ class _TabLabel extends StatelessWidget {
   }
 }
 
-/// Paints the wavy edge. What it draws is the LIGHT page below the wave (the
-/// dark gradient behind it shows through everywhere else), plus a thin green
+/// Paints the wavy edge. What it draws is the page colour below the wave (the
+/// bright gradient behind it shows through everywhere else), plus a thin green
 /// line with a soft glow along the edge.
 ///   p = 0 → the crest is under "Log in", p = 1 → under "Sign up",
 ///   and a small ripple travels along the edge while it moves.
@@ -928,7 +912,7 @@ class AuthPrimaryButton extends StatelessWidget {
   }
 }
 
-/// "Continue with Google": white pill with a dark outline.
+/// "Continue with Google": white pill with a grey outline.
 class AuthGoogleButton extends StatelessWidget {
   const AuthGoogleButton({
     super.key,
@@ -950,8 +934,9 @@ class AuthGoogleButton extends StatelessWidget {
         style: OutlinedButton.styleFrom(
           backgroundColor: AppTheme.surfaceColor,
           foregroundColor: AppTheme.textColorPrimary,
+          // AURORA: a soft grey outline (it was black).
           side: const BorderSide(
-            color: AppTheme.textColorPrimary,
+            color: AppTheme.greyColor,
             width: AppTheme.borderMedium,
           ),
           shape: const StadiumBorder(),

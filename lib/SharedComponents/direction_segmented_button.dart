@@ -3,8 +3,9 @@ import 'package:flutter/material.dart';
 
 /// The IN · Store / OUT · Withdraw switch.
 ///
-/// Decision A: no green / red. The selected side is solid dark with white
-/// text; the other side is white. The arrows (down = IN, up = OUT) match the
+/// AURORA: the selected side is tinted with the colour of its direction:
+/// IN = soft green with green text, OUT = soft red with red text. The other
+/// side is white with grey text. The arrows (down = IN, up = OUT) match the
 /// DirectionBadge, so the whole app speaks one visual language.
 class DirectionSegmentedButton extends StatelessWidget {
   final String value; // 'IN' or 'OUT'
@@ -18,6 +19,13 @@ class DirectionSegmentedButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The colour of the side that is selected right now.
+    final bool isIn = value == 'IN';
+    final Color ink = isIn ? AppTheme.successColor : AppTheme.errorColor;
+    final Color soft = isIn
+        ? AppTheme.successContainer
+        : AppTheme.errorContainer;
+
     return SizedBox(
       width: double.infinity,
       child: SegmentedButton<String>(
@@ -33,17 +41,19 @@ class DirectionSegmentedButton extends StatelessWidget {
           // resolveWith = pick a value depending on the state (selected?).
           backgroundColor: WidgetStateProperty.resolveWith((states) {
             return states.contains(WidgetState.selected)
-                ? AppTheme.textColorPrimary
+                ? soft
                 : AppTheme.surfaceColor;
           }),
           foregroundColor: WidgetStateProperty.resolveWith((states) {
             return states.contains(WidgetState.selected)
-                ? AppTheme.surfaceColor
-                : AppTheme.textColorPrimary;
+                ? ink
+                : AppTheme.textColorSecondary;
           }),
-          side: WidgetStateProperty.all(
-            const BorderSide(color: AppTheme.greyColor),
-          ),
+          side: WidgetStateProperty.resolveWith((states) {
+            return states.contains(WidgetState.selected)
+                ? BorderSide(color: ink, width: AppTheme.borderMedium)
+                : const BorderSide(color: AppTheme.outlineColor);
+          }),
           textStyle: WidgetStateProperty.all(
             Theme.of(context).textTheme.labelLarge,
           ),

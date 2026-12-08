@@ -272,11 +272,12 @@ class _RoundButton extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: Material(
-        // active (torch on / zoomed) → white circle, else a DARK circle
-        // (dark stays visible on bright labels and white screens too)
+        // AURORA: light round buttons.
+        //   active (torch on / zoomed) → bright green circle,
+        //   otherwise a frosted WHITE circle (visible on any picture).
         color: active
-            ? AppTheme.surfaceColor
-            : AppTheme.graphite900.withValues(alpha: 0.55),
+            ? AppTheme.accentColor
+            : AppTheme.surfaceColor.withValues(alpha: 0.9),
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
@@ -284,10 +285,7 @@ class _RoundButton extends StatelessWidget {
           child: SizedBox(
             width: AppTheme.controlHeight,
             height: AppTheme.controlHeight,
-            child: Icon(
-              icon,
-              color: active ? AppTheme.primaryColor : AppTheme.surfaceColor,
-            ),
+            child: Icon(icon, color: AppTheme.textColorPrimary),
           ),
         ),
       ),
@@ -306,7 +304,7 @@ class _CheckingChip extends StatelessWidget {
         vertical: AppTheme.spaceSm,
       ),
       decoration: BoxDecoration(
-        color: AppTheme.graphite900.withValues(alpha: 0.6),
+        color: AppTheme.surfaceColor.withValues(alpha: 0.92),
         borderRadius: AppTheme.borderRadiusFull,
       ),
       child: Row(
@@ -317,14 +315,14 @@ class _CheckingChip extends StatelessWidget {
             height: AppTheme.iconSm,
             child: CircularProgressIndicator(
               strokeWidth: 2,
-              color: AppTheme.surfaceColor,
+              color: AppTheme.primaryColor,
             ),
           ),
           const SizedBox(width: AppTheme.spaceSm),
           Text(
             'Checking…',
             style: Theme.of(context).textTheme.labelLarge
-                ?.copyWith(color: AppTheme.surfaceColor),
+                ?.copyWith(color: AppTheme.textColorPrimary),
           ),
         ],
       ),
@@ -407,7 +405,8 @@ class _CameraErrorState extends State<_CameraError> {
   }
 }
 
-/// Tints everything OUTSIDE the scan frame dark green.
+/// Tints everything OUTSIDE the scan frame a LIGHTER green (AURORA: it used
+/// to be a heavy dark green, which looked like a thick dark border).
 ///
 /// HOW: we make a Path of the whole screen PLUS a hole in the shape of the
 /// frame. `PathFillType.evenOdd` means "fill the parts covered an ODD
@@ -426,7 +425,7 @@ class _ScrimPainter extends CustomPainter {
       ..addRRect(RRect.fromRectAndRadius(frame, const Radius.circular(14)));
     canvas.drawPath(
       path,
-      Paint()..color = AppTheme.green900.withValues(alpha: 0.62),
+      Paint()..color = AppTheme.green800.withValues(alpha: 0.34),
     );
   }
 
@@ -435,7 +434,8 @@ class _ScrimPainter extends CustomPainter {
   bool shouldRepaint(_ScrimPainter old) => old.frame != frame;
 }
 
-/// Draws the 4 rounded corners of the scan frame, in the bright brand green.
+/// Draws the 4 rounded corners of the scan frame, in a bright MINT
+/// (AURORA: brighter than before, no full dark box around the frame).
 /// CustomPainter = we draw lines ourselves on a "canvas".
 class _CornerPainter extends CustomPainter {
   const _CornerPainter();
@@ -445,7 +445,7 @@ class _CornerPainter extends CustomPainter {
     const len = 34.0; // length of each corner arm
     const r = 14.0; // corner roundness
     final paint = Paint()
-      ..color = AppTheme.accentColor
+      ..color = AppTheme.green100
       ..strokeWidth = 4
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;

@@ -81,7 +81,7 @@ class _AllTransactionsPageState extends State<AllTransactionsPage> {
                 // It is hidden while no filter is on.
                 icon: Badge(
                   isLabelVisible: filterProvider.activeFiltersCount > 0,
-                  backgroundColor: AppTheme.textColorPrimary,
+                  backgroundColor: AppTheme.primaryColor,
                   textColor: AppTheme.surfaceColor,
                   label: Text('${filterProvider.activeFiltersCount}'),
                   child: const Icon(Icons.filter_list),

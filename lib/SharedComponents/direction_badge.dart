@@ -3,17 +3,16 @@ import 'package:flutter/material.dart';
 
 /// The round IN / OUT sign used in lists, the dashboard and the detail page.
 ///
-/// WHY it looks like this (design decision A):
-///   IN  = SOLID dark circle + arrow pointing DOWN  ("it goes into the store")
-///   OUT = OUTLINED circle    + arrow pointing UP    ("it leaves the store")
-/// The two are told apart by SHAPE (filled vs outline) and by the arrow,
-/// never by green/red. So the sign is readable on a dirty screen, in a dim
-/// warehouse, and for colour-blind people.
+/// AURORA look (the team's choice): IN is GREEN and OUT is RED again.
+///   IN  = soft green circle + green outline + arrow pointing DOWN
+///         ("it goes into the store")
+///   OUT = soft red circle   + red outline   + arrow pointing UP
+///         ("it leaves the store")
+/// The arrow still tells the direction without colour, so the sign stays
+/// readable for colour-blind people and on a dirty screen.
 ///
 /// HOW to use it:   DirectionBadge(direction: tx.direction)
 ///                  DirectionBadge(direction: 'IN', size: AppTheme.badgeLg)
-///                  DirectionBadge(direction: tx.direction, onDark: true)
-///                    (the white version, for a dark-green card)
 ///
 /// `StatelessWidget` = a widget with no changing data inside. It only draws
 /// what you give it (direction + size), so it is cheap and safe to reuse.
@@ -22,7 +21,7 @@ class DirectionBadge extends StatelessWidget {
     super.key,
     required this.direction,
     this.size = AppTheme.badgeMd,
-    this.onDark = false,
+    this.filled = true,
   });
 
   /// 'IN' or 'OUT' (the same strings the database already uses).
@@ -31,24 +30,21 @@ class DirectionBadge extends StatelessWidget {
   /// Diameter of the circle. Use AppTheme.badgeSm / badgeMd / badgeLg.
   final double size;
 
-  /// true = draw it for a DARK-GREEN surface (the big card on the detail
-  /// page): the same shapes, but in white. IN = a white filled circle with a
-  /// dark-green arrow; OUT = a white outline with a white arrow.
-  final bool onDark;
+  /// true  = the soft green / red fill (lists).
+  /// false = a white fill (used on top of the tinted number box on the
+  ///         detail page, where a tinted circle would melt into the box).
+  final bool filled;
 
   @override
   Widget build(BuildContext context) {
     final bool isIn = direction == 'IN';
 
-    // The three colours the badge needs, for a light or a dark background.
-    // `onDark ? a : b` = "if onDark use a, otherwise use b".
-    final Color ink = onDark
-        ? AppTheme.surfaceColor
-        : AppTheme.textColorPrimary;
-    final Color paper = onDark ? AppTheme.green800 : AppTheme.surfaceColor;
+    // `isIn ? a : b` = "if it is IN use a, otherwise use b".
+    final Color ink = isIn ? AppTheme.successColor : AppTheme.errorColor;
+    final Color soft = isIn
+        ? AppTheme.successContainer
+        : AppTheme.errorContainer;
 
-    // `Semantics` = what a screen reader (TalkBack) says out loud.
-    // `excludeSemantics: true` = ignore the icon inside, say only this label.
     return Semantics(
       label: isIn ? 'IN' : 'OUT',
       excludeSemantics: true,
@@ -58,21 +54,13 @@ class DirectionBadge extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          // IN: filled with `ink`.  OUT: empty inside + a ring of `ink`.
-          // (On a dark card the "empty inside" must stay see-through.)
-          color: isIn
-              ? ink
-              : (onDark ? Colors.transparent : AppTheme.surfaceColor),
-          border: isIn
-              ? null
-              : Border.all(color: ink, width: AppTheme.borderThick),
+          color: filled ? soft : AppTheme.surfaceColor,
+          border: Border.all(color: ink, width: AppTheme.borderMedium),
         ),
         child: Icon(
           isIn ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded,
-          // The arrow is half the circle, so it scales with `size`.
           size: size * 0.5,
-          // IN: the arrow has the colour of the paper. OUT: the colour of ink.
-          color: isIn ? paper : ink,
+          color: ink,
         ),
       ),
     );

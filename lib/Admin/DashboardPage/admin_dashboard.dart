@@ -266,7 +266,10 @@ class _AdminDashboardState extends State<AdminDashboard>
                   const SizedBox(height: AppTheme.spaceLg),
                   _reveal(
                     320,
-                    Column(
+                    // The chart sits in a white card (AURORA).
+                    _Card(
+                      padding: const EdgeInsets.all(AppTheme.spaceMd),
+                      child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         InOutChart(summary: summary),
@@ -284,6 +287,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                           ),
                         ],
                       ],
+                    ),
                     ),
                   ),
 
@@ -315,12 +319,24 @@ class _AdminDashboardState extends State<AdminDashboard>
                             ),
                           )
                         else
-                          // The spread `...` puts the rows (and the thin
-                          // line before each one) straight into this Column.
-                          for (final TransactionModel tx in recent) ...[
-                            const Divider(height: 1),
-                            _RecentRow(tx: tx, worker: workerOf(tx)),
-                          ],
+                          // The three rows sit in ONE white card, with a thin
+                          // line BETWEEN them (not before the first one).
+                          _Card(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppTheme.spaceLg,
+                            ),
+                            child: Column(
+                              children: [
+                                for (int i = 0; i < recent.length; i++) ...[
+                                  if (i > 0) const Divider(height: 1),
+                                  _RecentRow(
+                                    tx: recent[i],
+                                    worker: workerOf(recent[i]),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -338,7 +354,31 @@ class _AdminDashboardState extends State<AdminDashboard>
 // Small private widgets (only used by this page, so they live here)
 // =====================================================================
 
-/// Today · Week · Month: a grey pill track with a dark pill on the choice.
+/// A white card with a thin border: the surface of the stats, the chart and
+/// the recent rows (AURORA). One widget, so they all look the same.
+class _Card extends StatelessWidget {
+  const _Card({required this.child, required this.padding});
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: padding,
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceColor,
+        borderRadius: AppTheme.borderRadiusMd,
+        border: Border.all(color: AppTheme.borderColor),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Today · Week · Month: a grey pill track with a MINT pill (green outline)
+/// on the choice.
 class _PeriodSwitch extends StatelessWidget {
   const _PeriodSwitch({required this.selected, required this.onChanged});
 
@@ -383,15 +423,21 @@ class _PeriodSwitch extends StatelessWidget {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: p == selected
-                          ? AppTheme.textColorPrimary
+                          ? AppTheme.primaryContainer
                           : Colors.transparent,
                       borderRadius: AppTheme.borderRadiusFull,
+                      border: p == selected
+                          ? Border.all(
+                              color: AppTheme.primaryColor,
+                              width: AppTheme.borderMedium,
+                            )
+                          : null,
                     ),
                     child: Text(
                       _words[p]!,
                       style: label?.copyWith(
                         color: p == selected
-                            ? AppTheme.surfaceColor
+                            ? AppTheme.onSecondaryContainer
                             : AppTheme.textColorSecondary,
                       ),
                     ),
@@ -473,14 +519,21 @@ class _StatsRow extends StatelessWidget {
           'In ${summary.inTotal}, out ${summary.outTotal}, '
           'net $net',
       excludeSemantics: true,
-      child: Row(
-        children: [
-          cell(_value(context, 'IN', summary.inTotal), 'in', first: true),
-          line(),
-          cell(_value(context, 'OUT', summary.outTotal), 'out'),
-          line(),
-          cell(_value(context, netDirection, netAmount), 'net'),
-        ],
+      // AURORA: the three numbers sit in one white card.
+      child: _Card(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppTheme.spaceLg,
+          vertical: AppTheme.spaceLg,
+        ),
+        child: Row(
+          children: [
+            cell(_value(context, 'IN', summary.inTotal), 'in', first: true),
+            line(),
+            cell(_value(context, 'OUT', summary.outTotal), 'out'),
+            line(),
+            cell(_value(context, netDirection, netAmount), 'net'),
+          ],
+        ),
       ),
     );
   }
@@ -533,7 +586,10 @@ class _RecentRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: AppTheme.spaceMd),
         child: Row(
           children: [
-            DirectionBadge(direction: direction, size: AppTheme.badgeSm),
+            DirectionBadge(
+              direction: direction,
+              size: AppTheme.badgeSm + AppTheme.spaceSm, // 36
+            ),
             const SizedBox(width: AppTheme.spaceMd),
             // Expanded + ellipsis: a long item name is cut with "…" and never
             // pushes the quantity off the screen.
