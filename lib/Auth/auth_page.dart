@@ -393,11 +393,12 @@ class _AuthPageState extends State<AuthPage>
 
   @override
   Widget build(BuildContext context) {
-    // The header is dark, so the phone's status-bar icons must be light.
+    // The header is bright (white → mint), so the phone's status-bar icons
+    // must be DARK.
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: SystemUiOverlayStyle.dark,
       child: Scaffold(
-        // The light page colour: the wave in the header is cut in this colour.
+        // The page colour: the wave in the header is cut in this colour.
         backgroundColor: AppTheme.backgroundColor,
         body: AnimatedSwitcher(
           duration: AppTheme.durMedium,

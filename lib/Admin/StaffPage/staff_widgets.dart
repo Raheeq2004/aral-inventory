@@ -74,14 +74,27 @@ class StaffAvatar extends StatelessWidget {
         ? (AppTheme.borderColor, AppTheme.greyColor)
         : (AppTheme.secondaryContainer, AppTheme.onSecondaryContainer);
 
-    return CircleAvatar(
-      radius: AppTheme.badgeMd / 2,
-      backgroundColor: background,
-      child: Text(
-        member.initials,
-        style: Theme.of(
-          context,
-        ).textTheme.labelLarge?.copyWith(color: foreground),
+    // AURORA: a thin green ring around the mint circle (grey when the
+    // worker is deactivated). The ring is a Container with a border; the
+    // CircleAvatar sits inside it.
+    return Container(
+      padding: const EdgeInsets.all(1.5),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: greyedOut ? AppTheme.borderColor : AppTheme.green300,
+          width: AppTheme.borderMedium,
+        ),
+      ),
+      child: CircleAvatar(
+        radius: AppTheme.badgeMd / 2 - 3,
+        backgroundColor: background,
+        child: Text(
+          member.initials,
+          style: Theme.of(
+            context,
+          ).textTheme.labelLarge?.copyWith(color: foreground),
+        ),
       ),
     );
   }
@@ -233,13 +246,21 @@ class PendingRequestCard extends StatelessWidget {
             const SizedBox(height: AppTheme.spaceMd),
             Row(
               children: [
-                // Decline = the theme's plain outlined button (dark border).
+                // Decline = an outlined button with a GREY line and dark
+                // text, so "Approve" (green) is clearly the main choice.
                 // Red is kept for errors, not for a normal choice.
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: busy ? null : onDecline,
                     icon: const Icon(Icons.close_rounded, size: AppTheme.iconMd),
                     label: const Text('Decline'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.textColorPrimary,
+                      side: const BorderSide(
+                        color: AppTheme.greyColor,
+                        width: AppTheme.borderMedium,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: AppTheme.spaceMd),

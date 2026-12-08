@@ -152,14 +152,21 @@ class _AccountButton extends StatelessWidget {
               width: 36,
               height: 36,
               alignment: Alignment.center,
-              decoration: const BoxDecoration(
+              // AURORA: a mint circle with a thin green ring and a dark
+              // green letter (it was a black circle with a white letter).
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AppTheme.textColorPrimary,
+                color: AppTheme.primaryContainer,
+                border: Border.all(
+                  color: AppTheme.green300,
+                  width: AppTheme.borderMedium,
+                ),
               ),
               child: Text(
                 letter,
                 style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: AppTheme.surfaceColor,
+                  color: AppTheme.onSecondaryContainer,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),

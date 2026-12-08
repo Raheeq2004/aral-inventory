@@ -1,6 +1,7 @@
 import 'package:aral_project/Admin/ImportPage/import_provider.dart';
 import 'package:aral_project/Admin/ImportPage/import_widgets.dart';
-import 'package:aral_project/Admin/ReportsPage/item_picker_page.dart';
+import 'package:aral_project/Admin/ImportPage/reprint_by_code_page.dart';
+import 'package:aral_project/Admin/Models/item_row.dart';
 import 'package:aral_project/SharedComponents/offline_banner.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:aral_project/connectivity/connectivity_service.dart';
@@ -40,36 +41,27 @@ class ChooseFileView extends StatelessWidget {
     await provider.loadFile(file.name, bytes);
   }
 
-  /// "Reprint labels": load the items, let the admin tick the ones he wants
-  /// (the SAME picker as the Reports page), then show their labels.
+  /// "Reprint labels": open the page where the admin TYPES the item code
+  /// and the length of each item he wants, then show their labels.
   Future<void> _reprint(BuildContext context) async {
     final provider = context.read<ImportProvider>();
-    // The Navigator is also taken before the first `await`, for the same
-    // reason as the provider: `context` may be gone afterwards.
+    // The Navigator is also taken before the `await`, for the same reason as
+    // the provider: `context` may be gone afterwards.
     final navigator = Navigator.of(context);
 
-    // 1) all the items of the database (null = it failed; the provider put
-    //    the reason in `error`, which the banner below shows).
-    final rows = await provider.loadAllItems();
-    if (rows == null) return;
-
-    // 2) the picker. It returns an ItemPick, or null if the admin went back.
-    final pick = await navigator.push<ItemPick>(
+    // The new page gets the provider's lookup as a plain function. A page
+    // opened with `push` sits OUTSIDE this page's provider, so it could not
+    // read the provider itself.
+    // It returns the items that were found, or null if the admin went back.
+    final rows = await navigator.push<List<ItemRow>>(
       MaterialPageRoute(
-        builder: (_) => ItemPickerPage(
-          catalog: ItemCatalog(rows),
-          recent: const [],
-          requireSelection: true, // nothing ticked = nothing to print
-          confirmLabel: (n) =>
-              n == 1 ? 'Make a label for 1 item' : 'Make labels for $n items',
-        ),
+        builder: (_) => ReprintByCodePage(lookup: provider.findItemsByCode),
       ),
     );
-    if (pick == null) return;
+    if (rows == null || rows.isEmpty) return;
 
-    // 3) the provider turns the ticked items into labels and moves to the
-    //    Labels screen.
-    provider.previewReprintItems(pick.rows);
+    // The provider turns the items into labels and moves to the Labels step.
+    provider.previewReprintItems(rows);
   }
 
   @override
@@ -124,11 +116,16 @@ class _IconBubble extends StatelessWidget {
     required this.icon,
     required this.size,
     this.circle = false,
+    this.color = AppTheme.secondaryContainer,
   });
 
   final IconData icon;
   final double size;
   final bool circle;
+
+  /// The bubble's fill. White is used on the mint upload box, where a mint
+  /// bubble would disappear.
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
@@ -136,7 +133,7 @@ class _IconBubble extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: AppTheme.secondaryContainer,
+        color: color,
         shape: circle ? BoxShape.circle : BoxShape.rectangle,
         borderRadius: circle ? null : AppTheme.borderRadiusMd,
       ),
@@ -155,17 +152,21 @@ class _UploadBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
 
+    // AURORA: the old box was white on a white page, with only a thin
+    // dashed line, so it did not look like something you can press.
+    // Now it is a MINT drop zone with a bright dashed border AND a real
+    // green "Choose file" button inside it. The whole box is still tappable.
     return DashedBorderBox(
+      color: AppTheme.accentColor,
       child: Material(
-        // Material + InkWell = the tap ripple, clipped to the rounded corners.
-        color: AppTheme.surfaceColor,
+        color: AppTheme.secondaryContainer,
         borderRadius: AppTheme.borderRadiusMd,
         child: InkWell(
           borderRadius: AppTheme.borderRadiusMd,
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(
-              vertical: AppTheme.space2xl,
+              vertical: AppTheme.spaceXl,
               horizontal: AppTheme.spaceLg,
             ),
             child: SizedBox(
@@ -176,11 +177,25 @@ class _UploadBox extends StatelessWidget {
                     icon: Icons.table_chart_outlined,
                     size: AppTheme.badgeLg,
                     circle: true,
+                    color: AppTheme.surfaceColor,
                   ),
                   const SizedBox(height: AppTheme.spaceMd),
-                  Text('Choose Excel file', style: text.titleMedium),
+                  Text('Excel file', style: text.titleMedium),
                   const SizedBox(height: AppTheme.spaceXs),
                   Text('.xlsx', style: text.bodyMedium),
+                  const SizedBox(height: AppTheme.spaceLg),
+                  // The button. SizedBox(width: infinity) = full width.
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: onTap,
+                      icon: const Icon(
+                        Icons.upload_file_rounded,
+                        size: AppTheme.iconMd,
+                      ),
+                      label: const Text('Choose file'),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -191,7 +206,6 @@ class _UploadBox extends StatelessWidget {
   }
 }
 
-/// The file that was chosen: name, rows found, and an ✕ to remove it.
 class _FileCard extends StatelessWidget {
   const _FileCard({required this.provider});
 
@@ -241,8 +255,8 @@ class _FileCard extends StatelessWidget {
   }
 }
 
-/// "Reprint labels": ONE tappable row. It opens the item picker, so the
-/// admin never has to know (or type) an ID.
+/// "Reprint labels": ONE tappable row. It opens the page where the admin
+/// types an item code and a length (no IDs, no downloading every item).
 class _ReprintRow extends StatelessWidget {
   const _ReprintRow({required this.busy, required this.onTap});
 
@@ -290,7 +304,7 @@ class _ReprintRow extends StatelessWidget {
                         Text('Reprint labels', style: text.titleMedium),
                         Text(
                           online
-                              ? 'Pick items already in the system'
+                              ? 'Type item code and length'
                               : 'Needs internet',
                           style: text.bodyMedium,
                         ),

@@ -556,15 +556,14 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
 // Small private widgets (extracted to keep build() readable)
 // =====================================================================
 
-/// The big card at the top (design H2).
+/// The big card at the top: the sign, the word and the BIG number.
 ///
-///   * a DARK-GREEN brand surface, so no green/red tint is used as a status
-///     fill any more (the old card turned mint for IN and pink for OUT);
-///   * the IN/OUT sign is the shared `DirectionBadge` (in its white
-///     "onDark" version): a filled circle with a down arrow = IN, an outlined
-///     circle with an up arrow = OUT;
-///   * the number is WHITE, with its + or − sign, so it never fights with
-///     the green of the buttons.
+/// AURORA look (the dark-green box is gone):
+///   * IN  = a pale MINT card with a soft green glow, GREEN number;
+///   * OUT = a pale ROSE card with a soft red glow, RED number;
+///   * the IN/OUT sign is the shared `DirectionBadge` with a white fill, so
+///     it stands out from the tinted card;
+///   * the number keeps its + or − sign, so the colour is never the only clue.
 class _SummaryCard extends StatelessWidget {
   const _SummaryCard({required this.transaction});
   final TransactionModel transaction;
@@ -575,33 +574,53 @@ class _SummaryCard extends StatelessWidget {
     final isIn = t.direction == 'IN';
     final textTheme = Theme.of(context).textTheme;
 
+    // Everything that changes between IN and OUT, picked once here.
+    //   ink   = the number and the arrow
+    //   deep  = the small word ("IN · STORE") and "pcs"
+    //   fill  = the card's two gradient colours (light → a bit deeper)
+    //   edge  = the card's thin outline
+    final Color ink = isIn ? AppTheme.primaryColor : AppTheme.errorColor;
+    final Color deep = isIn
+        ? AppTheme.onSecondaryContainer
+        : const Color(0xFF7A1414);
+    final List<Color> fill = isIn
+        ? const [Color(0xFFF1FBF7), AppTheme.green100]
+        : const [Color(0xFFFFF6F6), Color(0xFFFAD9D9)];
+    final Color edge = isIn ? AppTheme.green100 : const Color(0xFFF3C3C3);
+
     // `Semantics` = what the screen reader (TalkBack) says out loud.
     return Semantics(
       label:
           '${isIn ? 'In' : 'Out'}, ${isIn ? 'plus' : 'minus'} ${t.quantity} pieces',
       excludeSemantics: true,
       child: Container(
+        width: double.infinity,
         padding: const EdgeInsets.symmetric(
           vertical: AppTheme.spaceXl,
           horizontal: AppTheme.spaceLg,
         ),
-        decoration: const BoxDecoration(
-          color: AppTheme.green800,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: fill,
+          ),
           borderRadius: AppTheme.borderRadiusLg,
+          border: Border.all(color: edge),
         ),
         child: Column(
           children: [
             DirectionBadge(
               direction: t.direction,
               size: AppTheme.badgeMd,
-              onDark: true,
+              filled: false, // white circle on the tinted card
             ),
             const SizedBox(height: AppTheme.spaceSm),
             Text(
               isIn ? 'IN · STORE' : 'OUT · WITHDRAW',
               style: textTheme.bodySmall?.copyWith(
-                color: AppTheme.green100,
-                fontWeight: FontWeight.w600,
+                color: deep,
+                fontWeight: FontWeight.w700,
                 letterSpacing: 0.8,
               ),
             ),
@@ -609,9 +628,7 @@ class _SummaryCard extends StatelessWidget {
             // `Text.rich` = one line made of several differently styled parts.
             Text.rich(
               TextSpan(
-                style: textTheme.displayLarge?.copyWith(
-                  color: AppTheme.surfaceColor,
-                ),
+                style: textTheme.displayLarge?.copyWith(color: ink),
                 children: [
                   TextSpan(
                     text:
@@ -621,7 +638,7 @@ class _SummaryCard extends StatelessWidget {
                   TextSpan(
                     text: ' pcs',
                     style: textTheme.titleMedium?.copyWith(
-                      color: AppTheme.green100,
+                      color: deep,
                       fontWeight: FontWeight.w400,
                     ),
                   ),
@@ -635,8 +652,8 @@ class _SummaryCard extends StatelessWidget {
   }
 }
 
-/// One read-only fact (Logged by, Date). A very pale green fill says
-/// "you cannot edit this"; the editable card below stays white.
+/// One read-only fact (Logged by, Date): a white card with a thin line.
+/// (The editable card below has real input fields, so the two differ.)
 class _ReadOnlyField extends StatelessWidget {
   const _ReadOnlyField({
     required this.icon,
@@ -657,9 +674,9 @@ class _ReadOnlyField extends StatelessWidget {
         vertical: AppTheme.spaceMd,
       ),
       decoration: BoxDecoration(
-        color: AppTheme.secondaryContainer,
+        color: AppTheme.surfaceColor,
         borderRadius: AppTheme.borderRadiusMd,
-        border: Border.all(color: AppTheme.green100),
+        border: Border.all(color: AppTheme.borderColor),
       ),
       child: Row(
         children: [

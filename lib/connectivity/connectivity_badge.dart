@@ -77,7 +77,7 @@ class _ConnectivityBadgeState extends State<ConnectivityBadge> {
           color: AppTheme.surfaceColor,
           borderRadius: AppTheme.borderRadiusFull,
           border: Border.all(
-            color: online ? AppTheme.greyColor : AppTheme.errorColor,
+            color: online ? AppTheme.outlineColor : AppTheme.errorColor,
             width: online ? AppTheme.borderThin : AppTheme.borderMedium,
           ),
         ),
@@ -88,8 +88,9 @@ class _ConnectivityBadgeState extends State<ConnectivityBadge> {
               Container(
                 width: AppTheme.spaceSm,
                 height: AppTheme.spaceSm,
+                // AURORA: the "online" dot is the bright logo green.
                 decoration: const BoxDecoration(
-                  color: AppTheme.textColorPrimary,
+                  color: AppTheme.accentColor,
                   shape: BoxShape.circle,
                 ),
               )

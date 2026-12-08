@@ -55,6 +55,11 @@ class ImportProvider extends ChangeNotifier {
   String? _error; // a message for the admin (null = no problem)
   ImportSaveResult? _saved;
 
+  // True after the items were saved. If the admin steps BACK to the Check
+  // screen, the page must not offer "Add" again (that would try to save the
+  // same items twice), so the Check screen shows "Next" instead.
+  bool _alreadyAdded = false;
+
   LabelSource _labelSource = LabelSource.newItems;
   List<LabelItem> _labelItems = const [];
   LabelSize _labelSize = LabelSize.a4;
@@ -71,6 +76,7 @@ class ImportProvider extends ChangeNotifier {
   bool get reading => _reading;
   String? get error => _error;
   ImportSaveResult? get saved => _saved;
+  bool get alreadyAdded => _alreadyAdded;
 
   LabelSource get labelSource => _labelSource;
   List<LabelItem> get labelItems => _labelItems;
@@ -198,6 +204,7 @@ class ImportProvider extends ChangeNotifier {
       } else {
         _result = result;
         _filter = ImportFilter.all;
+        _alreadyAdded = false; // a new check = nothing saved from it yet
         _step = ImportStep.check;
       }
     } on TimeoutException {
@@ -241,6 +248,7 @@ class ImportProvider extends ChangeNotifier {
 
       final saved = await _importRepo.saveNew(newRows, fresh);
       _saved = saved;
+      _alreadyAdded = true;
       _result = recheck;
 
       // Ids were given in the same order as newRows.
@@ -306,9 +314,17 @@ class ImportProvider extends ChangeNotifier {
     return null;
   }
 
-  /// "Reprint labels", part 2: make labels for the items the admin ticked.
-  /// No typing and no ID range any more: the admin can only pick items that
-  /// exist, so there is no "not found" case to handle.
+  /// "Reprint labels", part 1 (NEW): look up the items that have this code.
+  /// The admin types the code (and the length) on the reprint page; that
+  /// page calls this for each row, so we never download the whole table.
+  /// The code is cleaned the same way the importer saves it: no spaces and
+  /// UPPER case.
+  Future<List<ItemRow>> findItemsByCode(String code) =>
+      _importRepo.findByCode(code.trim().toUpperCase());
+
+  /// "Reprint labels", part 2: make labels for the items that were found.
+  /// The reprint page only returns items that exist, so there is no "not
+  /// found" case to handle here.
   void previewReprintItems(List<ItemRow> picked) {
     final labels = <LabelItem>[];
     for (final row in picked) {
@@ -348,15 +364,28 @@ class ImportProvider extends ChangeNotifier {
         _step = _labelSource == LabelSource.reprint
             ? ImportStep.choose
             : ImportStep.added;
-      case ImportStep.choose:
       case ImportStep.added:
-        // The items are already saved on the "added" screen: going back to
-        // the check list would let the admin save them twice.
+        // One step back = the Check list again. It is safe: `_alreadyAdded`
+        // is true, so that screen offers "Next" and NOT "Add" (no double
+        // save). Without a result there is nothing to show: close the page.
+        if (_result == null) return false;
+        _step = ImportStep.check;
+      case ImportStep.choose:
+        // The first screen: nothing before it, so the page itself closes.
         return false;
     }
     _error = null;
     notifyListeners();
     return true;
+  }
+
+  /// "Next" on the Check screen after the admin stepped back to it: the
+  /// items are already saved, so just show the "added" screen again.
+  void goToAdded() {
+    if (!_alreadyAdded) return;
+    _step = ImportStep.added;
+    _error = null;
+    notifyListeners();
   }
 
   /// "Change file" on the Check screen.

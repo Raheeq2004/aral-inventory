@@ -116,8 +116,9 @@ class _InOutPainter extends CustomPainter {
     required this.tipStyle,
   });
 
-  static const Color inColor = AppTheme.textColorPrimary; // dark
-  static const Color outColor = AppTheme.graphite300; // light grey
+  // AURORA: In = the bright logo green, Out = a soft red.
+  static const Color inColor = AppTheme.accentColor;
+  static const Color outColor = AppTheme.errorSoft;
 
   final List<DashBucket> buckets;
   final int highlight;
@@ -218,7 +219,7 @@ class _InOutPainter extends CustomPainter {
         Rect.fromLTWH(bubbleX, 2, bubbleW, bubbleH),
         const Radius.circular(AppTheme.radiusFull),
       ),
-      Paint()..color = AppTheme.textColorPrimary.withValues(alpha: t),
+      Paint()..color = AppTheme.primaryColor.withValues(alpha: t),
     );
     tip.paint(canvas, Offset(bubbleX + AppTheme.spaceMd, 2 + (bubbleH - tip.height) / 2));
   }

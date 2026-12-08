@@ -72,6 +72,11 @@ class AppTheme {
   static const Color textColorSecondary = graphite500;
   static const Color borderColor = graphite100;
 
+  // AURORA: the slightly stronger line of FIELDS, the search bar and
+  // outlined chips. `borderColor` (very light) is for cards and dividers;
+  // a text field needs a line the eye can find on the pale page.
+  static const Color outlineColor = Color(0xFFD5D8DB);
+
   // --- Status colours (meaning, not decoration) ---
   // RULE (decided with the team, option A):
   //   • The bright logo green (accentColor) is BRAND: buttons, indicators.
@@ -87,8 +92,15 @@ class AppTheme {
   static const Color errorColor = Color(0xFFBA1A1A); // "-" numbers, errors
 
   // Soft tints of the status colours (chips, icon bubbles, card accents).
-  static const Color successContainer = Color(0xFFE0F2E6);
-  static const Color errorContainer = Color(0xFFFBE4E4);
+  // AURORA: IN is green and OUT is red again (IN/OUT badges, hero number
+  // box on the detail page, the IN/OUT switch). These two soft fills sit
+  // behind the arrow badge and the selected IN / OUT segment.
+  static const Color successContainer = Color(0xFFE3F6EA);
+  static const Color errorContainer = Color(0xFFFDE8E8);
+
+  // A SOFT red for big areas that must not shout: the "Out" bars of the
+  // Dashboard chart (the "In" bars use the bright logo green, accentColor).
+  static const Color errorSoft = Color(0xFFEE8E8E);
 
   // Grey for a DEACTIVATED worker or a disabled thing. Not for readable text.
   static const Color greyColor = graphite300;
@@ -125,6 +137,14 @@ class AppTheme {
     end: Alignment.bottomCenter,
     colors: [green900, green800, green700],
     stops: [0.0, 0.5, 1.0],
+  );
+
+  /// AURORA header: white at the top, pale mint at the bottom. DARK text on
+  /// it. Used by the Log in / Sign up header (the wave is cut into it).
+  static const LinearGradient auroraHeaderGradient = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Colors.white, Color(0xFFDDF5EB)],
   );
 
   /// Mid green, diagonal. White text on it.
@@ -268,21 +288,19 @@ class AppTheme {
         surfaceTint: Colors.transparent,
       ),
 
-      // --- AppBar: white, dark text, no shadow, no scroll tint ---
-      // Title sits on the LEFT (every page the same), 22 bold.
-      // `shape` with a bottom BorderSide = a thin line under the bar, so
-      // the bar is separated from the page without a shadow.
+      // --- AppBar (AURORA): the SAME pale colour as the page, no line ---
+      // The bar melts into the page; only the title, the Online pill and
+      // the round letter sit on it. Title on the LEFT, 20 semi-bold.
       appBarTheme: const AppBarTheme(
-        backgroundColor: surfaceColor,
+        backgroundColor: backgroundColor,
         foregroundColor: textColorPrimary,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        shape: Border(bottom: BorderSide(color: borderColor)),
         titleTextStyle: TextStyle(
           color: textColorPrimary,
-          fontSize: 22,
-          fontWeight: FontWeight.bold,
+          fontSize: 20,
+          fontWeight: FontWeight.w600,
         ),
       ),
 
@@ -319,20 +337,21 @@ class AppTheme {
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
       ),
-      // Secondary button (e.g. Cancel): white, dark border, dark text.
+      // Secondary button (e.g. Cancel): white, GREEN border, green text.
+      // (AURORA: was a black outline; green fits the brighter look.)
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: textColorPrimary,
+          foregroundColor: primaryColor,
           minimumSize: const Size(64, controlHeight),
-          side: const BorderSide(color: textColorPrimary, width: borderMedium),
+          side: const BorderSide(color: primaryColor, width: borderMedium),
           shape: RoundedRectangleBorder(borderRadius: borderRadiusSm),
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
       ),
-      // Text button (e.g. "Forgot password?"): just dark text.
+      // Text button (e.g. "See all", "Reset"): green text (AURORA).
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: textColorPrimary,
+          foregroundColor: primaryColor,
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
       ),
@@ -349,7 +368,7 @@ class AppTheme {
       chipTheme: ChipThemeData(
         selectedColor: secondaryContainer,
         checkmarkColor: onSecondaryContainer,
-        side: const BorderSide(color: borderColor),
+        side: const BorderSide(color: outlineColor),
         shape: RoundedRectangleBorder(borderRadius: borderRadiusSm),
       ),
 
@@ -430,26 +449,23 @@ class AppTheme {
       // --- Dividers: the same thin border colour ---
       dividerTheme: const DividerThemeData(color: borderColor, thickness: 1),
 
-      // --- Search bar (Transactions page): white, thin border, radius md ---
-      // Styled here once, so the page file needs no colours or shapes.
-      // --- Search bar (Transactions page): very light green, radius md ---
-      // `secondaryContainer` = green50, the palest green of the theme.
-      // The border is green100 and turns green (thicker) while typing.
+      // --- Search bar (Transactions page): AURORA = white PILL ---
+      // White fill, a thin grey line, fully rounded ends. The line turns
+      // green (thicker) while typing. Styled here once, so the page file
+      // needs no colours or shapes.
       // `WidgetStateProperty.resolveWith` = "give a different value depending
       // on the state of the widget" (here: focused or not).
       searchBarTheme: SearchBarThemeData(
         elevation: const WidgetStatePropertyAll(0),
-        backgroundColor: const WidgetStatePropertyAll(secondaryContainer),
+        backgroundColor: const WidgetStatePropertyAll(surfaceColor),
         surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
         side: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.focused)
               ? const BorderSide(color: primaryColor, width: borderMedium)
-              : const BorderSide(color: green100, width: borderThin),
+              : const BorderSide(color: outlineColor, width: borderThin),
         ),
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: borderRadiusMd),
-        ),
-        constraints: const BoxConstraints(minHeight: controlHeight),
+        shape: const WidgetStatePropertyAll(StadiumBorder()),
+        constraints: const BoxConstraints(minHeight: controlHeight + 2),
         hintStyle: const WidgetStatePropertyAll(
           TextStyle(color: textColorSecondary, fontSize: 14),
         ),
@@ -464,11 +480,11 @@ class AppTheme {
         ),
         border: OutlineInputBorder(
           borderRadius: borderRadiusSm,
-          borderSide: const BorderSide(color: borderColor),
+          borderSide: const BorderSide(color: outlineColor),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: borderRadiusSm,
-          borderSide: const BorderSide(color: borderColor),
+          borderSide: const BorderSide(color: outlineColor),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: borderRadiusSm,

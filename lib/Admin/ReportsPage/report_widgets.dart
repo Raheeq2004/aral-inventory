@@ -119,18 +119,15 @@ class ExportBar extends StatelessWidget {
             FilledButton.icon(
               // busy: look normal, but do nothing when tapped
               onPressed: busy ? () {} : (enabled ? onPressed : null),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppTheme.textColorPrimary,
-                foregroundColor: AppTheme.surfaceColor,
-                shape: const StadiumBorder(),
-              ),
+              // AURORA: no custom style. The theme's main button (bright
+              // green, dark text) is used, like every other button.
               icon: busy
                   ? const SizedBox(
                       width: AppTheme.iconSm,
                       height: AppTheme.iconSm,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: AppTheme.surfaceColor,
+                        color: AppTheme.textColorPrimary,
                       ),
                     )
                   : const Icon(Icons.download_rounded, size: AppTheme.iconMd),

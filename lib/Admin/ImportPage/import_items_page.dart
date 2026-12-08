@@ -259,6 +259,17 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
       // (The "download skipped rows" link now lives on the screen itself, so
       // this bar stays small: one line + one button.)
       case ImportStep.check:
+        // Came back from "Add": the items are already saved, so no "Add"
+        // button here, only a way forward again.
+        if (p.alreadyAdded) {
+          return [
+            const _Caption(
+              text: 'These items are already added.',
+              icon: Icons.check_circle_outline_rounded,
+            ),
+            _PrimaryButton(label: 'Next', onPressed: p.goToAdded),
+          ];
+        }
         final n = p.result?.newCount ?? 0;
         if (n == 0) {
           // Nothing can be added: the only useful action is another file.

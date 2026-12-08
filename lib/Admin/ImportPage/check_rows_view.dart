@@ -252,7 +252,8 @@ class _ResultTile extends StatelessWidget {
     );
 
     return Material(
-      color: AppTheme.surfaceColor,
+      // AURORA: the chosen tile also gets the pale mint fill.
+      color: active ? AppTheme.secondaryContainer : AppTheme.surfaceColor,
       shape: shape,
       child: InkWell(
         customBorder: shape,

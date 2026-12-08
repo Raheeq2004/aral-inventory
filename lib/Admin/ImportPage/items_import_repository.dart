@@ -34,6 +34,34 @@ class ItemsImportRepository {
 
   final FirebaseDatabase _db;
 
+  /// All items whose `Item Code` is exactly [code] (the code must already be
+  /// in the same form it is saved in: UPPER case, no spaces).
+  ///
+  /// This is a QUERY, not "download everything": Firebase returns only the
+  /// rows with that code. It is fastest when the rules have
+  /// `".indexOn": ["Item Code"]` under `items`; without that index it still
+  /// works (Firebase just prints a warning and does the filtering slower).
+  Future<List<ItemRow>> findByCode(String code) async {
+    final snap = await _db
+        .ref('items')
+        .orderByChild('Item Code')
+        .equalTo(code)
+        .get()
+        .timeout(const Duration(seconds: 20));
+
+    final rows = <ItemRow>[];
+    // `children` = every row the query matched (empty when none matched).
+    for (final child in snap.children) {
+      final value = child.value;
+      if (child.key != null && value is Map) {
+        rows.add(
+          ItemRow(key: child.key!, data: Map<String, dynamic>.from(value)),
+        );
+      }
+    }
+    return rows;
+  }
+
   /// The next free id: the biggest id among [existing], plus one.
   /// (`static` = a function that belongs to the class, no object needed.)
   static int nextIdAfter(List<ItemRow> existing) {
