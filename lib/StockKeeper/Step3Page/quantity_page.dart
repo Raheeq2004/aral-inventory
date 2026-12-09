@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:aral_project/Admin/Models/item_row.dart';
 import 'package:aral_project/Admin/Models/transaction_types.dart';
 import 'package:aral_project/Admin/providers/transactions_repository.dart';
+import 'package:aral_project/Auth/staff_auth_service.dart';
 import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/SharedComponents/direction_segmented_button.dart';
 import 'package:aral_project/SharedComponents/offline_banner.dart';
@@ -20,6 +21,7 @@ import 'package:aral_project/StockKeeper/providers/pending_sync_provider.dart';
 import 'package:aral_project/StockKeeper/providers/scan_flow_provider.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:aral_project/connectivity/connectivity_service.dart';
+import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -131,6 +133,8 @@ class _QuantityPageState extends State<QuantityPage> {
 
     try {
       if (_online) {
+        final keeperId =
+            context.read<StaffAuthService>().currentUser?.uid ?? "stockKeeper";
         final txId = await context
             .read<TransactionData>()
             .createTransaction(
@@ -138,7 +142,7 @@ class _QuantityPageState extends State<QuantityPage> {
               locationCode: location,
               direction: _selectedOperation,
               quantity: qty,
-              stockKeeperId: 'StockKeeper',
+              stockKeeperId: keeperId,
               type: _selectedType,
             )
             .timeout(const Duration(seconds: 20));
@@ -162,7 +166,7 @@ class _QuantityPageState extends State<QuantityPage> {
       } else {
         pending.add(
           PendingTransaction(
-            id: DateTime.now().millisecondsSinceEpoch.toString(),
+            id: FirebaseDatabase.instance.ref().push().key!,
             itemName: itemLabel,
             direction: _selectedOperation,
             quantity: qty,

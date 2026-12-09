@@ -10,11 +10,11 @@ typedef PendingPusher = Future<String?> Function(PendingTransaction t);
 class PendingSyncProvider extends ChangeNotifier {
   PendingSyncProvider({
     List<PendingTransaction> items = const [],
-    this._pusher,
+    required this._pusher,
     this._persist = true,
   }) : _items = List.of(items);
 
-  final PendingPusher? _pusher;
+  final PendingPusher _pusher;
 
   final bool _persist;
 
@@ -23,62 +23,6 @@ class PendingSyncProvider extends ChangeNotifier {
   /// Pending + failed rows are ALWAYS kept (they are real unsent work).
   /// Synced rows are only history, so we keep the newest 50.
   static const int _maxSynced = 50;
-
-  factory PendingSyncProvider.demo() {
-    final now = DateTime.now();
-    DateTime at(int h, int m) => DateTime(now.year, now.month, now.day, h, m);
-    return PendingSyncProvider(
-      persist: false,
-      items: [
-        PendingTransaction(
-          id: 'd1',
-          itemName: 'Aluminum Profile 6063-T5',
-          direction: 'IN',
-          quantity: 20,
-          location: 'WH1 / B3 / S2',
-          savedAt: at(10, 42),
-        ),
-        PendingTransaction(
-          id: 'd2',
-          itemName: 'Aluminum Sheet 1050 – 2mm',
-          direction: 'OUT',
-          quantity: 6,
-          location: 'WH1 / A1 / S4',
-          savedAt: at(10, 42),
-        ),
-        PendingTransaction(
-          id: 'd3',
-          itemName: 'Window Frame Profile 45mm',
-          direction: 'IN',
-          quantity: 40,
-          location: 'WH2 / C2 / S1',
-          savedAt: at(10, 30),
-          status: SyncStatus.synced,
-          syncedAt: at(10, 58),
-        ),
-        PendingTransaction(
-          id: 'd4',
-          itemName: 'Door Handle Set – Black',
-          direction: 'OUT',
-          quantity: 12,
-          location: 'WH1 / D4 / S3',
-          savedAt: at(10, 20),
-          status: SyncStatus.synced,
-          syncedAt: at(10, 58),
-        ),
-        PendingTransaction(
-          id: 'd5',
-          itemName: 'Aluminum Profile 6060-T6',
-          direction: 'OUT',
-          quantity: 30,
-          location: 'WH1 / B1 / S1',
-          savedAt: at(10, 10),
-          status: SyncStatus.failed,
-          error: 'Could not reach the server',
-        ),
-      ],
-    );
-  }
 
   /// Newest first.
   final List<PendingTransaction> _items;
@@ -245,13 +189,8 @@ class PendingSyncProvider extends ChangeNotifier {
   Future<String?> _pushToServer(String id) async {
     final i = _items.indexWhere((t) => t.id == id);
     if (i == -1) return null;
-    final push = _pusher;
-    if (push == null) {
-      await Future<void>.delayed(const Duration(milliseconds: 900));
-      return null;
-    }
     try {
-      return await push(_items[i]);
+      return await _pusher(_items[i]);
     } catch (e) {
       return 'Could not reach the server';
     }

@@ -27,13 +27,6 @@ class PendingSyncPage extends StatefulWidget {
 
   final VoidCallback? onBack;
 
-  static Route<void> demoRoute() => MaterialPageRoute(
-    builder: (_) => ChangeNotifierProvider(
-      create: (_) => PendingSyncProvider.demo(),
-      child: const PendingSyncPage(),
-    ),
-  );
-
   @override
   State<PendingSyncPage> createState() => _PendingSyncPageState();
 }
