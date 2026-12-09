@@ -404,7 +404,7 @@ class _AuthPageState extends State<AuthPage>
           duration: AppTheme.durMedium,
           layoutBuilder: (current, previous) => Stack(
             fit: StackFit.passthrough,
-            children: [...previous, if (current != null) current],
+            children: [...previous, ?current],
           ),
           child: _requestSent
               ? AuthRequestSentView(

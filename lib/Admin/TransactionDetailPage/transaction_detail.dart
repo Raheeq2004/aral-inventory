@@ -605,7 +605,7 @@ class _SummaryCard extends StatelessWidget {
             end: Alignment.bottomRight,
             colors: fill,
           ),
-          borderRadius: AppTheme.borderRadiusLg,
+          borderRadius: AppTheme.borderRadiusMd, // was borderRadiusLg
           border: Border.all(color: edge),
         ),
         child: Column(
@@ -680,11 +680,7 @@ class _ReadOnlyField extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(
-            icon,
-            size: AppTheme.iconMd,
-            color: AppTheme.textColorSecondary,
-          ),
+          Icon(icon, size: AppTheme.iconMd, color: AppTheme.textColorSecondary),
           const SizedBox(width: AppTheme.spaceSm),
           Expanded(
             child: Column(
@@ -757,9 +753,8 @@ class _SectionTitle extends StatelessWidget {
       ),
       child: Text(
         text,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          fontWeight: FontWeight.w600,
-        ),
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(fontWeight: FontWeight.w600),
       ),
     );
   }
@@ -848,7 +843,6 @@ class _ReverseButton extends StatelessWidget {
           color: AppTheme.primaryColor,
           width: AppTheme.borderMedium,
         ),
-        shape: const StadiumBorder(),
         // The theme makes outlined buttons 48 high; 40 fits the app bar.
         minimumSize: const Size(0, AppTheme.controlHeight - AppTheme.spaceSm),
         padding: const EdgeInsets.symmetric(horizontal: AppTheme.spaceMd),
@@ -919,9 +913,7 @@ class _ReverseDialog extends StatelessWidget {
                       Text(
                         '${t.oppositeDirection} '
                         '${reversalIsIn ? '+' : '−'}${t.quantity}',
-                        style: textTheme.labelLarge?.copyWith(
-                          color: moveColor,
-                        ),
+                        style: textTheme.labelLarge?.copyWith(color: moveColor),
                       ),
                       const SizedBox(width: AppTheme.spaceXs),
                       const Icon(

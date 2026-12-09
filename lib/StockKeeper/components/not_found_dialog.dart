@@ -26,7 +26,8 @@ Future<NotFoundAction> showNotFoundDialog(
           width: AppTheme.badgeMd + AppTheme.spaceXs, // 48
           height: AppTheme.badgeMd + AppTheme.spaceXs,
           decoration: BoxDecoration(
-            shape: BoxShape.circle,
+            borderRadius: AppTheme
+                .borderRadiusMd, // use borderRadiusSm for the small 24-px ones
             border: Border.all(
               color: AppTheme.errorColor,
               width: AppTheme.borderThick,

@@ -135,7 +135,8 @@ class _IconBubble extends StatelessWidget {
       decoration: BoxDecoration(
         color: color,
         shape: circle ? BoxShape.circle : BoxShape.rectangle,
-        borderRadius: circle ? null : AppTheme.borderRadiusMd,
+        borderRadius: AppTheme
+            .borderRadiusMd, // use borderRadiusSm for the small 24-px ones
       ),
       child: Icon(icon, size: AppTheme.iconLg, color: AppTheme.primaryColor),
     );
@@ -176,7 +177,7 @@ class _UploadBox extends StatelessWidget {
                   const _IconBubble(
                     icon: Icons.table_chart_outlined,
                     size: AppTheme.badgeLg,
-                    circle: true,
+                    circle: false,
                     color: AppTheme.surfaceColor,
                   ),
                   const SizedBox(height: AppTheme.spaceMd),

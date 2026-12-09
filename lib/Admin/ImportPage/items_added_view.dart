@@ -48,7 +48,7 @@ class ItemsAddedView extends StatelessWidget {
                 height: AppTheme.badgeLg,
                 decoration: const BoxDecoration(
                   color: AppTheme.primaryColor,
-                  shape: BoxShape.circle,
+                  borderRadius: AppTheme.borderRadiusMd, // use borderRadiusSm for the small 24-px ones
                 ),
                 child: const Icon(
                   Icons.check_rounded,
@@ -161,7 +161,7 @@ class _SummaryLine extends StatelessWidget {
             height: AppTheme.badgeSm,
             decoration: const BoxDecoration(
               color: AppTheme.borderColor, // light grey circle
-              shape: BoxShape.circle,
+              borderRadius: AppTheme.borderRadiusMd, // use borderRadiusSm for the small 24-px ones
             ),
             child: Icon(
               icon,

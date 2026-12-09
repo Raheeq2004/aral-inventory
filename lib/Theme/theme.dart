@@ -349,9 +349,12 @@ class AppTheme {
         ),
       ),
       // Text button (e.g. "See all", "Reset"): green text (AURORA).
+      // Text button (e.g. "See all", "Reset", "Done"): green text (AURORA).
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: primaryColor,
+          minimumSize: const Size(64, controlHeight),
+          shape: RoundedRectangleBorder(borderRadius: borderRadiusSm),
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
       ),
@@ -464,7 +467,9 @@ class AppTheme {
               ? const BorderSide(color: primaryColor, width: borderMedium)
               : const BorderSide(color: outlineColor, width: borderThin),
         ),
-        shape: const WidgetStatePropertyAll(StadiumBorder()),
+        shape: const WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: borderRadiusSm),
+        ),
         constraints: const BoxConstraints(minHeight: controlHeight + 2),
         hintStyle: const WidgetStatePropertyAll(
           TextStyle(color: textColorSecondary, fontSize: 14),

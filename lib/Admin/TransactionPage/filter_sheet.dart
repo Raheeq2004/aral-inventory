@@ -46,7 +46,9 @@ class _FilterBottonSheetContentState extends State<FilterBottonSheetContent> {
     return Container(
       decoration: BoxDecoration(
         color: AppTheme.surfaceColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppTheme.radiusLg),
+        ),
       ),
       padding: EdgeInsets.only(
         top: 12,
@@ -92,7 +94,7 @@ class _FilterBottonSheetContentState extends State<FilterBottonSheetContent> {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: AppTheme.borderRadiusMd,
                         color: AppTheme.primaryColor,
                       ),
                       child: Text(
@@ -352,14 +354,14 @@ class _FilterBottonSheetContentState extends State<FilterBottonSheetContent> {
                       vertical: 14,
                     ),
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: AppTheme.borderRadiusMd,
                       borderSide: BorderSide(
                         color: AppTheme.secondaryColor,
                         width: 1.5,
                       ),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: AppTheme.borderRadiusMd,
                       borderSide: BorderSide(
                         color: AppTheme.secondaryColor,
                         width: 2,
@@ -418,7 +420,7 @@ class _FilterBottonSheetContentState extends State<FilterBottonSheetContent> {
                           color: isWh1Selected
                               ? AppTheme.secondaryContainer
                               : AppTheme.surfaceColor,
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: AppTheme.borderRadiusMd,
                           border: Border.all(
                             color: isWh1Selected
                                 ? AppTheme.primaryColor
@@ -479,7 +481,7 @@ class _FilterBottonSheetContentState extends State<FilterBottonSheetContent> {
                           color: isWh2Selected
                               ? AppTheme.secondaryContainer
                               : AppTheme.surfaceColor,
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: AppTheme.borderRadiusMd,
                           border: Border.all(
                             color: isWh2Selected
                                 ? AppTheme.primaryColor
@@ -592,7 +594,6 @@ class _FilterBottonSheetContentState extends State<FilterBottonSheetContent> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.primaryColor,
                     padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: const StadiumBorder(),
                     elevation: 0,
                   ),
                   child: const Text(
@@ -632,7 +633,7 @@ class _FilterBottonSheetContentState extends State<FilterBottonSheetContent> {
         fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
       ),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: AppTheme.borderRadiusSm,
         side: BorderSide(
           color: isSelected ? AppTheme.primaryColor : AppTheme.outlineColor,
           width: isSelected ? 1.5 : 1,

@@ -334,6 +334,12 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
               label: const Text('Excel sheet with ITM codes'),
             ),
           ),
+          const SizedBox(height: AppTheme.spaceSm),
+          // Same "Done" as step 3: closes the Import page.
+          TextButton(
+            onPressed: _exporting ? null : () => Navigator.of(context).pop(),
+            child: const Text('Done'),
+          ),
         ];
     }
   }

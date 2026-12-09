@@ -186,10 +186,7 @@ class AuthHeader extends StatelessWidget {
                                     // left edge instead of the centre.
                                     layoutBuilder: (current, previous) => Stack(
                                       alignment: Alignment.centerLeft,
-                                      children: [
-                                        ...previous,
-                                        if (current != null) current,
-                                      ],
+                                      children: [...previous, ?current],
                                     ),
                                     child: Column(
                                       key: ValueKey(title),
@@ -253,8 +250,9 @@ class AuthHeader extends StatelessWidget {
                                           AppTheme.textColorSecondary,
                                           v,
                                         )!,
-                                        onTap: () =>
-                                            onModeSelected?.call(AuthMode.login),
+                                        onTap: () => onModeSelected?.call(
+                                          AuthMode.login,
+                                        ),
                                       ),
                                     ),
                                     Expanded(
@@ -397,10 +395,8 @@ class _TabLabel extends StatelessWidget {
           alignment: const Alignment(0, 0.2),
           child: Text(
             label,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: color,
-            ),
+            style: Theme.of(context).textTheme.labelLarge
+                ?.copyWith(fontWeight: FontWeight.w600, color: color),
           ),
         ),
       ),
@@ -717,9 +713,8 @@ class AuthPasswordStrength extends StatelessWidget {
             const SizedBox(height: AppTheme.spaceXs),
             Text(
               'At least 8 characters, with a number',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppTheme.textColorSecondary,
-              ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: AppTheme.textColorSecondary),
             ),
           ],
         );
@@ -887,7 +882,6 @@ class AuthPrimaryButton extends StatelessWidget {
           disabledBackgroundColor: AppTheme.accentColor.withValues(alpha: 0.7),
           disabledForegroundColor: AppTheme.textColorPrimary,
           elevation: 0,
-          shape: const StadiumBorder(),
         ),
         child: loading
             ? const _ButtonSpinner()
@@ -939,7 +933,6 @@ class AuthGoogleButton extends StatelessWidget {
             color: AppTheme.greyColor,
             width: AppTheme.borderMedium,
           ),
-          shape: const StadiumBorder(),
         ),
         child: loading
             ? const _ButtonSpinner()
@@ -987,9 +980,8 @@ class AuthDivider extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: AppTheme.spaceMd),
           child: Text(
             label,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: AppTheme.textColorSecondary,
-            ),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: AppTheme.textColorSecondary),
           ),
         ),
         const Expanded(child: Divider()),
@@ -1414,7 +1406,9 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
         ),
         ElevatedButton(
           onPressed: _isSending ? null : _submit,
-          child: _isSending ? const _ButtonSpinner() : const Text('Send reset link'),
+          child: _isSending
+              ? const _ButtonSpinner()
+              : const Text('Send reset link'),
         ),
       ],
     );

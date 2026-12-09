@@ -131,7 +131,7 @@ class _SavedSheet extends StatelessWidget {
                   height: AppTheme.badgeMd,
                   decoration: const BoxDecoration(
                     color: AppTheme.secondaryContainer,
-                    shape: BoxShape.circle,
+                    borderRadius: AppTheme.borderRadiusMd, // use borderRadiusSm for the small 24-px ones
                   ),
                   child: const Icon(
                     Icons.check_rounded,

@@ -139,7 +139,7 @@ class _LengthTile extends StatelessWidget {
                     vertical: AppTheme.spaceXs / 2,
                   ),
                   decoration: BoxDecoration(
-                    borderRadius: AppTheme.borderRadiusFull,
+                    borderRadius: AppTheme.borderRadiusSm,
                     border: Border.all(
                       color: AppTheme.warningBorder,
                       width: AppTheme.borderMedium,

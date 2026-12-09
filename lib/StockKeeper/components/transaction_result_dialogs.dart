@@ -74,7 +74,9 @@ class _DialogIcon extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
+        borderRadius: AppTheme
+            .borderRadiusMd, // use borderRadiusSm for the small 24-px ones
+
         color: filled ? color : AppTheme.surfaceColor,
         border: filled
             ? null

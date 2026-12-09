@@ -51,10 +51,12 @@ class _ConnectivityBadgeState extends State<ConnectivityBadge> {
 
   @override
   Widget build(BuildContext context) {
-    // Online → calm: white pill, thin grey outline, dark text, a small dot.
-    // Offline → something is wrong: RED outline + a cloud-off icon.
+    // The same badge for both states, only the colour, icon and word change:
+    //   Online  → GREEN outline + cloud-done icon
+    //   Offline → RED outline   + cloud-off icon
     // (Colour is never the only clue: the word and the icon change too.)
     final bool online = _isOnline;
+    final Color ink = online ? AppTheme.successColor : AppTheme.errorColor;
 
     // `disableAnimationsOf` = true when the phone's "reduce motion" is on.
     final Duration fade = MediaQuery.disableAnimationsOf(context)
@@ -64,8 +66,7 @@ class _ConnectivityBadgeState extends State<ConnectivityBadge> {
     return Semantics(
       label: online ? 'Online' : 'Offline',
       excludeSemantics: true,
-      // AnimatedContainer = a Container that glides between two looks
-      // (here: the outline colour/width) instead of jumping.
+      // AnimatedContainer = glides between the green and red outline.
       child: AnimatedContainer(
         duration: fade,
         curve: AppTheme.easeEnter,
@@ -74,38 +75,31 @@ class _ConnectivityBadgeState extends State<ConnectivityBadge> {
           vertical: AppTheme.spaceSm - 1,
         ),
         decoration: BoxDecoration(
-          color: AppTheme.surfaceColor,
-          borderRadius: AppTheme.borderRadiusFull,
-          border: Border.all(
-            color: online ? AppTheme.outlineColor : AppTheme.errorColor,
-            width: online ? AppTheme.borderThin : AppTheme.borderMedium,
-          ),
+          color: online
+              ? AppTheme.successContainer
+              : AppTheme.surfaceColor, // ← was: color: AppTheme.surfaceColor,
+          borderRadius: AppTheme.borderRadiusSm,
+          border: Border.all(color: ink, width: AppTheme.borderMedium),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (online)
-              Container(
-                width: AppTheme.spaceSm,
-                height: AppTheme.spaceSm,
-                // AURORA: the "online" dot is the bright logo green.
-                decoration: const BoxDecoration(
-                  color: AppTheme.accentColor,
-                  shape: BoxShape.circle,
-                ),
-              )
-            else
-              const Icon(
-                Icons.cloud_off_rounded,
+            // AnimatedSwitcher = the old icon fades out, the new one fades in.
+            // The ValueKey tells it the icon really changed.
+            AnimatedSwitcher(
+              duration: fade,
+              child: Icon(
+                online ? Icons.cloud_done_rounded : Icons.cloud_off_rounded,
+                key: ValueKey(online),
                 size: AppTheme.iconSm,
-                color: AppTheme.errorColor,
+                color: ink,
               ),
+            ),
             const SizedBox(width: AppTheme.spaceSm),
             Text(
               online ? 'Online' : 'Offline',
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: AppTheme.textColorPrimary,
-              ),
+              style: Theme.of(context).textTheme.labelLarge
+                  ?.copyWith(color: AppTheme.textColorPrimary),
             ),
           ],
         ),

@@ -163,17 +163,36 @@ class _InOutPainter extends CustomPainter {
       base + 4,
     );
     canvas.drawRRect(
-      RRect.fromRectAndRadius(bandRect, const Radius.circular(AppTheme.radiusMd)),
+      RRect.fromRectAndRadius(
+        bandRect,
+        const Radius.circular(AppTheme.radiusMd),
+      ),
       Paint()..color = AppTheme.secondaryContainer,
     );
 
     // ---- 3) the bars ---------------------------------------------------
     for (int i = 0; i < n; i++) {
       final double centre = i * groupW + groupW / 2;
-      _bar(canvas, centre - barW - 1, barW, base, buckets[i].inQty, biggest,
-          plotH, inColor);
-      _bar(canvas, centre + 1, barW, base, buckets[i].outQty, biggest, plotH,
-          outColor);
+      _bar(
+        canvas,
+        centre - barW - 1,
+        barW,
+        base,
+        buckets[i].inQty,
+        biggest,
+        plotH,
+        inColor,
+      );
+      _bar(
+        canvas,
+        centre + 1,
+        barW,
+        base,
+        buckets[i].outQty,
+        biggest,
+        plotH,
+        outColor,
+      );
 
       // ---- 4) the label under the group ------------------------------
       final bool isHi = i == highlight;
@@ -217,11 +236,14 @@ class _InOutPainter extends CustomPainter {
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromLTWH(bubbleX, 2, bubbleW, bubbleH),
-        const Radius.circular(AppTheme.radiusFull),
+        const Radius.circular(AppTheme.radiusSm),
       ),
       Paint()..color = AppTheme.primaryColor.withValues(alpha: t),
     );
-    tip.paint(canvas, Offset(bubbleX + AppTheme.spaceMd, 2 + (bubbleH - tip.height) / 2));
+    tip.paint(
+      canvas,
+      Offset(bubbleX + AppTheme.spaceMd, 2 + (bubbleH - tip.height) / 2),
+    );
   }
 
   /// One bar: rounded on the TOP corners, flat on the baseline.

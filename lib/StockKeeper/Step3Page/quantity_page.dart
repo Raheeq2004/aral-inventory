@@ -491,7 +491,6 @@ class _RoundStepButton extends StatelessWidget {
       child: OutlinedButton(
         onPressed: onPressed,
         style: OutlinedButton.styleFrom(
-          shape: const CircleBorder(),
           fixedSize: const Size.square(_size),
           minimumSize: const Size.square(_size),
           padding: EdgeInsets.zero,

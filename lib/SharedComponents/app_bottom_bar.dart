@@ -87,7 +87,7 @@ class AppBottomBar extends StatelessWidget {
           elevation: 3,
           shadowColor: AppTheme.graphite900.withValues(alpha: 0.12),
           shape: RoundedRectangleBorder(
-            borderRadius: AppTheme.borderRadiusLg,
+            borderRadius: AppTheme.borderRadiusMd, // was borderRadiusLg
             side: const BorderSide(color: AppTheme.borderColor),
           ),
           clipBehavior: Clip.antiAlias,
@@ -112,7 +112,7 @@ class AppBottomBar extends StatelessWidget {
                       child: const DecoratedBox(
                         decoration: BoxDecoration(
                           color: AppTheme.accentColor,
-                          shape: BoxShape.circle,
+                          borderRadius: AppTheme.borderRadiusMd, // use borderRadiusSm for the small 24-px ones
                         ),
                       ),
                     ),
