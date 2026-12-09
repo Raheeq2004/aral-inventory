@@ -50,7 +50,8 @@ class StepProgressBar extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: fill,
-            shape: BoxShape.circle,
+            borderRadius: AppTheme
+                .borderRadiusMd, // use borderRadiusSm for the small 24-px ones
             // a grey ring only for the steps still to come
             border: (isCompleted || isCurrent)
                 ? null

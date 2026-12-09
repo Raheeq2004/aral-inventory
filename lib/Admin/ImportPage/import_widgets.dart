@@ -95,7 +95,7 @@ class ImportStatusChip extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: AppTheme.surfaceColor,
-        borderRadius: AppTheme.borderRadiusFull,
+        borderRadius: AppTheme.borderRadiusSm,
         border: Border.all(color: border, width: AppTheme.borderMedium),
       ),
       child: Row(
@@ -246,7 +246,7 @@ class _StepItem extends StatelessWidget {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: fill,
-                shape: BoxShape.circle,
+                borderRadius: AppTheme.borderRadiusMd, // use borderRadiusSm for the small 24-px ones
                 // a grey ring only for the steps still to come
                 border: (isDone || isActive)
                     ? null

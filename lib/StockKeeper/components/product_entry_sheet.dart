@@ -251,7 +251,7 @@ class _ProductEntrySheetState extends State<_ProductEntrySheet> {
                     decoration: BoxDecoration(
                       color: AppTheme.surfaceColor,
                       border: Border.all(color: AppTheme.borderColor),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: AppTheme.borderRadiusMd,
                     ),
                     child: ListView.separated(
                       shrinkWrap: true, // only as tall as its rows
@@ -348,7 +348,7 @@ class _MatchRow extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 6),
               decoration: BoxDecoration(
                 color: AppTheme.primaryContainer,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: AppTheme.borderRadiusSm,
               ),
               child: Text(
                 lengthText(row.length),
@@ -406,7 +406,7 @@ class _Hint extends StatelessWidget {
           ? BoxDecoration(
               color: AppTheme.warningContainer,
               border: Border.all(color: AppTheme.warningBorder),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: AppTheme.borderRadiusSm,
             )
           : null,
       child: Row(

@@ -344,7 +344,7 @@ class _DrawerHeader extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: AppTheme.surfaceColor,
-                    borderRadius: AppTheme.borderRadiusFull,
+                    borderRadius: AppTheme.borderRadiusSm,
                     border: Border.all(color: AppTheme.primaryColor),
                   ),
                   child: Text(
@@ -639,7 +639,7 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
                       ),
                       decoration: BoxDecoration(
                         color: active ? barColor : AppTheme.borderColor,
-                        borderRadius: AppTheme.borderRadiusFull,
+                        borderRadius: AppTheme.borderRadiusSm,
                       ),
                     ),
                   );

@@ -35,9 +35,7 @@ class _Timing {
   static const int name = 300;
   static const int inventory = 550;
   static const int headline = 900;
-  static const int sentence = 1150;
   static const int getStarted = 1450;
-  static const int logIn = 1800;
 
   /// How long ONE part takes to fade in.
   static const int part = 600;
@@ -230,97 +228,80 @@ class _SplashAuroraState extends State<SplashAurora>
                                 horizontal: AppTheme.spaceXl,
                               ),
                               child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              // 1 · Logo (graphite stripes on the light page)
-                              _reveal(
-                                startMs: _Timing.logo,
-                                rise: AppTheme.spaceXl,
-                                child: AralLogo(size: logoSize),
-                              ),
-                              const SizedBox(height: AppTheme.spaceXl),
-
-                              // 2 · ARAL (heavy)
-                              _reveal(
-                                startMs: _Timing.name,
-                                child: Padding(
-                                  // Spacing after the last letter pushes the
-                                  // word left; this equal padding centres it.
-                                  padding: const EdgeInsets.only(
-                                    left: 46 * kWordmarkTracking,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  // 1 · Logo (graphite stripes on the light page)
+                                  _reveal(
+                                    startMs: _Timing.logo,
+                                    rise: AppTheme.spaceXl,
+                                    child: AralLogo(size: logoSize),
                                   ),
-                                  child: Text(
-                                    'ARAL',
-                                    style: wordmarkStyle(
-                                      context,
-                                      AppTheme.textColorPrimary,
-                                      size: 46,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: AppTheme.spaceMd),
+                                  const SizedBox(height: AppTheme.spaceXl),
 
-                              // 3 · —— INVENTORY ——
-                              _reveal(
-                                startMs: _Timing.inventory,
-                                rise: AppTheme.spaceSm,
-                                child: const HairlineTitle(
-                                  text: 'INVENTORY',
-                                  textColor: AppTheme.textColorSecondary,
-                                  lineColor: AppTheme.textColorSecondary,
-                                  letterSpacing: 7,
-                                ),
-                              ),
-                              const SizedBox(height: AppTheme.space2xl),
-
-                              // 4 · Headline: two lines, the last one green
-                              _reveal(
-                                startMs: _Timing.headline,
-                                child: Column(
-                                  children: [
-                                    Text(
-                                      'Every item. Every move.',
-                                      textAlign: TextAlign.center,
-                                      style: text.headlineMedium?.copyWith(
-                                        fontWeight: FontWeight.w900,
-                                        height: 1.15,
+                                  // 2 · ARAL (heavy)
+                                  _reveal(
+                                    startMs: _Timing.name,
+                                    child: Padding(
+                                      // Spacing after the last letter pushes the
+                                      // word left; this equal padding centres it.
+                                      padding: const EdgeInsets.only(
+                                        left: 46 * kWordmarkTracking,
+                                      ),
+                                      child: Text(
+                                        'ARAL',
+                                        style: wordmarkStyle(
+                                          context,
+                                          AppTheme.textColorPrimary,
+                                          size: 46,
+                                        ),
                                       ),
                                     ),
-                                    Text(
-                                      'In sight.',
-                                      textAlign: TextAlign.center,
-                                      style: text.headlineMedium?.copyWith(
-                                        fontWeight: FontWeight.w900,
-                                        height: 1.15,
-                                        color: AppTheme.primaryColor,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: AppTheme.spaceMd),
+                                  ),
+                                  const SizedBox(height: AppTheme.spaceMd),
 
-                              // 5 · One sentence
-                              _reveal(
-                                startMs: _Timing.sentence,
-                                rise: AppTheme.spaceSm,
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 290,
-                                  ),
-                                  child: Text(
-                                    'Scan a label, confirm the quantity, and '
-                                    'your stock is up to date for everyone.',
-                                    textAlign: TextAlign.center,
-                                    style: text.bodyMedium?.copyWith(
-                                      height: 1.5,
+                                  // 3 · —— INVENTORY ——
+                                  _reveal(
+                                    startMs: _Timing.inventory,
+                                    rise: AppTheme.spaceSm,
+                                    child: const HairlineTitle(
+                                      text: 'INVENTORY',
+                                      textColor: AppTheme.textColorSecondary,
+                                      lineColor: AppTheme.textColorSecondary,
+                                      letterSpacing: 7,
                                     ),
                                   ),
-                                ),
+                                  const SizedBox(height: AppTheme.space2xl),
+
+                                  // 4 · Headline: two lines, the last one green
+                                  _reveal(
+                                    startMs: _Timing.headline,
+                                    child: Column(
+                                      children: [
+                                        Text(
+                                          'Every item. Every move.',
+                                          textAlign: TextAlign.center,
+                                          style: text.headlineMedium?.copyWith(
+                                            fontWeight: FontWeight.w900,
+                                            height: 1.15,
+                                          ),
+                                        ),
+                                        Text(
+                                          'In sight.',
+                                          textAlign: TextAlign.center,
+                                          style: text.headlineMedium?.copyWith(
+                                            fontWeight: FontWeight.w900,
+                                            height: 1.15,
+                                            color: AppTheme.primaryColor,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: AppTheme.spaceMd),
+
+                                  // 5 · One sentence
+                                ],
                               ),
-                            ],
-                          ),
                             ),
                           ),
                         ),
@@ -350,12 +331,7 @@ class _SplashAuroraState extends State<SplashAurora>
                               foreground: AppTheme.surfaceColor,
                             ),
                           ),
-                          const SizedBox(height: AppTheme.spaceSm),
-                          _reveal(
-                            startMs: _Timing.logIn,
-                            rise: AppTheme.spaceSm,
-                            child: _LoginLink(onTap: widget.onLogin),
-                          ),
+                          const SizedBox(height: AppTheme.space2xl),
                         ],
                       ),
                     ),
@@ -365,52 +341,6 @@ class _SplashAuroraState extends State<SplashAurora>
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// "Already have an account? Log in": a quiet line instead of a second
-/// button (the "Get started" button already leads to the same page).
-class _LoginLink extends StatelessWidget {
-  const _LoginLink({required this.onTap});
-
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final TextStyle? base = Theme.of(context).textTheme.bodyMedium;
-
-    return Semantics(
-      button: true,
-      label: 'Log in',
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: AppTheme.borderRadiusSm,
-        child: Padding(
-          // Vertical padding makes the touch area taller than the text.
-          padding: const EdgeInsets.symmetric(
-            vertical: AppTheme.spaceMd,
-            horizontal: AppTheme.spaceMd,
-          ),
-          child: Text.rich(
-            TextSpan(
-              style: base,
-              children: [
-                const TextSpan(text: 'Already have an account? '),
-                TextSpan(
-                  text: 'Log in',
-                  style: base?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.textColorPrimary,
-                    decoration: TextDecoration.underline,
-                  ),
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );

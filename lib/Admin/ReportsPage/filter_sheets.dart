@@ -5,7 +5,6 @@ import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-
 typedef CountFor = int Function(ReportFilters draft);
 
 Future<ReportFilters?> _showSheet(BuildContext context, WidgetBuilder builder) {
@@ -264,7 +263,9 @@ class _FieldButton extends StatelessWidget {
                 Icon(
                   Icons.chevron_right,
                   size: AppTheme.iconMd,
-                  color: enabled ? AppTheme.textColorSecondary : AppTheme.greyColor,
+                  color: enabled
+                      ? AppTheme.textColorSecondary
+                      : AppTheme.greyColor,
                 ),
               ],
             ),
@@ -605,13 +606,12 @@ class _LocationSheetState extends State<_LocationSheet> {
               ),
               decoration: const BoxDecoration(
                 color: AppTheme.primaryContainer,
-                borderRadius: AppTheme.borderRadiusFull,
+                borderRadius: AppTheme.borderRadiusSm,
               ),
               child: Text(
                 '$wh-$rack-$_shelf',
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: AppTheme.onPrimaryContainer,
-                ),
+                style: Theme.of(context).textTheme.labelLarge
+                    ?.copyWith(color: AppTheme.onPrimaryContainer),
               ),
             ),
           ),
@@ -657,9 +657,8 @@ class _LocationSheetState extends State<_LocationSheet> {
                     alignment: Alignment.centerLeft,
                     child: Text(
                       g.key,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: AppTheme.textColorSecondary,
-                      ),
+                      style: Theme.of(context).textTheme.labelLarge
+                          ?.copyWith(color: AppTheme.textColorSecondary),
                     ),
                   ),
                 ),
@@ -840,10 +839,11 @@ class _LengthFinishSheetState extends State<_LengthFinishSheet> {
     final typed = _custom.text.trim();
     final typedOk = _parse(typed) != null;
     // lengths that are not one of the standard chips = typed ones
-    final typedLengths = _lengths
-        .where((l) => !widget.lengths.any((s) => sameLength(s, l)))
-        .toList()
-      ..sort();
+    final typedLengths =
+        _lengths
+            .where((l) => !widget.lengths.any((s) => sameLength(s, l)))
+            .toList()
+          ..sort();
 
     return _Shell(
       children: [

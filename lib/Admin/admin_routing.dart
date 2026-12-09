@@ -3,11 +3,11 @@ import 'package:aral_project/Admin/ImportPage/import_items_page.dart';
 import 'package:aral_project/Admin/ReportsPage/reports_page.dart';
 import 'package:aral_project/Admin/StaffPage/staff_page.dart';
 import 'package:aral_project/Admin/TransactionPage/all_transactions.dart';
-import 'package:aral_project/Auth/staff_auth_service.dart';
 import 'package:aral_project/SharedComponents/app_bottom_bar.dart';
 import 'package:aral_project/SharedComponents/end_drawer_menu.dart';
 import 'package:aral_project/Admin/providers/staff_provider.dart';
 import 'package:aral_project/Admin/providers/transactions_repository.dart';
+import 'package:aral_project/SharedComponents/menu_button.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:aral_project/connectivity/connectivity_badge.dart';
 import 'package:flutter/material.dart';
@@ -31,18 +31,19 @@ class _AdminRoutingState extends State<AdminRouting> {
   }
 
   int _currentIndex = 0;
+  final Set<int> _visited = {0};
 
   void _onTabChanged(int index) {
     setState(() {
       _currentIndex = index;
+      _visited.add(index);
     });
   }
 
   /// "Import items" in the side menu: opens the Import page on top of the tabs.
   void _openImport() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const ImportItemsPage()),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const ImportItemsPage()));
   }
 
   final List<String> _titles = [
@@ -76,13 +77,21 @@ class _AdminRoutingState extends State<AdminRouting> {
           const SizedBox(width: AppTheme.spaceSm),
           // The round letter replaces the burger icon: it opens the same side
           // menu (Import items · Change password · Log out).
-          const _AccountButton(),
+          const MenuButton(),
           const SizedBox(width: AppTheme.spaceMd),
         ],
       ),
       endDrawer: EndDrawerMenu(isAdmin: true, onOpenImport: _openImport),
-      body: screens[_currentIndex],
-
+      body: IndexedStack(
+        index: _currentIndex,
+        children: [
+          for (int i = 0; i < screens.length; i++)
+            _visited.contains(i)
+                // TickerMode off = animations on hidden pages are paused.
+                ? TickerMode(enabled: i == _currentIndex, child: screens[i])
+                : const SizedBox.shrink(),
+        ],
+      ),
       // The pages. The dark pill = where you are. The yellow number on Staff
       // = accounts waiting for approval (hidden when nobody is waiting).
       // See SharedComponents/app_bottom_bar.dart.
@@ -112,66 +121,6 @@ class _AdminRoutingState extends State<AdminRouting> {
             badgeCount: pendingCount,
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// The round dark letter at the top right (the admin's first initial).
-/// Tap → opens the side menu: Import items · Change password · Log out.
-///
-/// A small widget of its own because it needs the account name, and because
-/// `Scaffold.of(context)` must be called from BELOW the Scaffold (this
-/// widget's context is; the `build` of _AdminRoutingState is not, which is
-/// why the old burger needed a `Builder`).
-class _AccountButton extends StatelessWidget {
-  const _AccountButton();
-
-  @override
-  Widget build(BuildContext context) {
-    // The name was saved on the account at sign-up; an account created by
-    // hand may have none → "A" for Admin.
-    final String name =
-        (context.read<StaffAuthService>().currentUser?.displayName ?? '')
-            .trim();
-    final String letter = name.isEmpty ? 'A' : name[0].toUpperCase();
-
-    return Semantics(
-      button: true,
-      label: 'Account menu',
-      excludeSemantics: true,
-      child: InkResponse(
-        onTap: () => Scaffold.of(context).openEndDrawer(),
-        radius: 28,
-        // 48 x 48 = the comfortable touch size, the circle inside is 36.
-        child: SizedBox(
-          width: 48,
-          height: 48,
-          child: Center(
-            child: Container(
-              width: 36,
-              height: 36,
-              alignment: Alignment.center,
-              // AURORA: a mint circle with a thin green ring and a dark
-              // green letter (it was a black circle with a white letter).
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppTheme.primaryContainer,
-                border: Border.all(
-                  color: AppTheme.green300,
-                  width: AppTheme.borderMedium,
-                ),
-              ),
-              child: Text(
-                letter,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: AppTheme.onSecondaryContainer,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

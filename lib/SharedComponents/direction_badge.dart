@@ -53,7 +53,8 @@ class DirectionBadge extends StatelessWidget {
         height: size,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          shape: BoxShape.circle,
+          borderRadius: AppTheme
+              .borderRadiusMd, // use borderRadiusSm for the small 24-px ones
           color: filled ? soft : AppTheme.surfaceColor,
           border: Border.all(color: ink, width: AppTheme.borderMedium),
         ),

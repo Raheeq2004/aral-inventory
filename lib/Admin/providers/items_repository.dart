@@ -9,8 +9,8 @@ class ItemsRepository {
   List<ItemRow>? _cache;
   List<ItemRow>? get cachedAll => _cache;
 
-  /// Reads the WHOLE `items` table (ONE read) and keeps it in [cachedAll].
-  /// Always goes to Firebase, because `Stock` changes all the time.
+  // Reads the WHOLE `items` table (ONE read) and keeps it in [cachedAll].
+  // Always goes to Firebase, because `Stock` changes all the time.
   Future<List<ItemRow>> loadAll() async {
     final snap = await _itemsRef.get();
     final rows = <ItemRow>[];
@@ -36,7 +36,7 @@ class ItemsRepository {
     return _cache = rows;
   }
 
-  /// Reads the item with [itemId] directly: items/<itemId - 1>, falling back to an indexed query.
+  // Reads the item with [itemId] directly: items/<itemId - 1>, falling back to an indexed query.
   Future<ItemRow?> itemById(int itemId) async {
     final key = '${itemId - 1}';
     final snap = await _itemsRef.child(key).get();
@@ -61,13 +61,13 @@ class ItemsRepository {
     );
   }
 
-  /// The keeper's QR scan: ONE direct read of `items/(itemId - 1)`.
-  ///
-  /// Different from [itemById]: NO fallback search of the whole table.
-  /// Our rule is key = id − 1, so if that row isn't there (or holds another
-  /// id) the item doesn't exist → return null → "not registered".
-  /// That keeps a wrong label (e.g. ITM-999999) fast: one tiny read,
-  /// not a search through every item.
+  // The keeper's QR scan: ONE direct read of `items/(itemId - 1)`.
+  //
+  // Different from [itemById]: NO fallback search of the whole table.
+  // Our rule is key = id − 1, so if that row isn't there (or holds another
+  // id) the item doesn't exist → return null → "not registered".
+  // That keeps a wrong label (e.g. ITM-999999) fast: one tiny read,
+  // not a search through every item.
   Future<ItemRow?> itemByIdDirect(int itemId) async {
     final key = '${itemId - 1}';
     final snap = await _itemsRef.child(key).get();
@@ -79,14 +79,14 @@ class ItemsRepository {
     return ItemRow(key: key, data: data);
   }
 
-  /// ALL rows of [itemCode] (one row per LENGTH) — used when the keeper
-  /// TYPES an item code in "Enter manually".
-  ///
-  /// The QR label holds only the item code, and the same code can exist at
-  /// several lengths (e.g. 1BMBM010-AR801 at 5 m, 6 m and 7 m). So we return
-  /// every matching row and let the scanner decide:
-  ///   0 rows → not found · 1 row → done · 2+ rows → ask "which length?"
-  /// Indexed search (".indexOn": ["Item Code"]) → only the matches are sent.
+  // ALL rows of [itemCode] (one row per LENGTH) — used when the keeper
+  // TYPES an item code in "Enter manually".
+  //
+  // The QR label holds only the item code, and the same code can exist at
+  // several lengths (e.g. 1BMBM010-AR801 at 5 m, 6 m and 7 m). So we return
+  // every matching row and let the scanner decide:
+  //   0 rows → not found · 1 row → done · 2+ rows → ask "which length?"
+  // Indexed search (".indexOn": ["Item Code"]) → only the matches are sent.
   Future<List<ItemRow>> findAllByCode(String itemCode) async {
     final snap = await _itemsRef
         .orderByChild('Item Code')
@@ -103,7 +103,7 @@ class ItemsRepository {
     ];
   }
 
-  /// Finds the row matching [itemCode] and [length] (used for QR scans & legacy transactions).
+  // Finds the row matching [itemCode] and [length] (used for QR scans & legacy transactions).
   Future<ItemRow?> findItem(String itemCode, double length) async {
     final snap = await _itemsRef
         .orderByChild('Item Code')
@@ -131,13 +131,13 @@ class ItemsRepository {
     return null;
   }
 
-  /// Resolves the item row for a given [tx] (by itemId first, otherwise code + length).
+  // Resolves the item row for a given [tx] (by itemId first, otherwise code + length).
   Future<ItemRow?> itemFor(TransactionModel tx) {
     if (tx.itemId != null) return itemById(tx.itemId!);
     return findItem(tx.itemCode, tx.length);
   }
 
-  /// Same as [itemFor], but throws if the item row does not exist.
+  // Same as [itemFor], but throws if the item row does not exist.
   Future<ItemRow> requireItem(TransactionModel tx) async {
     final row = await itemFor(tx);
     if (row == null) {

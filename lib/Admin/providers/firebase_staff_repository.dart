@@ -5,21 +5,21 @@ import 'package:aral_project/Admin/providers/staff_repository.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 
-/// The REAL staff data: reads and writes the `users` node.
+// The REAL staff data: reads and writes the `users` node.
 ///
-///   users/<uid>/
-///     createdAt   "2026-11-29T15:53:00.000Z"   (when they signed up)
-///     email, firstName, middleName, lastName
-///     role        'admin' | 'worker'
-///     status      'pending' | 'approved' | 'inactive' | 'declined'
-///     uid
-///     decidedAt   (written by this class when the admin approves, declines,
-///                  deactivates or activates; shown as the "Declined ·
-///                  24 Nov 2026" / "Approved" date on the Staff page)
-///
-/// The Staff page doesn't know any of this. It only talks to
-/// [StaffRepository], so this class is the ONLY place that knows how the
-/// database is laid out.
+//   users/<uid>/
+//     createdAt   "2026-11-29T15:53:00.000Z"   (when they signed up)
+//     email, firstName, middleName, lastName
+//     role        'admin' | 'worker'
+//     status      'pending' | 'approved' | 'inactive' | 'declined'
+//     uid
+//     decidedAt   (written by this class when the admin approves, declines,
+//                  deactivates or activates; shown as the "Declined ·
+//                  24 Nov 2026" / "Approved" date on the Staff page)
+//
+// The Staff page doesn't know any of this. It only talks to
+// [StaffRepository], so this class is the ONLY place that knows how the
+// database is laid out.
 class FirebaseStaffRepository implements StaffRepository {
   FirebaseStaffRepository({FirebaseDatabase? database})
     : _usersRef = (database ?? FirebaseDatabase.instance).ref('users');
@@ -28,9 +28,9 @@ class FirebaseStaffRepository implements StaffRepository {
 
   //reading
 
-  /// `onValue` = Firebase sends the whole `users` node now, and again every
-  /// time ANYTHING in it changes. That is what makes a new sign-up appear
-  /// on the admin's phone without refreshing.
+  // `onValue` = Firebase sends the whole `users` node now, and again every
+  // time ANYTHING in it changes. That is what makes a new sign-up appear
+  // on the admin's phone without refreshing.
   @override
   Stream<List<StaffMember>> watchAll() {
     return _usersRef.onValue.map((event) => _parseUsers(event.snapshot.value));
@@ -47,8 +47,8 @@ class FirebaseStaffRepository implements StaffRepository {
     return result;
   }
 
-  /// One database record → one [StaffMember]. Returns null for records that
-  /// must NOT appear on the Staff page.
+  // One database record → one [StaffMember]. Returns null for records that
+  // must NOT appear on the Staff page.
   StaffMember? _parseUser(String id, Map data) {
     // The Staff page is for stock keepers. Admins never appear in it.
     if (_text(data['role']).toLowerCase() == 'admin') return null;
@@ -95,9 +95,9 @@ class FirebaseStaffRepository implements StaffRepository {
     return null;
   }
 
-  /// Accepts "2026-11-29T15:53:00.000Z" (what you have now) and also a
-  /// number of milliseconds, in case another part of the app saves dates
-  /// that way. The result is in the phone's local time.
+  // Accepts "2026-11-29T15:53:00.000Z" (what you have now) and also a
+  // number of milliseconds, in case another part of the app saves dates
+  // that way. The result is in the phone's local time.
   DateTime? _parseDate(Object? value) {
     if (value is String) return DateTime.tryParse(value)?.toLocal();
     if (value is num) {
@@ -110,8 +110,8 @@ class FirebaseStaffRepository implements StaffRepository {
 
   // writing
 
-  /// Changes ONE person's status. Only these two fields are touched, so the
-  /// rest of the record (email, names, role…) can't be damaged.
+  // Changes ONE person's status. Only these two fields are touched, so the
+  // rest of the record (email, names, role…) can't be damaged.
   @override
   Future<void> setStatus(String id, StaffStatus status) {
     return _usersRef

@@ -22,7 +22,6 @@ class QuickAddButton extends StatelessWidget {
           color: AppTheme.greyColor,
           width: AppTheme.borderMedium,
         ),
-        shape: const StadiumBorder(),
         // The theme gives every outlined button a 48 px minimum height;
         // here we ask for a smaller one on purpose.
         minimumSize: const Size(0, 32),

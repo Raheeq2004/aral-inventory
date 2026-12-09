@@ -278,9 +278,11 @@ class _RoundButton extends StatelessWidget {
         color: active
             ? AppTheme.accentColor
             : AppTheme.surfaceColor.withValues(alpha: 0.9),
-        shape: const CircleBorder(),
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppTheme.borderRadiusSm,
+        ),
         child: InkWell(
-          customBorder: const CircleBorder(),
+          borderRadius: AppTheme.borderRadiusSm,
           onTap: onTap,
           child: SizedBox(
             width: AppTheme.controlHeight,
@@ -305,7 +307,7 @@ class _CheckingChip extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: AppTheme.surfaceColor.withValues(alpha: 0.92),
-        borderRadius: AppTheme.borderRadiusFull,
+        borderRadius: AppTheme.borderRadiusSm,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

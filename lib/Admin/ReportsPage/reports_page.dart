@@ -823,7 +823,7 @@ class _KindCard extends StatelessWidget {
         color: selected ? AppTheme.secondaryContainer : AppTheme.surfaceColor,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
-          borderRadius: AppTheme.borderRadiusLg,
+          borderRadius: AppTheme.borderRadiusMd, // was borderRadiusLg
           side: BorderSide(
             color: selected ? AppTheme.primaryColor : AppTheme.borderColor,
             width: selected ? AppTheme.borderMedium : AppTheme.borderThin,
@@ -885,7 +885,7 @@ class _OperationsSwitch extends StatelessWidget {
       padding: const EdgeInsets.all(AppTheme.spaceXs),
       decoration: const BoxDecoration(
         color: AppTheme.borderColor,
-        borderRadius: AppTheme.borderRadiusFull,
+        borderRadius: AppTheme.borderRadiusSm,
       ),
       child: Row(
         children: [
@@ -909,7 +909,7 @@ class _OperationsSwitch extends StatelessWidget {
                       color: o == value
                           ? AppTheme.primaryContainer
                           : Colors.transparent,
-                      borderRadius: AppTheme.borderRadiusFull,
+                      borderRadius: AppTheme.borderRadiusSm,
                       border: o == value
                           ? Border.all(
                               color: AppTheme.primaryColor,

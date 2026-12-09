@@ -79,7 +79,7 @@ class StatusChip extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: fill,
-        borderRadius: AppTheme.borderRadiusFull,
+        borderRadius: AppTheme.borderRadiusSm,
         border: Border.all(color: outline, width: AppTheme.borderMedium),
       ),
       // `mainAxisSize.min` = the row is only as wide as its content.

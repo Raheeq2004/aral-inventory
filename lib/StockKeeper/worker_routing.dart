@@ -1,4 +1,5 @@
 import 'package:aral_project/SharedComponents/end_drawer_menu.dart';
+import 'package:aral_project/SharedComponents/menu_button.dart';
 import 'package:aral_project/StockKeeper/providers/pending_sync_provider.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:aral_project/connectivity/connectivity_badge.dart';
@@ -31,32 +32,21 @@ class _WorkerRoutingState extends State<WorkerRouting> {
         title: Text(widget.title),
         actions: [
           const ConnectivityBadge(),
-          const SizedBox(width: 8),
-          Builder(
-            builder: (buttonContext) {
-              return IconButton(
-                onPressed: () {
-                  Scaffold.of(buttonContext).openEndDrawer();
-                },
-                // Badge = Material's small number bubble on an icon.
-                // isLabelVisible: false → no bubble at all.
-                icon: Badge(
-                  isLabelVisible: badgeCount > 0,
-                  backgroundColor: failed > 0
-                      ? AppTheme.errorColor
-                      : AppTheme.warningColor,
-                  label: Text('$badgeCount'),
-                  child: const Icon(Icons.menu_rounded),
-                ),
-                tooltip: failed > 0
-                    ? '$failed could not sync'
-                    : waiting > 0
-                    ? '$waiting waiting to sync'
-                    : 'Menu',
-              );
-            },
+          const SizedBox(width: AppTheme.spaceSm),
+          // The round letter replaces the burger icon: it opens the same side
+          // menu (Import items · Change password · Log out).
+          MenuButton(
+            badgeCount: badgeCount,
+            badgeColor: failed > 0
+                ? AppTheme.errorColor
+                : AppTheme.warningColor,
+            tooltip: failed > 0
+                ? '$failed could not sync'
+                : waiting > 0
+                ? '$waiting waiting to sync'
+                : 'Menu',
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: AppTheme.spaceMd),
         ],
       ),
       endDrawer: EndDrawerMenu(),

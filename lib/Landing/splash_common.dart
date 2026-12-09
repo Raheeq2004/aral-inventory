@@ -136,7 +136,8 @@ class SplashPillButton extends StatelessWidget {
           foregroundColor: foreground,
           elevation: 0,
           shadowColor: Colors.transparent,
-          shape: StadiumBorder(
+          shape: RoundedRectangleBorder(
+            borderRadius: AppTheme.borderRadiusSm,
             side: outline == null
                 ? BorderSide.none
                 : BorderSide(color: outline!, width: AppTheme.borderMedium),

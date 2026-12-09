@@ -199,7 +199,9 @@ class _AdminDashboardState extends State<AdminDashboard>
         final String saved =
             (context.read<StaffAuthService>().currentUser?.displayName ?? '')
                 .trim();
-        final String firstName = saved.isEmpty ? 'Admin' : saved.split(' ').first;
+        final String firstName = saved.isEmpty
+            ? 'Admin'
+            : saved.split(' ').first;
 
         // RefreshIndicator = pull down to reload. It needs a scrollable
         // child, so the page is a ListView.
@@ -270,24 +272,24 @@ class _AdminDashboardState extends State<AdminDashboard>
                     _Card(
                       padding: const EdgeInsets.all(AppTheme.spaceMd),
                       child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        InOutChart(summary: summary),
-                        const SizedBox(height: AppTheme.spaceSm),
-                        const InOutLegend(),
-                        if (summary.isEmpty) ...[
-                          const SizedBox(height: AppTheme.spaceMd),
-                          // ONE quiet sentence (v2 said "nothing" 3 times).
-                          Text(
-                            _period == DashPeriod.today
-                                ? 'Quiet so far. The first scan of the day '
-                                      'shows up here.'
-                                : 'No movements in this period.',
-                            style: text.bodyMedium,
-                          ),
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          InOutChart(summary: summary),
+                          const SizedBox(height: AppTheme.spaceSm),
+                          const InOutLegend(),
+                          if (summary.isEmpty) ...[
+                            const SizedBox(height: AppTheme.spaceMd),
+                            // ONE quiet sentence (v2 said "nothing" 3 times).
+                            Text(
+                              _period == DashPeriod.today
+                                  ? 'Quiet so far. The first scan of the day '
+                                        'shows up here.'
+                                  : 'No movements in this period.',
+                              style: text.bodyMedium,
+                            ),
+                          ],
                         ],
-                      ],
-                    ),
+                      ),
                     ),
                   ),
 
@@ -400,7 +402,7 @@ class _PeriodSwitch extends StatelessWidget {
       padding: const EdgeInsets.all(3),
       decoration: const BoxDecoration(
         color: AppTheme.graphite100,
-        borderRadius: AppTheme.borderRadiusFull,
+        borderRadius: AppTheme.borderRadiusSm,
       ),
       child: Row(
         children: [
@@ -414,7 +416,7 @@ class _PeriodSwitch extends StatelessWidget {
                 excludeSemantics: true,
                 child: InkWell(
                   onTap: () => onChanged(p),
-                  borderRadius: AppTheme.borderRadiusFull,
+                  borderRadius: AppTheme.borderRadiusSm,
                   child: AnimatedContainer(
                     duration: still ? Duration.zero : AppTheme.durBase,
                     curve: AppTheme.easeMove,
@@ -425,7 +427,7 @@ class _PeriodSwitch extends StatelessWidget {
                       color: p == selected
                           ? AppTheme.primaryContainer
                           : Colors.transparent,
-                      borderRadius: AppTheme.borderRadiusFull,
+                      borderRadius: AppTheme.borderRadiusSm,
                       border: p == selected
                           ? Border.all(
                               color: AppTheme.primaryColor,
@@ -469,11 +471,7 @@ class _StatsRow extends StatelessWidget {
         ),
       );
     }
-    return SignedQuantity(
-      direction: direction,
-      quantity: quantity,
-      style: big,
-    );
+    return SignedQuantity(direction: direction, quantity: quantity, style: big);
   }
 
   @override
@@ -565,10 +563,7 @@ class _RecentRow extends StatelessWidget {
     final String subtitle = [
       if (tx.locationCode.isNotEmpty) tx.locationCode,
       if (worker.isNotEmpty) worker,
-      if (tx.reversed)
-        'Reversed'
-      else if (tx.isReversal)
-        'Reversal',
+      if (tx.reversed) 'Reversed' else if (tx.isReversal) 'Reversal',
     ].join(' · ');
 
     return InkWell(
@@ -668,9 +663,8 @@ class _LoadFailedNote extends StatelessWidget {
             child: Text(
               'Couldn\'t load the latest transactions. '
               'Pull down to try again.',
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: AppTheme.textColorPrimary,
-              ),
+              style: Theme.of(context).textTheme.labelLarge
+                  ?.copyWith(color: AppTheme.textColorPrimary),
             ),
           ),
         ],

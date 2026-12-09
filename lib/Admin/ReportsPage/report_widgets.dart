@@ -36,7 +36,6 @@ class ReportChip extends StatelessWidget {
       showCheckmark: false,
       selectedColor: AppTheme.secondaryContainer,
       backgroundColor: AppTheme.surfaceColor,
-      shape: const StadiumBorder(),
       side: BorderSide(
         color: selected ? AppTheme.primaryColor : AppTheme.borderColor,
         width: selected ? AppTheme.borderMedium : AppTheme.borderThin,
@@ -180,9 +179,11 @@ class ExpandPill extends StatelessWidget {
     final fg = strong ? AppTheme.surfaceColor : AppTheme.onPrimaryContainer;
     return Material(
       color: bg,
-      shape: const StadiumBorder(),
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppTheme.borderRadiusSm,
+      ),
       child: InkWell(
-        customBorder: const StadiumBorder(),
+        borderRadius: AppTheme.borderRadiusSm,
         onTap: onTap,
         child: Padding(
           padding: EdgeInsets.symmetric(
@@ -195,9 +196,8 @@ class ExpandPill extends StatelessWidget {
             children: [
               Text(
                 label,
-                style: Theme.of(
-                  context,
-                ).textTheme.labelLarge?.copyWith(color: fg),
+                style: Theme.of(context).textTheme.labelLarge
+                    ?.copyWith(color: fg),
               ),
               const SizedBox(width: AppTheme.spaceXs),
               Icon(icon, size: AppTheme.iconMd, color: fg),
