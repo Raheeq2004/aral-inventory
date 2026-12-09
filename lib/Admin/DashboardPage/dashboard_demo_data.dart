@@ -31,7 +31,7 @@ import 'dart:math';
 import 'package:aral_project/Admin/Models/transactions_model.dart';
 
 /// THE switch. true = fake transactions are mixed in; false = real only.
-const bool kDemoData = true;
+const bool kDemoData = false;
 
 /// Every fake transaction id starts with this.
 const String kDemoIdPrefix = 'demo-';
@@ -124,12 +124,19 @@ List<TransactionModel> withDemoData(
       final int minute = rnd.nextInt(60);
       final bool isIn = rnd.nextDouble() < 0.58; // a bit more IN than OUT
       final int quantity = isIn
-          ? (2 + rnd.nextInt(22)) * 5 //  IN : 10 … 115
+          ? (2 + rnd.nextInt(22)) *
+                5 //  IN : 10 … 115
           : (1 + rnd.nextInt(12)) * 5; //  OUT:  5 …  60
       final _DemoItem item = items[rnd.nextInt(items.length)];
       final String worker = workers[rnd.nextInt(workers.length)];
 
-      final DateTime when = DateTime(day.year, day.month, day.day, hour, minute);
+      final DateTime when = DateTime(
+        day.year,
+        day.month,
+        day.day,
+        hour,
+        minute,
+      );
       if (when.isAfter(clock)) continue; // no transactions from the future
 
       counter++;

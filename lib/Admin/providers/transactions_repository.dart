@@ -218,20 +218,38 @@ class TransactionData extends ChangeNotifier {
     }).toList();
   }
 
-  void _ensureSufficientStock({
-    required int resultingQuantity,
-    required String itemCode,
-    required int available,
-    required int required,
-  }) {
-    if (resultingQuantity < 0) {
+  /// Changes the stock of [row] by [delta] in one safe step.
+  /// Returns the new stock. Throws if there is not enough.
+  Future<int> _changeStock(ItemRow row, int delta, String itemCode) async {
+    final ref = FirebaseDatabase.instance.ref(
+      'items/${row.key}/${ItemRow.stockField}',
+    );
+    int available = 0;
+
+    final result = await ref.runTransaction((current) {
+      // Firebase may call this first with null before it has the real
+      // value. Returning null tells it "try again with the server value".
+      if (current == null) return Transaction.success(null);
+      available = (current as num).toInt();
+      if (available + delta < 0) return Transaction.abort();
+      return Transaction.success(available + delta);
+    });
+
+    final value = result.snapshot.value;
+    if (!result.committed || (value == null && delta < 0)) {
       throw InsufficientStockException(
         'Insufficient stock for $itemCode. '
-        'Available: $available, required: $required',
+        'Available: $available, required: ${-delta}',
         available: available,
-        requested: required,
+        requested: -delta,
       );
     }
+    if (value == null) {
+      // The item had no Stock field yet: start it at this amount.
+      await ref.set(delta);
+      return delta;
+    }
+    return (value as num).toInt();
   }
 
   void _addItemStockUpdates({
@@ -240,8 +258,6 @@ class TransactionData extends ChangeNotifier {
     required int delta,
   }) {
     if (delta == 0) return;
-    changes['items/${itemRow.key}/${ItemRow.stockField}'] =
-        ServerValue.increment(delta);
 
     if (itemRow.data.containsKey('Total Weight')) {
       final weightDelta = delta * itemRow.length * itemRow.sw;
@@ -315,51 +331,64 @@ class TransactionData extends ChangeNotifier {
     int? syncedOldStock;
     int? syncedNewStock;
 
-    if (oldRow.key == newRow.key) {
-      final delta = normalizedUpdated.stockEffect - original.stockEffect;
-      if (delta != 0) {
-        final resultingQuantity = newRow.quantity + delta;
-        _ensureSufficientStock(
-          resultingQuantity: resultingQuantity,
-          itemCode: normalizedUpdated.itemCode,
-          available: newRow.quantity,
-          required: -delta,
+    // 1.4: change the stock safely first, and remember how to undo it.
+    final undo = <(ItemRow, int, String)>[];
+    try {
+      if (oldRow.key == newRow.key) {
+        // Same item: only the difference changes the stock.
+        final delta = normalizedUpdated.stockEffect - original.stockEffect;
+        if (delta != 0) {
+          syncedNewStock = await _changeStock(
+            newRow,
+            delta,
+            normalizedUpdated.itemCode,
+          );
+          undo.add((newRow, -delta, normalizedUpdated.itemCode));
+          _addItemStockUpdates(changes: changes, itemRow: newRow, delta: delta);
+        }
+      } else {
+        // Item changed: take the old effect off the old item...
+        syncedOldStock = await _changeStock(
+          oldRow,
+          -original.stockEffect,
+          original.itemCode,
         );
-        _addItemStockUpdates(changes: changes, itemRow: newRow, delta: delta);
-        syncedNewStock = resultingQuantity;
+        undo.add((oldRow, original.stockEffect, original.itemCode));
+
+        // ...and put the new effect on the new item.
+        syncedNewStock = await _changeStock(
+          newRow,
+          normalizedUpdated.stockEffect,
+          normalizedUpdated.itemCode,
+        );
+        undo.add((
+          newRow,
+          -normalizedUpdated.stockEffect,
+          normalizedUpdated.itemCode,
+        ));
+
+        _addItemStockUpdates(
+          changes: changes,
+          itemRow: oldRow,
+          delta: -original.stockEffect,
+        );
+        _addItemStockUpdates(
+          changes: changes,
+          itemRow: newRow,
+          delta: normalizedUpdated.stockEffect,
+        );
       }
-    } else {
-      final oldResult = oldRow.quantity - original.stockEffect;
-      _ensureSufficientStock(
-        resultingQuantity: oldResult,
-        itemCode: original.itemCode,
-        available: oldRow.quantity,
-        required: original.stockEffect,
-      );
 
-      final newResult = newRow.quantity + normalizedUpdated.stockEffect;
-      _ensureSufficientStock(
-        resultingQuantity: newResult,
-        itemCode: normalizedUpdated.itemCode,
-        available: newRow.quantity,
-        required: -normalizedUpdated.stockEffect,
-      );
-
-      _addItemStockUpdates(
-        changes: changes,
-        itemRow: oldRow,
-        delta: -original.stockEffect,
-      );
-      _addItemStockUpdates(
-        changes: changes,
-        itemRow: newRow,
-        delta: normalizedUpdated.stockEffect,
-      );
-      syncedOldStock = oldResult;
-      syncedNewStock = newResult;
+      await root.update(changes);
+    } catch (_) {
+      // Something failed: undo every stock change made above, newest first.
+      for (final (row, delta, code) in undo.reversed) {
+        try {
+          await _changeStock(row, delta, code);
+        } catch (_) {}
+      }
+      rethrow;
     }
-
-    await root.update(changes);
 
     final index = transactionDataList.indexWhere((t) => t.transactionId == id);
     if (index != -1) {
@@ -396,8 +425,7 @@ class TransactionData extends ChangeNotifier {
     final id = original.transactionId!;
     final now = DateTime.now();
     final root = FirebaseDatabase.instance.ref();
-    final newId = await _nextTransactionIdFast(root);
-
+    final newId = await _nextTransactionId();
     final reversal = TransactionModel(
       transactionId: newId,
       itemId: original.itemId,
@@ -421,30 +449,35 @@ class TransactionData extends ChangeNotifier {
       shelfNo: original.shelfNo,
       stock: original.stock,
     );
-
     final row = await _itemsRepo.requireItem(original);
-    final resultingQuantity = row.quantity + reversal.stockEffect;
-    _ensureSufficientStock(
-      resultingQuantity: resultingQuantity,
-      itemCode: original.itemCode,
-      available: row.quantity,
-      required: original.quantity,
+    // 1.4: check and change the stock in one safe step.
+    final resultingQuantity = await _changeStock(
+      row,
+      reversal.stockEffect,
+      original.itemCode,
     );
 
-    final Map<String, Object?> changes = {
-      'transactions/$newId': reversal.toJson(),
-      'transactions/$id/reversed': true,
-      'transactions/$id/reversedBy': reversedBy,
-      'transactions/$id/reversedAt': now.toUtc().toIso8601String(),
-      'transactions/$id/reversalId': newId,
-    };
-    _addItemStockUpdates(
-      changes: changes,
-      itemRow: row,
-      delta: reversal.stockEffect,
-    );
-
-    await root.update(changes);
+    try {
+      final Map<String, Object?> changes = {
+        'transactions/$newId': reversal.toJson(),
+        'transactions/$id/reversed': true,
+        'transactions/$id/reversedBy': reversedBy,
+        'transactions/$id/reversedAt': now.toUtc().toIso8601String(),
+        'transactions/$id/reversalId': newId,
+      };
+      _addItemStockUpdates(
+        changes: changes,
+        itemRow: row,
+        delta: reversal.stockEffect,
+      );
+      await root.update(changes);
+    } catch (_) {
+      // Not saved, so give the stock back.
+      try {
+        await _changeStock(row, -reversal.stockEffect, original.itemCode);
+      } catch (_) {}
+      rethrow;
+    }
 
     final index = transactionDataList.indexWhere((t) => t.transactionId == id);
     if (index != -1) {
@@ -465,37 +498,19 @@ class TransactionData extends ChangeNotifier {
     return newId;
   }
 
-  Future<String> _nextTransactionIdFast(DatabaseReference root) async {
-    int maxNum = transactionDataList.fold<int>(
-      0,
-      (biggest, t) => t.numericId > biggest ? t.numericId : biggest,
-    );
-
-    final snap = await root
-        .child('transactions')
-        .orderByKey()
-        .limitToLast(1)
-        .get();
-    if (snap.exists && snap.value is Map) {
-      final map = Map<dynamic, dynamic>.from(snap.value as Map);
-      for (final k in map.keys) {
-        final match = RegExp(r'(\d+)$').firstMatch(k.toString());
-        if (match != null) {
-          final n = int.parse(match.group(1)!);
-          if (n > maxNum) maxNum = n;
-        }
-      }
+  /// Gives the next transaction number. Safe when many phones save at once.
+  Future<String> _nextTransactionId() async {
+    final result = await FirebaseDatabase.instance
+        .ref('counters/transactions')
+        .runTransaction((current) {
+          final n = (current as num?)?.toInt() ?? 0;
+          return Transaction.success(n + 1);
+        });
+    if (!result.committed) {
+      throw StateError('Could not get a transaction number. Try again.');
     }
-
-    return 'tx_${(maxNum + 1).toString().padLeft(3, '0')}';
-  }
-
-  Future<void> _ensureTransactionsNodeExists(DatabaseReference root) async {
-    final txRoot = root.child('transactions');
-    final snap = await txRoot.get();
-    if (!snap.exists || snap.value == null) {
-      await txRoot.set(<String, dynamic>{});
-    }
+    final n = (result.snapshot.value as num).toInt();
+    return 'tx_${n.toString().padLeft(3, '0')}';
   }
 
   Future<String> createTransaction({
@@ -506,7 +521,16 @@ class TransactionData extends ChangeNotifier {
     required String stockKeeperId,
     String? type,
     DateTime? timestamp,
+    String? clientId,
   }) async {
+    final root = FirebaseDatabase.instance.ref();
+
+    // 1.3: already saved by an earlier try? Then don't save it again.
+    if (clientId != null) {
+      final done = await root.child('syncedClients/$clientId').get();
+      if (done.exists) return done.value! as String;
+    }
+
     final normalizedDir = direction.toUpperCase() == 'OUT' ? 'OUT' : 'IN';
     final stockDelta = normalizedDir == 'IN' ? quantity : -quantity;
     final resolvedType = _resolveMenuLabel(type, normalizedDir);
@@ -534,50 +558,54 @@ class TransactionData extends ChangeNotifier {
       ),
     );
 
-    final resultingQuantity = row.quantity + stockDelta;
-    _ensureSufficientStock(
-      resultingQuantity: resultingQuantity,
-      itemCode: item.code,
-      available: row.quantity,
-      required: quantity,
-    );
+    // 1.4: check and change the stock in ONE safe step.
+    // Throws InsufficientStockException if there is not enough.
+    final resultingQuantity = await _changeStock(row, stockDelta, item.code);
 
-    final root = FirebaseDatabase.instance.ref();
-    await _ensureTransactionsNodeExists(root);
+    try {
+      final now = timestamp ?? DateTime.now();
+      final newId = await _nextTransactionId();
+      final resolvedItemId = item.id ?? (row.data['id'] as num?)?.toInt();
 
-    final now = timestamp ?? DateTime.now();
-    final newId = await _nextTransactionIdFast(root);
-    final resolvedItemId = item.id ?? (row.data['id'] as num?)?.toInt();
+      final tx = TransactionModel(
+        transactionId: newId,
+        numericId: int.parse(newId.substring(3)),
+        itemId: resolvedItemId,
+        locationCode: normalizedLocation,
+        quantity: quantity,
+        direction: normalizedDir,
+        type: resolvedType,
+        stockKeeperId: stockKeeperId,
+        timestamp: now,
+        itemCode: item.code,
+        itemName: item.code,
+        uomCode: item.uomCode,
+        color: item.color,
+        length: item.length,
+        sw: item.sw,
+        totalWeight: item.totalWeightKg,
+        stock: resultingQuantity,
+      );
 
-    final tx = TransactionModel(
-      transactionId: newId,
-      numericId: int.parse(newId.substring(3)),
-      itemId: resolvedItemId,
-      locationCode: normalizedLocation,
-      quantity: quantity,
-      direction: normalizedDir,
-      type: resolvedType,
-      stockKeeperId: stockKeeperId,
-      timestamp: now,
-      itemCode: item.code,
-      itemName: item.code,
-      uomCode: item.uomCode,
-      color: item.color,
-      length: item.length,
-      sw: item.sw,
-      totalWeight: item.totalWeightKg,
-      stock: resultingQuantity,
-    );
+      final Map<String, Object?> updates = {'transactions/$newId': tx.toJson()};
+      if (clientId != null) updates['syncedClients/$clientId'] = newId;
+      // Stock was already changed by _changeStock: only Total Weight here.
+      _addItemStockUpdates(changes: updates, itemRow: row, delta: stockDelta);
 
-    final Map<String, Object?> updates = {'transactions/$newId': tx.toJson()};
-    _addItemStockUpdates(changes: updates, itemRow: row, delta: stockDelta);
+      await root.update(updates);
 
-    await root.update(updates);
-
-    transactionDataList.insert(0, tx);
-    _syncItemStockInList(itemId: resolvedItemId, newStock: resultingQuantity);
-    notifyListeners();
-
-    return newId;
+      transactionDataList.insert(0, tx);
+      _syncItemStockInList(itemId: resolvedItemId, newStock: resultingQuantity);
+      notifyListeners();
+      return newId;
+    } catch (_) {
+      // The transaction was NOT saved, so give the stock back.
+      try {
+        await _changeStock(row, -stockDelta, item.code);
+      } catch (_) {
+        // could not undo (e.g. offline); the original error is more useful
+      }
+      rethrow;
+    }
   }
 }

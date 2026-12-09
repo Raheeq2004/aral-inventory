@@ -92,6 +92,7 @@ Future<void> main() async {
                         stockKeeperId: keeperId,
                         type: t.type,
                         timestamp: t.savedAt,
+                        clientId: t.id,
                       )
                       .timeout(const Duration(seconds: 20));
                   return null;
