@@ -114,28 +114,19 @@ class PendingSyncProvider extends ChangeNotifier {
     _commit();
   }
 
-  /// Online save: it already reached the server, so just log it as Synced.
-  void recordSynced({
-    required String id,
-    required String itemName,
-    required String direction,
-    required int quantity,
-    required String location,
-  }) {
-    final now = DateTime.now();
-    _items.insert(
-      0,
-      PendingTransaction(
-        id: id,
-        itemName: itemName,
-        direction: direction,
-        quantity: quantity,
-        location: location,
-        savedAt: now,
-        status: SyncStatus.synced,
-        syncedAt: now,
-      ),
+  /// The online save just went through: mark it synced.
+  void markSynced(String id) {
+    _replace(
+      id,
+      (t) => t.copyWith(status: SyncStatus.synced, syncedAt: DateTime.now()),
     );
+    _commit();
+  }
+
+  /// Take an item out of the list (e.g. refused for not enough stock,
+  /// so it must not be retried later).
+  void remove(String id) {
+    _items.removeWhere((t) => t.id == id);
     _commit();
   }
 

@@ -14,10 +14,12 @@ import 'package:aral_project/StockKeeper/Step1Page/scan_product_page.dart';
 import 'package:aral_project/StockKeeper/providers/offline_catalog.dart';
 import 'package:aral_project/StockKeeper/providers/pending_sync_provider.dart';
 import 'package:aral_project/StockKeeper/providers/scan_flow_provider.dart';
+import 'package:aral_project/StockKeeper/providers/transaction_pusher.dart';
 import 'package:aral_project/StockKeeper/worker_routing.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:aral_project/connectivity/connectivity_service.dart';
 import 'package:aral_project/firebase_options.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -50,6 +52,14 @@ Future<void> main() async {
             ConnectivityService.instance.onConnectivityChanged.listen((online) {
               if (online) unawaited(catalog.refreshIfStale());
             });
+            // NEW: before login the rules refuse the read,      ← new
+            // so refresh again once someone is signed in.        ← new
+            FirebaseAuth.instance.authStateChanges().listen((user) {
+              // ← new
+              if (user != null) {
+                unawaited(catalog.refreshIfStale(force: true)); // ← new
+              }
+            }); // ← new
             return catalog;
           },
         ),
@@ -61,7 +71,6 @@ Future<void> main() async {
         ),
         ChangeNotifierProvider(create: (_) => TransactionFilterProvider()),
         ChangeNotifierProvider(
-          lazy: false,
           create: (_) => StaffProvider(repository: FirebaseStaffRepository()),
         ),
         ChangeNotifierProvider(
@@ -78,34 +87,8 @@ Future<void> main() async {
             final auth = context.read<StaffAuthService>();
 
             final pending = PendingSyncProvider(
-              pusher: (t) async {
-                final item = t.item;
-                if (item == null) return 'Missing item data';
-                try {
-                  final keeperId = auth.currentUser?.uid ?? 'StockKeeper';
-                  await txData
-                      .createTransaction(
-                        item: item,
-                        locationCode: t.location,
-                        direction: t.direction,
-                        quantity: t.quantity,
-                        stockKeeperId: keeperId,
-                        type: t.type,
-                        timestamp: t.savedAt,
-                        clientId: t.id,
-                      )
-                      .timeout(const Duration(seconds: 20));
-                  return null;
-                } on InsufficientStockException catch (e) {
-                  return e.message;
-                } on TimeoutException {
-                  return 'Connection timed out';
-                } catch (_) {
-                  return 'Could not reach the server';
-                }
-              },
+              pusher: makePusher(txData, auth),
             );
-
             unawaited(() async {
               final online = await ConnectivityService.instance
                   .checkInitialConnection();

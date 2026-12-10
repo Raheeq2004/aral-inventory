@@ -19,6 +19,7 @@ import 'package:aral_project/StockKeeper/models/scan_labels.dart';
 import 'package:aral_project/StockKeeper/models/scan_session.dart';
 import 'package:aral_project/StockKeeper/providers/pending_sync_provider.dart';
 import 'package:aral_project/StockKeeper/providers/scan_flow_provider.dart';
+import 'package:aral_project/StockKeeper/providers/transaction_pusher.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:aral_project/connectivity/connectivity_service.dart';
 import 'package:firebase_database/firebase_database.dart';
@@ -64,7 +65,6 @@ class _QuantityPageState extends State<QuantityPage> {
     ) {
       if (!mounted) return;
       setState(() => _online = isOnline);
-      context.read<PendingSyncProvider>().setOnline(isOnline);
     });
   }
 
@@ -131,60 +131,51 @@ class _QuantityPageState extends State<QuantityPage> {
         : '−$qty pcs of $itemLabel taken from $location.';
     final stockAfter = item.quantity + (isIn ? qty : -qty);
 
+    // Saved on the phone FIRST, so it is never lost, whatever happens next.
+    final t = PendingTransaction(
+      id: FirebaseDatabase.instance.ref().push().key!,
+      itemName: itemLabel,
+      direction: _selectedOperation,
+      quantity: qty,
+      location: location,
+      savedAt: DateTime.now(),
+      item: item,
+      type: _selectedType,
+    );
+    pending.add(t);
+
     try {
+      var sent = false;
       if (_online) {
-        final keeperId =
-            context.read<StaffAuthService>().currentUser?.uid ?? "stockKeeper";
-        final txId = await context
-            .read<TransactionData>()
-            .createTransaction(
-              item: item,
-              locationCode: location,
-              direction: _selectedOperation,
-              quantity: qty,
-              stockKeeperId: keeperId,
-              type: _selectedType,
-            )
-            .timeout(const Duration(seconds: 20));
-
-        pending.recordSynced(
-          id: txId,
-          itemName: itemLabel,
-          direction: _selectedOperation,
-          quantity: qty,
-          location: location,
-        );
-
-        if (!mounted) return;
-        final action = await showSavedDialog(
-          context,
-          offline: false,
-          summary: summary,
-          detail: 'In stock now: $stockAfter pcs',
-        );
-        _finish(flow, navigator, action);
-      } else {
-        pending.add(
-          PendingTransaction(
-            id: FirebaseDatabase.instance.ref().push().key!,
-            itemName: itemLabel,
-            direction: _selectedOperation,
-            quantity: qty,
-            location: location,
-            savedAt: DateTime.now(),
-            item: item,
-            type: _selectedType,
-          ),
-        );
-        if (!mounted) return;
-        final action = await showSavedDialog(
-          context,
-          offline: true,
-          summary: summary,
-          detail: '${pending.waitingCount} waiting to sync',
-        );
-        _finish(flow, navigator, action);
+        try {
+          // THE one place that sends a transaction (transaction_pusher.dart):
+          // the offline sync uses the same function later.
+          await sendTransaction(
+            txData: context.read<TransactionData>(),
+            auth: context.read<StaffAuthService>(),
+            t: t,
+          );
+          pending.markSynced(t.id);
+          sent = true;
+        } on InsufficientStockException {
+          pending.remove(t.id); // refused for good: don't retry it later
+          rethrow; // -> the "Not enough quantity" dialog below
+        } catch (_) {
+          // Timeout / connection problem: it stays in the waiting list and
+          // syncs later. The clientId stops it from being saved twice.
+        }
       }
+
+      if (!mounted) return;
+      final action = await showSavedDialog(
+        context,
+        offline: !sent,
+        summary: summary,
+        detail: sent
+            ? 'In stock now: $stockAfter pcs'
+            : '${pending.waitingCount} waiting to sync',
+      );
+      _finish(flow, navigator, action);
     } on InsufficientStockException catch (e) {
       if (mounted) {
         await _showNotEnough(
@@ -192,14 +183,6 @@ class _QuantityPageState extends State<QuantityPage> {
           available: e.available,
           requested: e.requested,
           fallbackMessage: e.message,
-        );
-      }
-    } on TimeoutException {
-      if (mounted) {
-        showAppSnackBar(
-          context,
-          'Connection timed out. Check your internet and try again.',
-          isError: true,
         );
       }
     } catch (_) {
