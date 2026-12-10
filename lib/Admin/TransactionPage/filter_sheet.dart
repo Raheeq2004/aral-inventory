@@ -579,16 +579,7 @@ class _FilterBottonSheetContentState extends State<FilterBottonSheetContent> {
                     Provider.of<TransactionData>(
                       context,
                       listen: false,
-                    ).setFilters(
-                      date: filterProvider.selectedDate,
-                      movement: filterProvider.selectedMovement,
-                      customDateRange:
-                          filterProvider.customDateRange, // <-- Pass range here
-                      warehouse: filterProvider.selectedWarehouse,
-                      length:
-                          filterProvider.selectedLength, // <-- Pass length here
-                      sort: filterProvider.selectedSort,
-                    );
+                    ).setFilters(filterProvider.filters);
                     Navigator.pop(context);
                   },
                   style: ElevatedButton.styleFrom(

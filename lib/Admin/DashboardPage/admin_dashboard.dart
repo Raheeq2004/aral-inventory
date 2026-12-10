@@ -29,6 +29,7 @@ import 'package:aral_project/Admin/DashboardPage/dashboard_demo_data.dart';
 import 'package:aral_project/Admin/DashboardPage/dashboard_stats.dart';
 import 'package:aral_project/Admin/DashboardPage/in_out_chart.dart';
 import 'package:aral_project/Admin/Models/staff_member.dart';
+import 'package:aral_project/Admin/Models/transaction_filters.dart';
 import 'package:aral_project/Admin/Models/transactions_model.dart';
 import 'package:aral_project/Admin/TransactionDetailPage/transaction_detail.dart';
 import 'package:aral_project/Admin/providers/filter_provider.dart';
@@ -133,8 +134,7 @@ class _AdminDashboardState extends State<AdminDashboard>
     // context.read = get the provider ONCE (no rebuild on changes).
     // Right choice inside onTap / onPressed.
     context.read<TransactionFilterProvider>().resetAll();
-    context.read<TransactionData>().setFilters(); // all null = no filters
-
+    context.read<TransactionData>().setFilters(TransactionFilters.none);
     // `?.call(1)` = call the function only if it's not null.
     widget.onNavigateToTransactions?.call(1);
   }

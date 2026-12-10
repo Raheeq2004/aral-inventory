@@ -29,8 +29,7 @@ class AuthPage extends StatefulWidget {
   State<AuthPage> createState() => _AuthPageState();
 }
 
-class _AuthPageState extends State<AuthPage>
-    with TickerProviderStateMixin {
+class _AuthPageState extends State<AuthPage> with TickerProviderStateMixin {
   // TickerProviderStateMixin (not Single...) because this page owns TWO
   // animation controllers: the mode switch and the opening.
   StaffAuthService get _auth => widget.authService;
@@ -317,14 +316,12 @@ class _AuthPageState extends State<AuthPage>
     });
 
     try {
-      final result = await _auth.signInWithGoogle().timeout(
-        const Duration(seconds: 5),
-      );
+      // No timeout here: this includes the time the person spends in the
+      // Google popup choosing an account, which can take any time.
+      // Closing the popup returns null (handled below), so it never hangs.
+      final result = await _auth.signInWithGoogle();
       if (!mounted || attempt != _googleAttemptId || result == null) return;
       _handleSessionResult(result);
-    } on TimeoutException {
-      // Spinner is cleared in finally; a late approved session is still
-      // picked up by RoleAuthGate through the auth stream.
     } on FirebaseAuthException catch (e) {
       if (!mounted || attempt != _googleAttemptId) return;
       _showSnack(e.message ?? 'Google sign-in failed.');
@@ -494,9 +491,7 @@ class _AuthPageState extends State<AuthPage>
                                             ),
                                           ),
                                         ),
-                                        const SizedBox(
-                                          width: AppTheme.spaceMd,
-                                        ),
+                                        const SizedBox(width: AppTheme.spaceMd),
                                         Expanded(
                                           child: AuthField(
                                             label: 'Last name',
@@ -538,9 +533,7 @@ class _AuthPageState extends State<AuthPage>
                                 textInputAction: _isLogin
                                     ? TextInputAction.done
                                     : TextInputAction.next,
-                                onSubmitted: _isLogin
-                                    ? (_) => _submit()
-                                    : null,
+                                onSubmitted: _isLogin ? (_) => _submit() : null,
                                 validator: _validatePassword,
                                 labelTrailing: AnimatedSwitcher(
                                   duration: AppTheme.durBase,
