@@ -1,121 +1,103 @@
+import 'package:aral_project/Admin/Models/transaction_filters.dart';
 import 'package:flutter/material.dart';
 
+/// What the filter sheet and the chips SHOW (the "draft").
+/// "Apply" hands [filters] to TransactionData in one go.
 class TransactionFilterProvider extends ChangeNotifier {
-  String? _selectedDate;
-  DateTimeRange? _customDateRange;
-  String? _selectedMovement;
-  String? _selectedWarehouse;
-  double? _selectedLength;
+  TransactionFilters _filters = TransactionFilters.none;
+
+  /// Only for the sheet: is the "Custom" length chip open? (Not a filter
+  /// itself: the length it leads to is stored in [filters].)
   bool _isCustomLength = false;
-  String? _selectedSort;
 
-  // Getters
-  String? get selectedDate => _selectedDate;
-  DateTimeRange? get customDateRange => _customDateRange;
-  String? get selectedMovement => _selectedMovement;
-  String? get selectedWarehouse => _selectedWarehouse;
-  double? get selectedLength => _selectedLength;
+  /// All the filters as one object (hand this to TransactionData).
+  TransactionFilters get filters => _filters;
+
+  // Getters (the screens read these; names unchanged)
+  String? get selectedDate => _filters.date;
+  DateTimeRange? get customDateRange => _filters.customRange;
+  String? get selectedMovement => _filters.movement;
+  String? get selectedWarehouse => _filters.warehouse;
+  double? get selectedLength => _filters.length;
   bool get isCustomLength => _isCustomLength;
-  String? get selectedSort => _selectedSort;
+  String? get selectedSort => _filters.sort;
 
-  // Count of active filters (excluding sort or including depending on preference)
-  int get activeFiltersCount {
-    return [
-      _selectedDate,
-      _selectedMovement,
-      _selectedWarehouse,
-      _selectedLength,
-      _selectedSort,
-    ].where((f) => f != null).length;
-  }
+  int get activeFiltersCount => _filters.activeCount;
+  bool get hasActiveFilters => !_filters.isEmpty;
 
-  bool get hasActiveFilters => activeFiltersCount > 0;
+  // ---------------- setters ----------------
+  // Tapping the chip that is already selected turns it off (null).
 
-  // Setters / Actions
-
-  //Setter for Length (handles both preset chips and custom text input)
+  /// Preset chips and the custom text field.
   void setLength(double? length, {bool isCustom = false}) {
     if (isCustom) {
       _isCustomLength = true;
-      _selectedLength = length;
+      _filters = _filters.copyWith(length: () => length);
     } else {
       _isCustomLength = false;
-      _selectedLength = (_selectedLength == length) ? null : length;
+      _filters = _filters.copyWith(
+        length: () => _filters.length == length ? null : length,
+      );
     }
     notifyListeners();
   }
 
-  // <-- ADDED: Toggles the Custom length chip on/off
+  /// Opens / closes the "Custom" length chip.
   void selectCustomLength() {
-    if (_isCustomLength) {
-      _isCustomLength = false;
-      _selectedLength = null;
-    } else {
-      _isCustomLength = true;
-      _selectedLength = null; // Clear any previously selected preset
-    }
+    _isCustomLength = !_isCustomLength;
+    _filters = _filters.copyWith(length: () => null);
     notifyListeners();
   }
 
-  // Update setDate inside TransactionFilterProvider:
   void setDate(String? date) {
-    _selectedDate = (_selectedDate == date) ? null : date;
-    if (_selectedDate == null) {
-      _customDateRange = null; // <-- Clear range bounds too when date is wiped
-    }
-    notifyListeners();
-  }
-
-  void setMovement(String? movement) {
-    _selectedMovement = (_selectedMovement == movement) ? null : movement;
-    notifyListeners();
-  }
-
-  void setWarehouse(String? warehouse) {
-    _selectedWarehouse = (_selectedWarehouse == warehouse) ? null : warehouse;
-    notifyListeners();
-  }
-
-  void setSort(String? sort) {
-    _selectedSort = (_selectedSort == sort) ? null : sort;
+    final next = _filters.date == date ? null : date;
+    _filters = _filters.copyWith(
+      date: () => next,
+      // a preset or "off" never keeps the old custom range
+      customRange: () => null,
+    );
     notifyListeners();
   }
 
   void setCustomDateRange(DateTimeRange range) {
-    _customDateRange = range;
-    // Format a nice readable string for the chip/label e.g. "Nov 1 - Nov 9"
-    final start = '${range.start.day} ${_getMonthName(range.start.month)}';
-    final end = '${range.end.day} ${_getMonthName(range.end.month)}';
-    _selectedDate = '$start - $end';
+    final start = '${range.start.day} ${_monthName(range.start.month)}';
+    final end = '${range.end.day} ${_monthName(range.end.month)}';
+    _filters = _filters.copyWith(
+      date: () => '$start - $end',
+      customRange: () => range,
+    );
     notifyListeners();
   }
 
-  String _getMonthName(int month) {
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return months[month - 1];
+  void setMovement(String? movement) {
+    _filters = _filters.copyWith(
+      movement: () => _filters.movement == movement ? null : movement,
+    );
+    notifyListeners();
+  }
+
+  void setWarehouse(String? warehouse) {
+    _filters = _filters.copyWith(
+      warehouse: () => _filters.warehouse == warehouse ? null : warehouse,
+    );
+    notifyListeners();
+  }
+
+  void setSort(String? sort) {
+    _filters = _filters.copyWith(
+      sort: () => _filters.sort == sort ? null : sort,
+    );
+    notifyListeners();
   }
 
   void resetAll() {
-    _selectedDate = null;
-    _customDateRange = null;
-    _selectedMovement = null; // FIX: was not cleared by Reset / Clear all
-    _selectedWarehouse = null;
-    _selectedLength = null;
+    _filters = TransactionFilters.none;
     _isCustomLength = false;
-    _selectedSort = null;
     notifyListeners();
   }
+
+  static String _monthName(int month) => const [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ][month - 1];
 }

@@ -1,4 +1,5 @@
 import 'package:aral_project/Admin/Models/item_row.dart';
+import 'package:aral_project/Admin/Models/transaction_filters.dart';
 import 'package:aral_project/Admin/Models/transaction_types.dart';
 import 'package:aral_project/Admin/Models/transactions_model.dart';
 import 'package:aral_project/Admin/providers/items_repository.dart';
@@ -31,14 +32,9 @@ class TransactionData extends ChangeNotifier {
   bool isLoading = false;
   bool loadFailed = false;
 
-  // Search and Filter states
+  // Search and the APPLIED filters (fix 3.2: one object, not six fields).
   String _searchQuery = '';
-  String? _selectedDate;
-  DateTimeRange? _customDateRange;
-  String? _selectedMovement;
-  String? _selectedWarehouse;
-  double? _selectedLength;
-  String? _selectedSort;
+  TransactionFilters _filters = TransactionFilters.none;
 
   Future<ItemRow?> itemFor(TransactionModel tx) => _itemsRepo.itemFor(tx);
   Future<bool> locationExists(String locationCode) =>
@@ -65,6 +61,7 @@ class TransactionData extends ChangeNotifier {
   }
 
   List<TransactionModel> _applyFilters() {
+    final f = _filters;
     var list = List<TransactionModel>.from(transactionDataList);
 
     if (_searchQuery.isNotEmpty) {
@@ -75,17 +72,14 @@ class TransactionData extends ChangeNotifier {
       }).toList();
     }
 
-    if (_selectedWarehouse != null) {
+    if (f.warehouse != null) {
       list = list
-          .where(
-            (tx) =>
-                tx.locationCode.toUpperCase().startsWith(_selectedWarehouse!),
-          )
+          .where((tx) => tx.locationCode.toUpperCase().startsWith(f.warehouse!))
           .toList();
     }
 
-    if (_selectedMovement != null) {
-      final selected = _selectedMovement!.toLowerCase();
+    if (f.movement != null) {
+      final selected = f.movement!.toLowerCase();
       list = list.where((tx) {
         final direction = tx.direction.toLowerCase();
         if (selected.contains('in')) {
@@ -97,34 +91,34 @@ class TransactionData extends ChangeNotifier {
       }).toList();
     }
 
-    if (_selectedDate != null) {
+    if (f.date != null) {
       final now = DateTime.now();
       list = list.where((tx) {
         final txDate = tx.timestamp;
-        if (_selectedDate == 'Today') {
+        if (f.date == 'Today') {
           return txDate.year == now.year &&
               txDate.month == now.month &&
               txDate.day == now.day;
-        } else if (_selectedDate == 'Yesterday') {
+        } else if (f.date == 'Yesterday') {
           final yesterday = now.subtract(const Duration(days: 1));
           return txDate.year == yesterday.year &&
               txDate.month == yesterday.month &&
               txDate.day == yesterday.day;
-        } else if (_selectedDate == 'Last 7 days') {
+        } else if (f.date == 'Last 7 days') {
           final difference = now.difference(txDate).inDays;
           return difference >= 0 && difference < 7;
-        } else if (_selectedDate == 'This month') {
+        } else if (f.date == 'This month') {
           return txDate.year == now.year && txDate.month == now.month;
-        } else if (_customDateRange != null) {
+        } else if (f.customRange != null) {
           final startDate = DateTime(
-            _customDateRange!.start.year,
-            _customDateRange!.start.month,
-            _customDateRange!.start.day,
+            f.customRange!.start.year,
+            f.customRange!.start.month,
+            f.customRange!.start.day,
           );
           final endDate = DateTime(
-            _customDateRange!.end.year,
-            _customDateRange!.end.month,
-            _customDateRange!.end.day,
+            f.customRange!.end.year,
+            f.customRange!.end.month,
+            f.customRange!.end.day,
             23,
             59,
             59,
@@ -138,16 +132,16 @@ class TransactionData extends ChangeNotifier {
       }).toList();
     }
 
-    if (_selectedLength != null) {
-      list = list.where((tx) => tx.length == _selectedLength).toList();
+    if (f.length != null) {
+      list = list.where((tx) => tx.length == f.length).toList();
     }
 
-    if (_selectedSort != null) {
-      if (_selectedSort == 'Newest first') {
+    if (f.sort != null) {
+      if (f.sort == 'Newest first') {
         list.sort((a, b) => b.timestamp.compareTo(a.timestamp));
-      } else if (_selectedSort == 'Oldest first') {
+      } else if (f.sort == 'Oldest first') {
         list.sort((a, b) => a.timestamp.compareTo(b.timestamp));
-      } else if (_selectedSort == 'Largest quantity') {
+      } else if (f.sort == 'Largest quantity') {
         list.sort((a, b) => b.quantity.compareTo(a.quantity));
       }
     }
@@ -160,20 +154,9 @@ class TransactionData extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setFilters({
-    String? date,
-    DateTimeRange? customDateRange,
-    String? movement,
-    String? warehouse,
-    String? sort,
-    double? length,
-  }) {
-    _selectedDate = date;
-    _customDateRange = customDateRange;
-    _selectedMovement = movement;
-    _selectedWarehouse = warehouse;
-    _selectedSort = sort;
-    _selectedLength = length;
+  /// Applies the filters from the sheet (or [TransactionFilters.none]).
+  void setFilters(TransactionFilters filters) {
+    _filters = filters;
     notifyListeners();
   }
 

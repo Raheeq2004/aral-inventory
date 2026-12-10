@@ -176,14 +176,7 @@ class _AllTransactionsPageState extends State<AllTransactionsPage> {
   }
 
   void _syncFilters(TransactionFilterProvider filterProvider) {
-    context.read<TransactionData>().setFilters(
-      date: filterProvider.selectedDate,
-      customDateRange: filterProvider.customDateRange,
-      movement: filterProvider.selectedMovement,
-      warehouse: filterProvider.selectedWarehouse,
-      length: filterProvider.selectedLength,
-      sort: filterProvider.selectedSort,
-    );
+    context.read<TransactionData>().setFilters(filterProvider.filters);
   }
 
   /// One removable filter chip. Colours, border and corner radius all come
