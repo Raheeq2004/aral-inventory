@@ -4,14 +4,32 @@ import 'package:firebase_database/firebase_database.dart';
 
 class ItemsRepository {
   final DatabaseReference _itemsRef = FirebaseDatabase.instance.ref('items');
-
-  // WHOLE TABLE (used by the Reports page)
+  // WHOLE TABLE: the last download, shared by every screen.
   List<ItemRow>? _cache;
+  DateTime? _cachedAt; // when that download happened
+  Future<List<ItemRow>>? _loading; // a download running right now
+
   List<ItemRow>? get cachedAll => _cache;
 
-  // Reads the WHOLE `items` table (ONE read) and keeps it in [cachedAll].
-  // Always goes to Firebase, because `Stock` changes all the time.
-  Future<List<ItemRow>> loadAll() async {
+  /// Reads the WHOLE `items` table (ONE read) and keeps it in [cachedAll].
+  ///
+  /// [maxAge] = "a copy younger than this is fine": the copy in memory is
+  /// reused instead of downloading again. Leave it out (the default) to
+  /// always download, because `Stock` changes all the time.
+  /// Two callers at the same moment share ONE download.
+  Future<List<ItemRow>> loadAll({Duration? maxAge}) {
+    final cache = _cache;
+    final at = _cachedAt;
+    if (maxAge != null &&
+        cache != null &&
+        at != null &&
+        DateTime.now().difference(at) < maxAge) {
+      return Future.value(cache);
+    }
+    return _loading ??= _download().whenComplete(() => _loading = null);
+  }
+
+  Future<List<ItemRow>> _download() async {
     final snap = await _itemsRef.get();
     final rows = <ItemRow>[];
 
@@ -33,6 +51,7 @@ class ItemsRepository {
         }
       }
     }
+    _cachedAt = DateTime.now();
     return _cache = rows;
   }
 

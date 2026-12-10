@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:aral_project/Admin/Models/staff_member.dart';
 import 'package:aral_project/Admin/providers/staff_repository.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 /// Holds the staff lists for the Staff page AND the red badge on the
@@ -10,25 +11,37 @@ import 'package:flutter/foundation.dart';
 /// Like a notice board: the repository pins up a new list whenever
 /// something changes, and every screen that is looking at the board
 /// refreshes by itself.
+///
+/// The list is only loaded while someone is logged in: the database rules
+/// refuse to show `users` to someone who is not signed in, so loading at
+/// app start (before login) would fail. It starts again on every login and
+/// is cleared on logout.
 class StaffProvider extends ChangeNotifier {
-  StaffProvider({required StaffRepository repository}) : _repo = repository {
-    _subscription = _repo.watchAll().listen(
-      (all) {
-        _rebuildLists(all);
-        _isLoading = false;
-        _loadFailed = false;
-        notifyListeners();
-      },
-      onError: (Object _) {
-        _isLoading = false;
-        _loadFailed = true;
-        notifyListeners();
+  StaffProvider({
+    required StaffRepository repository,
+    Stream<User?>? authChanges, // only for tests; the app uses Firebase Auth
+  }) : _repo = repository {
+    _authSub = (authChanges ?? FirebaseAuth.instance.authStateChanges()).listen(
+      (user) {
+        _subscription?.cancel();
+        _subscription = null;
+        if (user == null) {
+          // Logged out: forget the old lists.
+          _rebuildLists(const []);
+          _isLoading = true;
+          _loadFailed = false;
+          notifyListeners();
+        } else {
+          // Logged in: (re)start loading the staff list.
+          _listen();
+        }
       },
     );
   }
 
   final StaffRepository _repo;
   StreamSubscription<List<StaffMember>>? _subscription;
+  StreamSubscription<User?>? _authSub;
 
   bool _isLoading = true;
   bool _loadFailed = false;
@@ -59,6 +72,36 @@ class StaffProvider extends ChangeNotifier {
   int get pendingCount => _pending.length;
 
   bool isBusy(String id) => _busyIds.contains(id);
+
+  // ---------------- loading ----------------
+
+  /// Starts listening to the `users` node. Firebase sends the whole list
+  /// now, and again every time something in it changes.
+  void _listen() {
+    _isLoading = true;
+    _loadFailed = false;
+    notifyListeners();
+
+    _subscription = _repo.watchAll().listen(
+      (all) {
+        _rebuildLists(all);
+        _isLoading = false;
+        _loadFailed = false;
+        notifyListeners();
+      },
+      onError: (Object _) {
+        _isLoading = false;
+        _loadFailed = true;
+        notifyListeners();
+      },
+    );
+  }
+
+  /// Load again, e.g. from a "Retry" button on the error screen.
+  void retry() {
+    _subscription?.cancel();
+    _listen();
+  }
 
   // ---------------- what the admin can do ----------------
 
@@ -116,6 +159,7 @@ class StaffProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _authSub?.cancel();
     _subscription?.cancel();
     super.dispose();
   }

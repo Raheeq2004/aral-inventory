@@ -174,7 +174,14 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
       _showMessage('Changes saved');
       Navigator.pop(context);
     } on InsufficientStockException catch (e) {
-      _showMessage(e.message, isError: true);
+      _showMessage(
+        _belowZeroMessage(
+          e,
+          'save: changing ${tx.direction} ${tx.quantity} '
+          'to $_direction $newQty',
+        ),
+        isError: true,
+      );
     } on TimeoutException {
       _showMessage('Couldn\'t save. Check your connection.', isError: true);
     } catch (_) {
@@ -229,7 +236,10 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
       _showMessage('Transaction #${tx.transactionId} reversed');
       Navigator.pop(context);
     } on InsufficientStockException catch (e) {
-      _showMessage(e.message, isError: true);
+      _showMessage(
+        _belowZeroMessage(e, 'reverse: undoing ${tx.direction} ${tx.quantity}'),
+        isError: true,
+      );
     } on TimeoutException {
       _showMessage('Couldn\'t reverse. Check your connection.', isError: true);
     } catch (_) {
@@ -237,6 +247,18 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
+  }
+
+  /// Clear text for "the stock would go below zero", e.g.
+  /// "Can't save: changing IN 101 to OUT 101 would leave -69 pcs of
+  ///  1BMBM010-1003 in stock (133 now)."
+  String _belowZeroMessage(InsufficientStockException e, String action) {
+    final now = e.available;
+    final change = e.requested;
+    if (now == null || change == null) return e.message; // old-style error
+    final after = now - change;
+    return "Can't $action would leave $after pcs of ${tx.itemCode} "
+        'in stock ($now now).';
   }
 
   void _showMessage(String text, {bool isError = false}) {

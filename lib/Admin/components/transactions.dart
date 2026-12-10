@@ -31,9 +31,8 @@ class TransactionsCard extends StatelessWidget {
     // The date line. A reversed transaction (cancelled) and its reversal
     // (the cancelling entry) get one small word, so the pair is easy to
     // recognise without any extra colour.
-    final String date = DateFormat(
-      'd MMM, yyyy',
-    ).format(transaction.timestamp.toLocal());
+    final String date = DateFormat('d MMM, yyyy')
+        .format(transaction.timestamp.toLocal());
     final String note = transaction.reversed
         ? ' · Reversed'
         : transaction.isReversal

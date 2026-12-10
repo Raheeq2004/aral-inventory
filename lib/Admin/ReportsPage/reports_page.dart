@@ -116,10 +116,15 @@ class _ReportsPageState extends State<ReportsPage> {
     super.dispose();
   }
 
-  Future<void> _refreshItems() async {
+  /// [force] = download even if a fresh copy is in memory (Retry button).
+  Future<void> _refreshItems({bool force = false}) async {
     if (!_itemsRefreshing) setState(() => _itemsRefreshing = true);
     try {
-      final rows = await _itemsRepo.loadAll();
+      // The transaction list already downloaded the items when the admin
+      // opened the app: reuse that copy if it is under 2 minutes old.
+      final rows = await _itemsRepo.loadAll(
+        maxAge: force ? null : const Duration(minutes: 2),
+      );
       if (!mounted) return;
       setState(() {
         _useItems(rows);
@@ -679,7 +684,7 @@ class _ReportsPageState extends State<ReportsPage> {
                   const SizedBox(height: AppTheme.spaceMd),
                   _ErrorCard(
                     message: 'Could not read the items table.',
-                    onRetry: _refreshItems,
+                    onRetry: () => _refreshItems(force: true),
                   ),
                 ],
                 const SizedBox(height: AppTheme.spaceMd),
