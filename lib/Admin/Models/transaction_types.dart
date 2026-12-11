@@ -43,9 +43,17 @@ const List<TransactionType> kTransactionTypes = [
   TransactionType(code: 'return_in', label: 'مرتجع', direction: 'IN'),
   TransactionType(code: 'packaging_in', label: 'إدخال تغليف', direction: 'IN'),
   TransactionType(code: 'services_in', label: 'خدمات', direction: 'IN'),
-  TransactionType(code: 'warehouse_in', label: 'استلام مستودع آخر', direction: 'IN'),
+  TransactionType(
+    code: 'warehouse_in',
+    label: 'استلام مستودع آخر',
+    direction: 'IN',
+  ),
   TransactionType(code: 'adjustment_in', label: 'تسوية جرد', direction: 'IN'),
-  TransactionType(code: 'opening_balance', label: 'رصيد افتتاحي', direction: 'IN'),
+  TransactionType(
+    code: 'opening_balance',
+    label: 'رصيد افتتاحي',
+    direction: 'IN',
+  ),
 
   // ---------- OUT (صادر) ----------
   TransactionType(code: 'sales_delivery', label: 'مبيعات', direction: 'OUT'),
@@ -53,7 +61,11 @@ const List<TransactionType> kTransactionTypes = [
   TransactionType(code: 'issue_out', label: 'صرف قسم', direction: 'OUT'),
   TransactionType(code: 'damaged', label: 'تالف', direction: 'OUT'),
   TransactionType(code: 'transfer', label: 'تحويل', direction: 'OUT'),
-  TransactionType(code: 'warehouse_out', label: 'تحويل مستودع آخر', direction: 'OUT'),
+  TransactionType(
+    code: 'warehouse_out',
+    label: 'تحويل مستودع آخر',
+    direction: 'OUT',
+  ),
 ];
 
 // ---------------------------------------------------------------------
@@ -63,10 +75,18 @@ const List<TransactionType> kTransactionTypes = [
 // history). If the admin edits such a transaction, they can pick a new type.
 // ---------------------------------------------------------------------
 const List<TransactionType> kRetiredTypes = [
-  TransactionType(code: 'purchase_receipt', label: 'استلام مشتريات', direction: 'IN'),
+  TransactionType(
+    code: 'purchase_receipt',
+    label: 'استلام مشتريات',
+    direction: 'IN',
+  ),
   TransactionType(code: 'transfer_in', label: 'تحويل وارد', direction: 'IN'),
   TransactionType(code: 'return_out', label: 'مرتجع للمورد', direction: 'OUT'),
-  TransactionType(code: 'adjustment_out', label: 'تسوية جرد (نقص)', direction: 'OUT'),
+  TransactionType(
+    code: 'adjustment_out',
+    label: 'تسوية جرد (نقص)',
+    direction: 'OUT',
+  ),
 ];
 
 /// Set automatically by the Reverse button (A4). NOT in the dropdown.
@@ -92,7 +112,10 @@ const Map<String, Map<String, String>> _legacyToCode = {
   'internal transfer in': {'IN': 'transfer_in'},
   'internal transfer out': {'OUT': 'transfer_out'},
   'initial count': {'IN': 'opening_balance', 'OUT': 'adjustment_out'},
-  'initial stock count / adjustment': {'IN': 'opening_balance', 'OUT': 'adjustment_out'},
+  'initial stock count / adjustment': {
+    'IN': 'opening_balance',
+    'OUT': 'adjustment_out',
+  },
   'audit gain': {'IN': 'adjustment_in'},
   'audit loss': {'OUT': 'adjustment_out', 'IN': 'adjustment_in'},
   'audit loss / shrinkage': {'OUT': 'adjustment_out', 'IN': 'adjustment_in'},
@@ -138,8 +161,10 @@ String normalizeType(String? stored, String direction) {
   final lower = value.toLowerCase();
 
   // A code is OK if it exists (active or retired) AND fits the direction.
-  bool fits(String code) => [...kTransactionTypes, ...kRetiredTypes]
-      .any((t) => t.code == code && t.direction == direction);
+  bool fits(String code) => [
+    ...kTransactionTypes,
+    ...kRetiredTypes,
+  ].any((t) => t.code == code && t.direction == direction);
 
   // 1) Already a valid code (or the reversal)? keep it.
   if (fits(value)) return value;

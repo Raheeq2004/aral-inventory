@@ -11,10 +11,8 @@ import 'package:flutter/services.dart';
 //                           this phone"). Closes BY ITSELF after 2 s.
 //   showNotEnoughDialog   → the server refused an OUT (stock changed).
 //
-// Colour rules of the app (same as the snackbars and status chips):
-//   • done    → solid green circle with a white tick
-//   • waiting → YELLOW outline + yellow icon on white
-//   • error   → RED outline + red icon on white (never a red fill)
+// No icon on top: the title and the colours say what happened
+// (green + / red − quantity, yellow bar when saved offline).
 // The white box, its corners and its padding come from the theme
 // (dialogTheme in theme.dart): nothing is set by hand on the dialog.
 // =====================================================================
@@ -24,17 +22,23 @@ enum SavedAction { scanNext, viewPending }
 
 /// The success dialog (W6).
 ///
-/// [offline] = true → yellow "Saved on this phone" version + "View pending
-/// sync" button. [summary] is the sentence, e.g.
-/// "+20 pcs of 2MFMF-BT128 (6 m) added to WH1-B3-02."
+/// Shows the quantity big (green + for IN, red − for OUT), the type, and
+/// three labelled rows: item, location, and stock before → after (online)
+/// or how many saves are waiting (offline).
 ///
 /// It closes by itself after [autoClose] (default 2 s) → returns
 /// [SavedAction.scanNext]. The keeper can also tap a button first.
 Future<SavedAction> showSavedDialog(
   BuildContext context, {
   required bool offline,
-  required String summary,
-  String? detail, // small grey line: "In stock now: 215" / "3 waiting to sync"
+  required String direction, // 'IN' or 'OUT'
+  required int quantity,
+  required String itemText, // "2MFMF-BT128 · 6 m"
+  required String location, // "WH1-B3-02"
+  String? typeLabel, // "مرتجع"
+  int? stockBefore, // online only
+  int? stockAfter, // online only
+  int? waitingCount, // offline only
   Duration autoClose = const Duration(seconds: 2),
 }) async {
   // A strong vibration: the keeper FEELS it, even without looking.
@@ -45,8 +49,14 @@ Future<SavedAction> showSavedDialog(
     barrierDismissible: true, // tapping outside = "Scan next"
     builder: (_) => _SavedDialog(
       offline: offline,
-      summary: summary,
-      detail: detail,
+      direction: direction,
+      quantity: quantity,
+      itemText: itemText,
+      location: location,
+      typeLabel: typeLabel,
+      stockBefore: stockBefore,
+      stockAfter: stockAfter,
+      waitingCount: waitingCount,
       autoClose: autoClose,
     ),
   );
@@ -54,54 +64,29 @@ Future<SavedAction> showSavedDialog(
   return action ?? SavedAction.scanNext;
 }
 
-/// The round icon on top of a dialog. [filled] = solid green circle with
-/// a white icon; otherwise a white circle with a coloured outline.
-class _DialogIcon extends StatelessWidget {
-  const _DialogIcon({
-    required this.icon,
-    required this.color,
-    this.filled = false,
-  });
-
-  final IconData icon;
-  final Color color; // outline + icon colour (fill colour when [filled])
-  final bool filled;
-
-  @override
-  Widget build(BuildContext context) {
-    const double size = AppTheme.badgeMd + AppTheme.spaceXs; // 48
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        borderRadius: AppTheme
-            .borderRadiusMd, // use borderRadiusSm for the small 24-px ones
-
-        color: filled ? color : AppTheme.surfaceColor,
-        border: filled
-            ? null
-            : Border.all(color: color, width: AppTheme.borderThick),
-      ),
-      child: Icon(
-        icon,
-        color: filled ? AppTheme.surfaceColor : color,
-        size: AppTheme.iconLg,
-      ),
-    );
-  }
-}
-
 class _SavedDialog extends StatefulWidget {
   const _SavedDialog({
     required this.offline,
-    required this.summary,
-    required this.detail,
+    required this.direction,
+    required this.quantity,
+    required this.itemText,
+    required this.location,
+    required this.typeLabel,
+    required this.stockBefore,
+    required this.stockAfter,
+    required this.waitingCount,
     required this.autoClose,
   });
 
   final bool offline;
-  final String summary;
-  final String? detail;
+  final String direction;
+  final int quantity;
+  final String itemText;
+  final String location;
+  final String? typeLabel;
+  final int? stockBefore;
+  final int? stockAfter;
+  final int? waitingCount;
   final Duration autoClose;
 
   @override
@@ -133,51 +118,115 @@ class _SavedDialogState extends State<_SavedDialog> {
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
-    final offline = widget.offline;
+    final bool offline = widget.offline;
+    final bool isIn = widget.direction == 'IN';
+    final TextStyle? strong = text.titleSmall?.copyWith(
+      color: AppTheme.textColorPrimary,
+    );
+
+    // Stock: "195 → 215 pcs" (or just "215 pcs" if "before" is unknown).
+    final Widget stockValue = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (widget.stockBefore != null) ...[
+          Text('${widget.stockBefore}', style: text.bodyMedium),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: AppTheme.spaceXs),
+            child: Icon(
+              Icons.arrow_forward_rounded,
+              size: AppTheme.iconSm,
+              color: AppTheme.textColorSecondary,
+            ),
+          ),
+        ],
+        Text('${widget.stockAfter ?? '—'} pcs', style: strong),
+      ],
+    );
 
     return AlertDialog(
-      icon: offline
-          ? const _DialogIcon(
-              icon: Icons.cloud_upload_outlined,
-              color: AppTheme.warningBorder,
-            )
-          : const _DialogIcon(
-              icon: Icons.check_rounded,
-              color: AppTheme.primaryColor,
-              filled: true,
-            ),
-      title: Text(
-        offline ? 'Saved on this phone' : 'Transaction saved',
-        textAlign: TextAlign.center,
-        style: text.titleLarge,
-      ),
       content: Column(
         mainAxisSize: MainAxisSize.min, // only as tall as its content
         children: [
+          // 1) small title
           Text(
-            widget.summary,
-            textAlign: TextAlign.center,
-            style: text.bodyLarge,
+            offline ? 'Saved on this phone' : 'Transaction saved',
+            style: text.bodyMedium,
           ),
-          if (offline) ...[
-            const SizedBox(height: AppTheme.spaceXs),
-            Text(
-              'It will sync when you\'re back online.',
-              textAlign: TextAlign.center,
-              style: text.bodyMedium,
+          const SizedBox(height: AppTheme.spaceXs),
+
+          // 2) the BIG number: +20 (green) / −20 (red)
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: '${isIn ? '+' : '−'}${widget.quantity}',
+                  style: text.displaySmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: isIn ? AppTheme.successColor : AppTheme.errorColor,
+                  ),
+                ),
+                TextSpan(text: ' pcs', style: text.titleMedium),
+              ],
             ),
-          ],
-          if (widget.detail != null) ...[
-            const SizedBox(height: AppTheme.spaceXs),
-            Text(
-              widget.detail!,
-              textAlign: TextAlign.center,
-              style: text.bodyMedium,
-            ),
-          ],
+          ),
+
+          // 3) "IN · مرتجع"
+          Text(
+            [
+              widget.direction,
+              if (widget.typeLabel != null && widget.typeLabel!.isNotEmpty)
+                widget.typeLabel!,
+            ].join(' · '),
+            style: text.bodyMedium,
+          ),
           const SizedBox(height: AppTheme.spaceLg),
-          // The "it's closing by itself" bar: TweenAnimationBuilder animates
-          // a number from 1.0 → 0.0 over autoClose and rebuilds the bar.
+
+          // 4) the labelled rows, on a soft grey panel
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: AppTheme.spaceMd),
+            decoration: const BoxDecoration(
+              color: AppTheme.backgroundColor,
+              borderRadius: AppTheme.borderRadiusMd,
+            ),
+            child: Column(
+              children: [
+                _InfoRow(
+                  icon: Icons.qr_code_2_rounded,
+                  label: 'Item',
+                  value: Text(
+                    widget.itemText,
+                    style: strong,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const Divider(height: 1),
+                _InfoRow(
+                  icon: Icons.location_on_outlined,
+                  label: 'Location',
+                  value: Text(widget.location, style: strong),
+                ),
+                const Divider(height: 1),
+                offline
+                    ? _InfoRow(
+                        icon: Icons.cloud_upload_outlined,
+                        label: 'Sync',
+                        value: Text(
+                          '${widget.waitingCount ?? 1} waiting',
+                          style: strong,
+                        ),
+                      )
+                    : _InfoRow(
+                        icon: Icons.inventory_2_outlined,
+                        label: 'Stock',
+                        value: stockValue,
+                      ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppTheme.spaceLg),
+
+          // 5) the "it's closing by itself" bar: TweenAnimationBuilder
+          // animates a number from 1.0 → 0.0 over autoClose.
           ClipRRect(
             borderRadius: AppTheme.borderRadiusFull,
             child: TweenAnimationBuilder<double>(
@@ -223,6 +272,38 @@ class _SavedDialogState extends State<_SavedDialog> {
   }
 }
 
+/// One labelled row of the saved dialog:  [icon] Label ........ value
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final Widget value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppTheme.spaceSm),
+      child: Row(
+        children: [
+          Icon(icon, size: AppTheme.iconMd, color: AppTheme.textColorSecondary),
+          const SizedBox(width: AppTheme.spaceSm),
+          Text(label, style: Theme.of(context).textTheme.bodyMedium),
+          const SizedBox(width: AppTheme.spaceMd),
+          // The value sits on the right; a long item code is cut with "…".
+          Expanded(
+            child: Align(alignment: Alignment.centerRight, child: value),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// The "Not enough quantity" dialog (W7): the server refused an OUT
 /// because the real stock is lower (another keeper took some meanwhile).
 ///
@@ -249,10 +330,6 @@ Future<bool> showNotEnoughDialog(
 
       return AlertDialog(
         // Error rule of the app: RED outline + red icon, never a red fill.
-        icon: const _DialogIcon(
-          icon: Icons.error_outline_rounded,
-          color: AppTheme.errorColor,
-        ),
         title: Text(
           'Not enough quantity',
           textAlign: TextAlign.center,

@@ -126,9 +126,6 @@ class _QuantityPageState extends State<QuantityPage> {
     final itemLabel = '${item.code} (${lengthText(item.length)})';
 
     final isIn = _selectedOperation == 'IN';
-    final summary = isIn
-        ? '+$qty pcs of $itemLabel added to $location.'
-        : '−$qty pcs of $itemLabel taken from $location.';
     final stockAfter = item.quantity + (isIn ? qty : -qty);
 
     // Saved on the phone FIRST, so it is never lost, whatever happens next.
@@ -170,10 +167,14 @@ class _QuantityPageState extends State<QuantityPage> {
       final action = await showSavedDialog(
         context,
         offline: !sent,
-        summary: summary,
-        detail: sent
-            ? 'In stock now: $stockAfter pcs'
-            : '${pending.waitingCount} waiting to sync',
+        direction: _selectedOperation,
+        quantity: qty,
+        itemText: '${item.code} · ${lengthText(item.length)}',
+        location: location,
+        typeLabel: _selectedType,
+        stockBefore: sent ? item.quantity : null,
+        stockAfter: sent ? stockAfter : null,
+        waitingCount: sent ? null : pending.waitingCount,
       );
       _finish(flow, navigator, action);
     } on InsufficientStockException catch (e) {
