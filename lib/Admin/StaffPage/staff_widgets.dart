@@ -1,23 +1,10 @@
 import 'package:aral_project/Admin/Models/staff_member.dart';
+import 'package:aral_project/Admin/Models/worker_stats.dart';
 import 'package:aral_project/SharedComponents/status_chip.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' show DateFormat;
+import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 
-// ─────────────────────────────────────────────────────────────────────────
-// THE WIDGETS OF THE STAFF PAGE
-//
-//   PendingRequestCard  – a sign-up request:  [Decline] [Approve]
-//   ApprovedStaffTile   – a worker (active, or deactivated = grey)
-//   DeclinedStaffTile   – a declined request
-//
-// The look follows the app's colour rule:
-//   • the STATUS is shown only by the shared StatusChip
-//     (Pending = yellow · Active = green border · Deactivated/Declined =
-//     red border) — no coloured stripes, no coloured fills;
-//   • IN and OUT are plain words; avatars are one calm green.
-// All colours, sizes and fonts come from AppTheme / the text theme.
-// ─────────────────────────────────────────────────────────────────────────
 
 // Small helpers
 
@@ -53,6 +40,24 @@ String shortDate(DateTime time) => DateFormat('d MMM yyyy').format(time);
 String _shortDay(DateTime time) {
   final sameYear = time.year == DateTime.now().year;
   return DateFormat(sameYear ? 'd MMM' : 'd MMM yyyy').format(time);
+}
+
+final NumberFormat _countFormat = NumberFormat('#,##0');
+
+/// The day of a worker's last transaction: "Today" · "Yesterday" ·
+/// "24 Nov" · "24 Nov 2025".
+String _lastActivityText(DateTime time, {DateTime? now}) {
+  final n = now ?? DateTime.now();
+  // Compare CALENDAR days. `toLocal()` first: a stored time can be in UTC,
+  // and the day must be the one on the admin's phone.
+  final local = time.toLocal();
+  final today = DateTime.utc(n.year, n.month, n.day);
+  final day = DateTime.utc(local.year, local.month, local.day);
+  final daysAgo = today.difference(day).inDays;
+
+  if (daysAgo == 0) return 'Today';
+  if (daysAgo == 1) return 'Yesterday';
+  return _shortDay(local);
 }
 
 // Avatar: the round "AS" badge
@@ -294,12 +299,21 @@ class ApprovedStaffTile extends StatelessWidget {
   const ApprovedStaffTile({
     super.key,
     required this.member,
+    required this.stats,
+    required this.statsLoading,
     required this.busy,
     required this.onDeactivate,
     required this.onActivate,
   });
 
   final StaffMember member;
+
+  /// What this worker has done so far ([WorkerStats.none] if nothing).
+  final WorkerStats stats;
+
+  /// true while the transactions are still being downloaded, so the strip
+  /// shows "…" instead of a wrong "0".
+  final bool statsLoading;
   final bool busy;
   final VoidCallback onDeactivate;
   final VoidCallback onActivate;
@@ -344,6 +358,25 @@ class ApprovedStaffTile extends StatelessWidget {
                 ),
               ],
             ),
+            // the numbers: transactions made + day of the last one
+            // (right padding = the space the ⋮ button takes on the row above)
+            Padding(
+              padding: const EdgeInsets.only(right: AppTheme.spaceMd),
+              child: Column(
+                children: [
+                  const Divider(
+                    height: AppTheme.spaceXl,
+                    thickness: AppTheme.borderThin,
+                    color: AppTheme.borderColor,
+                  ),
+                  _DetailsStrip(
+                    stats: stats,
+                    loading: statsLoading,
+                    muted: inactive,
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(height: AppTheme.spaceSm),
             // the date of the decision (approved / deactivated)
             Align(
@@ -366,6 +399,98 @@ class ApprovedStaffTile extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Two plain cells under the worker's name:
+///
+///   128            │  24 Nov
+///   transactions   │  last activity
+///
+/// Plain text only, like the rest of the card: the colour rule says colour
+/// belongs to the status chip, so there are no tinted boxes here.
+class _DetailsStrip extends StatelessWidget {
+  const _DetailsStrip({
+    required this.stats,
+    required this.loading,
+    required this.muted,
+  });
+
+  final WorkerStats stats;
+  final bool loading;
+
+  /// true for a deactivated worker → quieter text.
+  final bool muted;
+
+  @override
+  Widget build(BuildContext context) {
+    final lastActivity = stats.lastActivity;
+
+    final transactions = loading ? '…' : _countFormat.format(stats.total);
+    final last = loading
+        ? '…'
+        : lastActivity == null
+        ? '—' // a worker with no transaction yet
+        : _lastActivityText(lastActivity);
+
+    // IntrinsicHeight = "make the divider as tall as the two cells".
+    return IntrinsicHeight(
+      child: Row(
+        children: [
+          Expanded(
+            child: _DetailCell(
+              value: transactions,
+              caption: 'transactions',
+              muted: muted,
+            ),
+          ),
+          const VerticalDivider(
+            width: AppTheme.spaceXl,
+            thickness: AppTheme.borderThin,
+            color: AppTheme.borderColor,
+          ),
+          Expanded(
+            child: _DetailCell(
+              value: last,
+              caption: 'last activity',
+              muted: muted,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A value with a small caption under it.
+class _DetailCell extends StatelessWidget {
+  const _DetailCell({
+    required this.value,
+    required this.caption,
+    required this.muted,
+  });
+
+  final String value;
+  final String caption;
+  final bool muted;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: text.titleMedium?.copyWith(
+            color: muted ? AppTheme.textColorSecondary : null,
+          ),
+        ),
+        Text(caption, style: text.bodySmall),
+      ],
     );
   }
 }
