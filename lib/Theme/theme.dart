@@ -178,9 +178,9 @@ class AppTheme {
   // `Radius.circular(8)` = quarter-circle of radius 8 on a corner.
   // `BorderRadius.all(...)` = the same radius on all four corners.
   // -------------------------------------------------------------------
-  static const double radiusSm = 8;
-  static const double radiusMd = 12;
-  static const double radiusLg = 20;
+  static const double radiusSm = 16;
+  static const double radiusMd = 24;
+  static const double radiusLg = 28;
   static const double radiusFull = 999; // bigger than any box → pill shape
 
   static const BorderRadius borderRadiusSm = BorderRadius.all(

@@ -424,7 +424,12 @@ class _ScrimPainter extends CustomPainter {
     final path = Path()
       ..fillType = PathFillType.evenOdd
       ..addRect(Offset.zero & size)
-      ..addRRect(RRect.fromRectAndRadius(frame, const Radius.circular(14)));
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          frame,
+          const Radius.circular(AppTheme.radiusMd),
+        ),
+      );
     canvas.drawPath(
       path,
       Paint()..color = AppTheme.green800.withValues(alpha: 0.34),
