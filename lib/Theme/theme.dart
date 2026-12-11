@@ -265,6 +265,7 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
+      fontFamilyFallback: const ['NotoSansArabic'],
       primaryColor: primaryColor,
       scaffoldBackgroundColor: backgroundColor, // every Scaffold's background
       // ColorScheme = the named colour ROLES Material widgets use
