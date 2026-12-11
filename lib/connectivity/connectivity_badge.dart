@@ -52,11 +52,15 @@ class _ConnectivityBadgeState extends State<ConnectivityBadge> {
   @override
   Widget build(BuildContext context) {
     // The same badge for both states, only the colour, icon and word change:
-    //   Online  → GREEN outline + cloud-done icon
-    //   Offline → RED outline   + cloud-off icon
+    //   Online  → GREEN outline + soft green fill + cloud-done icon
+    //   Offline → RED outline   + soft red fill   + cloud-off icon
+    // Same border width, same padding (as StatusChip) → it keeps its size.
     // (Colour is never the only clue: the word and the icon change too.)
     final bool online = _isOnline;
     final Color ink = online ? AppTheme.successColor : AppTheme.errorColor;
+    final Color fill = online
+        ? AppTheme.successContainer
+        : AppTheme.errorContainer;
 
     // `disableAnimationsOf` = true when the phone's "reduce motion" is on.
     final Duration fade = MediaQuery.disableAnimationsOf(context)
@@ -72,12 +76,10 @@ class _ConnectivityBadgeState extends State<ConnectivityBadge> {
         curve: AppTheme.easeEnter,
         padding: const EdgeInsets.symmetric(
           horizontal: AppTheme.spaceMd,
-          vertical: AppTheme.spaceSm - 1,
+          vertical: AppTheme.spaceXs + 1,
         ),
         decoration: BoxDecoration(
-          color: online
-              ? AppTheme.successContainer
-              : AppTheme.surfaceColor, // ← was: color: AppTheme.surfaceColor,
+          color: fill,
           borderRadius: AppTheme.borderRadiusSm,
           border: Border.all(color: ink, width: AppTheme.borderMedium),
         ),

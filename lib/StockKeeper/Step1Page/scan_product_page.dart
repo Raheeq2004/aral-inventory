@@ -190,7 +190,7 @@ class _ScanProductPageState extends State<ScanProductPage> {
     // be new (added after that copy) → don't say "not registered".
     if (offline) {
       return '$code isn\'t in the data saved on this phone '
-          '(saved ${savedAtText(savedAt)}). '
+          '(item data from ${savedAtText(savedAt)}). '
           'Connect to the internet to check again.';
     }
     // a product label (or a typed number) whose id doesn't exist
@@ -259,11 +259,9 @@ class _ScanProductPageState extends State<ScanProductPage> {
     // (back arrow, or after the transaction is saved).
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => const WorkerRouting(
-          title: 'Location Scanner',
-          child: ScanLocationPage(),
-        ),
+      workerPageRoute<void>(
+        title: 'Location Scanner',
+        page: const ScanLocationPage(),
       ),
     );
     // Back on Step 1 → start the camera again for the next product.

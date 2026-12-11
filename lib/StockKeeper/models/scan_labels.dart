@@ -1,4 +1,5 @@
 import 'package:aral_project/Admin/Models/item_row.dart';
+import 'package:intl/intl.dart';
 
 // Small text helpers used by Steps 1, 2 AND 3, so the product and the
 // location are written the SAME way on every page.
@@ -40,18 +41,18 @@ String locationTitle(String code) {
   return 'Warehouse ${p[0].substring(2)} · Rack ${p[1]} · Shelf ${p[2]}';
 }
 
-/// When the phone's saved data was downloaded, in short words:
-///   today 10:42 · yesterday 18:05 · 27/11 09:30 · null → "never"
-/// `padLeft(2, '0')` → 9 becomes "09" (so times look like 09:05).
+/// When the phone's saved item data was downloaded (NOT the time now):
+///   today, 6:58 PM · yesterday, 6:05 PM · 27 Nov, 9:30 AM · null → "never"
 String savedAtText(DateTime? t) {
   if (t == null) return 'never';
   final now = DateTime.now();
-  final hm =
-      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-  // DateUtils-free "same day" check: compare year, month and day.
+  final time = DateFormat('h:mm a').format(t);
+  // "same day" check: compare year, month and day.
   bool sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
-  if (sameDay(t, now)) return 'today $hm';
-  if (sameDay(t, now.subtract(const Duration(days: 1)))) return 'yesterday $hm';
-  return '${t.day}/${t.month} $hm';
+  if (sameDay(t, now)) return 'today, $time';
+  if (sameDay(t, now.subtract(const Duration(days: 1)))) {
+    return 'yesterday, $time';
+  }
+  return '${DateFormat('d MMM').format(t)}, $time';
 }

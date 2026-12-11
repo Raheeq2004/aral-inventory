@@ -1,28 +1,11 @@
 import 'package:aral_project/Admin/Models/staff_member.dart';
-import 'package:aral_project/Admin/Models/worker_stats.dart';
 import 'package:aral_project/Admin/StaffPage/staff_widgets.dart';
 import 'package:aral_project/Admin/providers/staff_provider.dart';
-import 'package:aral_project/Admin/providers/transactions_repository.dart';
 import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:aral_project/connectivity/connectivity_service.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-
-// ─────────────────────────────────────────────────────────────────────────
-// THE STAFF PAGE (admin): Pending · Approved · Declined
-//
-// What it does:
-//   • Pending  → Approve / Decline a sign-up request (with Undo)
-//   • Approved → the active AND the deactivated workers (Deactivate asks
-//                first, because the worker gets logged out)
-//   • Declined → the log of declined requests (they can be activated)
-//
-// Performance: the "Transactions / Last active" numbers of every worker are
-// counted in ONE pass over the transactions and kept until a transaction
-// changes (see `_workerStats`), not on every rebuild.
-// All messages use the app's one toast (showAppSnackBar).
-// ─────────────────────────────────────────────────────────────────────────
 
 class StaffPage extends StatefulWidget {
   const StaffPage({super.key});
@@ -34,21 +17,10 @@ class StaffPage extends StatefulWidget {
 class _StaffPageState extends State<StaffPage>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs;
-  late final TransactionData _txData;
-
-  /// The per-worker numbers, counted once. `null` = not counted yet (or the
-  /// transactions changed since).
-  Map<String, WorkerStats>? _stats;
-
-  /// The transactions change IN PLACE, so we can't compare lists. The
-  /// provider tells us instead: every time it notifies, the numbers are
-  /// thrown away and counted again at the next build.
-  void _dropStats() => _stats = null;
 
   @override
   void initState() {
     super.initState();
-    _txData = context.read<TransactionData>()..addListener(_dropStats);
 
     // "The tab opens on Pending when there are requests waiting."
     // Otherwise it opens on Approved.
@@ -62,18 +34,8 @@ class _StaffPageState extends State<StaffPage>
 
   @override
   void dispose() {
-    _txData.removeListener(_dropStats);
     _tabs.dispose();
     super.dispose();
-  }
-
-  /// One pass over ALL transactions for ALL workers. `null` = the
-  /// transactions are still loading, so the tiles show "…" instead of a
-  /// wrong 0.
-  Map<String, WorkerStats>? _workerStats() {
-    final list = _txData.transactionDataList;
-    if (_txData.isLoading && list.isEmpty) return null;
-    return _stats ??= WorkerStats.byWorker(list);
   }
 
   // ── messages ────────────────────────────────────────────────────────
@@ -215,11 +177,7 @@ class _StaffPageState extends State<StaffPage>
             controller: _tabs,
             children: [
               _PendingTab(onApprove: _approve, onDecline: _decline),
-              _ApprovedTab(
-                statsOf: _workerStats,
-                onDeactivate: _deactivate,
-                onActivate: _activate,
-              ),
+              _ApprovedTab(onDeactivate: _deactivate, onActivate: _activate),
               _DeclinedTab(onActivate: _activate),
             ],
           ),
@@ -286,25 +244,14 @@ class _PendingTab extends StatelessWidget {
 }
 
 class _ApprovedTab extends StatelessWidget {
-  const _ApprovedTab({
-    required this.statsOf,
-    required this.onDeactivate,
-    required this.onActivate,
-  });
+  const _ApprovedTab({required this.onDeactivate, required this.onActivate});
 
-  /// Gives the per-worker numbers (counted once by the page, see
-  /// `_workerStats`).
-  final Map<String, WorkerStats>? Function() statsOf;
   final void Function(StaffMember) onDeactivate;
   final void Function(StaffMember) onActivate;
 
   @override
   Widget build(BuildContext context) {
     final staff = context.watch<StaffProvider>();
-    // watch = this tab is rebuilt when a transaction changes. The numbers
-    // themselves come from the page's cache below.
-    context.watch<TransactionData>();
-    final stats = statsOf();
 
     return _StaffListView(
       members: staff.approved,
@@ -315,7 +262,6 @@ class _ApprovedTab extends StatelessWidget {
       itemBuilder: (m) => ApprovedStaffTile(
         key: ValueKey(m.id),
         member: m,
-        stats: stats == null ? null : (stats[m.id] ?? WorkerStats.none),
         busy: staff.isBusy(m.id),
         onDeactivate: () => onDeactivate(m),
         onActivate: () => onActivate(m),

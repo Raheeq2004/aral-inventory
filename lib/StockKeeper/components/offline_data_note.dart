@@ -32,7 +32,7 @@ class OfflineDataNote extends StatelessWidget {
         if (online) return const SizedBox.shrink(); // online → nothing
 
         final text = catalog.isReady
-            ? 'Offline · using data saved ${savedAtText(catalog.savedAt)}'
+            ? 'Offline · using item data from ${savedAtText(catalog.savedAt)}'
             : 'Offline · no data saved on this phone yet. '
                   'Connect once to download it.';
 

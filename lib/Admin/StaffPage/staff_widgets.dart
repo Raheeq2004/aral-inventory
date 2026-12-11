@@ -1,5 +1,4 @@
 import 'package:aral_project/Admin/Models/staff_member.dart';
-import 'package:aral_project/Admin/Models/worker_stats.dart';
 import 'package:aral_project/SharedComponents/status_chip.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
@@ -295,16 +294,12 @@ class ApprovedStaffTile extends StatelessWidget {
   const ApprovedStaffTile({
     super.key,
     required this.member,
-    required this.stats,
     required this.busy,
     required this.onDeactivate,
     required this.onActivate,
   });
 
   final StaffMember member;
-
-  /// What this worker has done so far. `null` = transactions still loading.
-  final WorkerStats? stats;
   final bool busy;
   final VoidCallback onDeactivate;
   final VoidCallback onActivate;
@@ -312,13 +307,12 @@ class ApprovedStaffTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final inactive = member.status == StaffStatus.inactive;
-    final stats = this.stats;
-    final lastActivity = stats?.lastActivity;
 
     // `decidedAt` = the day the admin last approved / activated (or, for a
     // deactivated worker, deactivated) this account.
     final decided = member.decidedAt;
-    final decidedText = decided == null ? '—' : _shortDay(decided);
+    final word = inactive ? 'Deactivated' : 'Approved';
+    final dateLine = decided == null ? word : '$word ${_shortDay(decided)}';
 
     return Card(
       margin: EdgeInsets.zero,
@@ -350,50 +344,23 @@ class ApprovedStaffTile extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: AppTheme.spaceMd),
-            // the details: three cells in one soft box
-            Padding(
-              padding: const EdgeInsets.only(right: AppTheme.spaceMd),
-              child: Container(
-                padding: const EdgeInsets.all(AppTheme.spaceMd),
-                decoration: BoxDecoration(
-                  color: AppTheme.backgroundColor,
-                  borderRadius: AppTheme.borderRadiusSm,
-                  border: Border.all(color: AppTheme.borderColor),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: _StatBlock(
-                        label: 'Transactions',
-                        value: stats == null ? '…' : '${stats.total}',
-                        // IN / OUT are plain words (no colours)
-                        detail: stats == null || stats.total == 0
-                            ? null
-                            : '${stats.inCount} IN · ${stats.outCount} OUT',
-                      ),
-                    ),
-                    const _StatDivider(),
-                    Expanded(
-                      child: _StatBlock(
-                        label: inactive ? 'Deactivated' : 'Approved',
-                        value: decidedText,
-                      ),
-                    ),
-                    const _StatDivider(),
-                    Expanded(
-                      child: _StatBlock(
-                        label: 'Last active',
-                        value: stats == null
-                            ? '…'
-                            : (lastActivity == null
-                                  ? 'No activity'
-                                  : timeAgo(lastActivity)),
-                      ),
-                    ),
-                  ],
-                ),
+            const SizedBox(height: AppTheme.spaceSm),
+            // the date of the decision (approved / deactivated)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    inactive
+                        ? Icons.block_rounded
+                        : Icons.event_available_outlined,
+                    size: AppTheme.iconSm,
+                    color: AppTheme.textColorSecondary,
+                  ),
+                  const SizedBox(width: AppTheme.spaceSm),
+                  Text(dateLine, style: Theme.of(context).textTheme.bodySmall),
+                ],
               ),
             ),
           ],
@@ -401,60 +368,6 @@ class ApprovedStaffTile extends StatelessWidget {
       ),
     );
   }
-}
-
-/// One cell of the details strip: a small label, the value, and an optional
-/// small line under it.
-class _StatBlock extends StatelessWidget {
-  const _StatBlock({required this.label, required this.value, this.detail});
-
-  final String label;
-  final String value;
-
-  /// Optional small line under the value (e.g. "12 IN · 5 OUT").
-  final String? detail;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: text.bodySmall,
-        ),
-        const SizedBox(height: AppTheme.spaceXs),
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: text.labelLarge,
-        ),
-        if (detail != null)
-          Text(
-            detail!,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: text.bodySmall,
-          ),
-      ],
-    );
-  }
-}
-
-class _StatDivider extends StatelessWidget {
-  const _StatDivider();
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: AppTheme.borderThin,
-    height: AppTheme.badgeMd - AppTheme.spaceSm, // 36
-    margin: const EdgeInsets.symmetric(horizontal: AppTheme.spaceSm),
-    color: AppTheme.borderColor,
-  );
 }
 
 // DECLINED tab: the log (newest first) with the date
