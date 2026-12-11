@@ -225,7 +225,7 @@ class _StepItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
 
-    // The three looks of the circle, picked once.
+    // The three looks of the box, picked once.
     final Color fill = isActive
         ? AppTheme.primaryColor
         : isDone
@@ -235,64 +235,93 @@ class _StepItem extends StatelessWidget {
         ? Colors.white
         : AppTheme.textColorSecondary;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+    // AURORA: every step is CENTERED in its own quarter of the row, with its
+    // label centered under it. Before, the box sat at the left edge of its
+    // quarter, so the whole bar looked pushed to the left.
+    //
+    // LayoutBuilder tells us how wide this quarter is, so we can draw the
+    // line from the CENTER of this step to the CENTER of the next one.
+    return LayoutBuilder(
+      builder: (context, box) {
+        final double quarter = box.maxWidth;
+        const double size = AppTheme.iconLg; // the step box (width = height)
+        const double gap = AppTheme.spaceSm; // space between box and line
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Container(
-              width: AppTheme.iconLg,
-              height: AppTheme.iconLg,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: fill,
-                borderRadius: AppTheme.borderRadiusMd, // use borderRadiusSm for the small 24-px ones
-                // a grey ring only for the steps still to come
-                border: (isDone || isActive)
-                    ? null
-                    : Border.all(
-                        color: AppTheme.graphite300,
-                        width: AppTheme.borderMedium,
-                      ),
-              ),
-              child: isDone
-                  ? const Icon(
-                      Icons.check_rounded,
-                      size: AppTheme.iconSm,
-                      color: AppTheme.onSecondaryContainer,
-                    )
-                  : Text(
-                      '$number',
-                      style: text.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: numberColor,
+            SizedBox(
+              width: quarter,
+              height: size,
+              // Stack = put things on top of each other. `Clip.none` lets
+              // the line reach into the next quarter without being cut.
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.center,
+                children: [
+                  // The line to the next step (the last step has none).
+                  // It starts just after this box and stops just before
+                  // the next box: one `quarter` further to the right.
+                  if (!isLast)
+                    Positioned(
+                      left: quarter / 2 + size / 2 + gap,
+                      width: quarter - size - 2 * gap,
+                      top: (size - AppTheme.borderThick) / 2,
+                      height: AppTheme.borderThick,
+                      child: ColoredBox(
+                        color: isDone
+                            ? AppTheme.primaryColor
+                            : AppTheme.borderColor,
                       ),
                     ),
-            ),
-            // The line to the next step (the last step has none).
-            if (!isLast)
-              Expanded(
-                child: Container(
-                  height: AppTheme.borderThick,
-                  margin: const EdgeInsets.symmetric(
-                    horizontal: AppTheme.spaceSm,
+                  // The step box itself.
+                  Container(
+                    width: size,
+                    height: size,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: fill,
+                      borderRadius: AppTheme.borderRadiusMd,
+                      // a grey ring only for the steps still to come
+                      border: (isDone || isActive)
+                          ? null
+                          : Border.all(
+                              color: AppTheme.graphite300,
+                              width: AppTheme.borderMedium,
+                            ),
+                    ),
+                    child: isDone
+                        ? const Icon(
+                            Icons.check_rounded,
+                            size: AppTheme.iconSm,
+                            color: AppTheme.onSecondaryContainer,
+                          )
+                        : Text(
+                            '$number',
+                            style: text.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: numberColor,
+                            ),
+                          ),
                   ),
-                  color: isDone ? AppTheme.primaryColor : AppTheme.borderColor,
-                ),
+                ],
               ),
+            ),
+            const SizedBox(height: AppTheme.spaceXs),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              style: text.bodySmall?.copyWith(
+                fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
+                color: isActive
+                    ? AppTheme.textColorPrimary
+                    : AppTheme.textColorSecondary,
+              ),
+            ),
           ],
-        ),
-        const SizedBox(height: AppTheme.spaceXs),
-        Text(
-          label,
-          style: text.bodySmall?.copyWith(
-            fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
-            color: isActive
-                ? AppTheme.textColorPrimary
-                : AppTheme.textColorSecondary,
-          ),
-        ),
-      ],
+        );
+      },
     );
   }
 }
