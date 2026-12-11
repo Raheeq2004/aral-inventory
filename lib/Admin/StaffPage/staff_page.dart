@@ -1,6 +1,9 @@
 import 'package:aral_project/Admin/Models/staff_member.dart';
+import 'package:aral_project/Admin/Models/transactions_model.dart';
+import 'package:aral_project/Admin/Models/worker_stats.dart';
 import 'package:aral_project/Admin/StaffPage/staff_widgets.dart';
 import 'package:aral_project/Admin/providers/staff_provider.dart';
+import 'package:aral_project/Admin/providers/transactions_repository.dart';
 import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:aral_project/connectivity/connectivity_service.dart';
@@ -17,6 +20,40 @@ class StaffPage extends StatefulWidget {
 class _StaffPageState extends State<StaffPage>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs;
+
+  // The colour of the line under the selected tab = what that tab MEANS:
+  // Pending = yellow · Approved = green · Declined = red (same order as
+  // the tabs).
+  static const List<Color> _tabColors = [
+    AppTheme.warningBorder,
+    AppTheme.successColor,
+    AppTheme.errorColor,
+  ];
+
+  /// The line's colour at a tab position. While the admin swipes, the
+  /// position is BETWEEN two tabs (1.4 = 40% of the way from Approved to
+  /// Declined), so the colour fades from one to the other with the line.
+  Color _lineColor(double position) {
+    final last = _tabColors.length - 1;
+    final from = position.floor().clamp(0, last);
+    final to = position.ceil().clamp(0, last);
+    return Color.lerp(_tabColors[from], _tabColors[to], position - from)!;
+  }
+
+  // Every worker's numbers, counted ONCE and kept until the list of
+  // transactions changes (not on every rebuild of the screen).
+  Map<String, WorkerStats> _stats = const {};
+  int _statsCountedFor = -1; // how many transactions that count was made on
+
+  Map<String, WorkerStats> _statsOf(List<TransactionModel> all) {
+    // A new transaction (or a reversal) always changes the length, so the
+    // length is enough to know the numbers are out of date.
+    if (all.length != _statsCountedFor) {
+      _stats = WorkerStats.byWorker(all);
+      _statsCountedFor = all.length;
+    }
+    return _stats;
+  }
 
   @override
   void initState() {
@@ -156,18 +193,34 @@ class _StaffPageState extends State<StaffPage>
 
   @override
   Widget build(BuildContext context) {
+    // Rebuild this page only when the NUMBER of transactions changes (the
+    // admin screens stay alive behind each other, so watching the whole
+    // list would rebuild it for every change anywhere).
+    context.select<TransactionData, int>((d) => d.transactionDataList.length);
+    final statsLoading = context.select<TransactionData, bool>(
+      (d) => d.isLoading && d.transactionDataList.isEmpty,
+    );
+    final stats = _statsOf(context.read<TransactionData>().transactionDataList);
+
     return Column(
       children: [
-        // the 3 tabs (their look comes from tabBarTheme in theme.dart)
+        // the 3 tabs (their look comes from tabBarTheme in theme.dart; only
+        // the colour of the line changes, with the selected tab)
         Material(
           color: AppTheme.surfaceColor,
-          child: TabBar(
-            controller: _tabs,
-            tabs: const [
-              Tab(child: _PendingTabLabel()),
-              Tab(text: 'Approved'),
-              Tab(text: 'Declined'),
-            ],
+          // `_tabs.animation` moves 0 → 1 → 2 as the tabs change, so the
+          // line's colour is recomputed on every step of the slide.
+          child: AnimatedBuilder(
+            animation: _tabs.animation!,
+            builder: (context, _) => TabBar(
+              controller: _tabs,
+              indicatorColor: _lineColor(_tabs.animation!.value),
+              tabs: const [
+                Tab(child: _PendingTabLabel()),
+                Tab(text: 'Approved'),
+                Tab(text: 'Declined'),
+              ],
+            ),
           ),
         ),
 
@@ -177,7 +230,12 @@ class _StaffPageState extends State<StaffPage>
             controller: _tabs,
             children: [
               _PendingTab(onApprove: _approve, onDecline: _decline),
-              _ApprovedTab(onDeactivate: _deactivate, onActivate: _activate),
+              _ApprovedTab(
+                stats: stats,
+                statsLoading: statsLoading,
+                onDeactivate: _deactivate,
+                onActivate: _activate,
+              ),
               _DeclinedTab(onActivate: _activate),
             ],
           ),
@@ -244,8 +302,15 @@ class _PendingTab extends StatelessWidget {
 }
 
 class _ApprovedTab extends StatelessWidget {
-  const _ApprovedTab({required this.onDeactivate, required this.onActivate});
+  const _ApprovedTab({
+    required this.stats,
+    required this.statsLoading,
+    required this.onDeactivate,
+    required this.onActivate,
+  });
 
+  final Map<String, WorkerStats> stats;
+  final bool statsLoading;
   final void Function(StaffMember) onDeactivate;
   final void Function(StaffMember) onActivate;
 
@@ -262,6 +327,8 @@ class _ApprovedTab extends StatelessWidget {
       itemBuilder: (m) => ApprovedStaffTile(
         key: ValueKey(m.id),
         member: m,
+        stats: stats[m.id] ?? WorkerStats.none,
+        statsLoading: statsLoading,
         busy: staff.isBusy(m.id),
         onDeactivate: () => onDeactivate(m),
         onActivate: () => onActivate(m),
