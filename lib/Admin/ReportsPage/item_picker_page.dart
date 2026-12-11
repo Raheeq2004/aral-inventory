@@ -446,10 +446,21 @@ class _ItemPickerPageState extends State<ItemPickerPage> {
         ),
         child: Row(
           children: [
-            Icon(
-              isSelected ? Icons.check_circle : Icons.circle_outlined,
-              size: AppTheme.iconLg,
-              color: isSelected ? AppTheme.primaryColor : AppTheme.greyColor,
+              Checkbox(
+              value: isSelected,
+              onChanged: (_) => _toggle(e.row),
+              activeColor: AppTheme.primaryColor,
+              checkColor: AppTheme.surfaceColor,
+              side: WidgetStateBorderSide.resolveWith(
+                (states) => BorderSide(
+                  color: states.contains(WidgetState.selected)
+                      ? AppTheme.primaryColor
+                      : AppTheme.textColorSecondary,
+                  width: AppTheme.borderMedium,
+                ),
+              ),
+              visualDensity: VisualDensity.compact,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
             const SizedBox(width: AppTheme.spaceMd),
             Expanded(child: _highlighted(e)),

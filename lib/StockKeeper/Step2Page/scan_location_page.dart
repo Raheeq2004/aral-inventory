@@ -91,7 +91,7 @@ class _ScanLocationPageState extends State<ScanLocationPage> {
                 // offline → only the copy saved on the phone was searched
                 ? (flow.lastUsedPhoneCopy
                       ? '$clean isn\'t in the data saved on this phone '
-                            '(saved ${savedAtText(flow.phoneCopySavedAt)}). '
+                            '(item data from ${savedAtText(flow.phoneCopySavedAt)}). '
                             'Connect to the internet to check again.'
                       : 'The code $clean isn\'t registered in the system. '
                             'Check the shelf label or ask your admin to add it.')
@@ -147,11 +147,7 @@ class _ScanLocationPageState extends State<ScanLocationPage> {
     if (!mounted) return;
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) =>
-            const WorkerRouting(title: 'Quantity', child: QuantityPage()),
-      ),
-    );
+      workerPageRoute<void>(title: 'Quantity', page: const QuantityPage()),    );
     // Back from Quantity → start the camera again, safely.
     if (mounted) await _resumeCamera();
   }

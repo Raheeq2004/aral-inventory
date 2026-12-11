@@ -1,31 +1,33 @@
 import 'package:aral_project/SharedComponents/status_chip.dart';
 import 'package:aral_project/StockKeeper/models/pending_transaction.dart';
 import 'package:aral_project/StockKeeper/providers/pending_sync_provider.dart';
+import 'package:aral_project/StockKeeper/worker_routing.dart';
 import 'package:aral_project/Theme/theme.dart';
-import 'package:aral_project/connectivity/connectivity_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
-// =====================================================================
-// PENDING SYNC — what is saved on this phone and what reached the server.
-//
-// The page is split by what the keeper must DO:
-//   NEEDS ATTENTION → failed (red outline + a Retry button)
-//   WAITING         → saved on the phone, will be sent by itself
-//   SYNCED · TODAY  → already on the server (history)
-//
-// Colour rules (same as the rest of the app):
-//   yellow = waiting · red outline = failed · green tick = done.
-// No colour is typed by hand here: everything comes from AppTheme.
-// =====================================================================
 
 class PendingSyncPage extends StatefulWidget {
-  // (The logout icon was removed: logout is in the side menu, and the icon
-  // here did nothing.)
-  const PendingSyncPage({super.key, this.onBack});
+ const PendingSyncPage({super.key});
 
-  final VoidCallback? onBack;
+  /// Name of the route, so the drawer can tell it is already on this page.
+  static const String routeName = '/pendingSync';
+
+  /// The page as a route INSIDE the worker shell.
+  static Route<void> route() => workerPageRoute<void>(
+    title: 'Pending sync',
+    name: routeName,
+    page: const PendingSyncPage(),
+  );
+
+  /// Opens the page from the shared drawer (does nothing if it is already
+  /// the page on top).
+  static void open(BuildContext context) {
+    final shell = WorkerRouting.maybeOf(context);
+    if (shell == null || shell.currentRouteName == routeName) return;
+    shell.navigator.push(route());
+  }
 
   @override
   State<PendingSyncPage> createState() => _PendingSyncPageState();
@@ -105,33 +107,77 @@ class _PendingSyncPageState extends State<PendingSyncPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        centerTitle: false,
-        leading: IconButton(
-          tooltip: 'Back',
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: widget.onBack ?? () => Navigator.of(context).maybePop(),
+    // nothing at all (no waiting, failed or synced rows) → a friendly message
+    if (_rows.isEmpty) return const _EmptyState();
+
+    return ListView.builder(
+      padding: const EdgeInsets.all(AppTheme.spaceLg),
+      // +1 → the status card is the first row of the list
+      itemCount: _rows.length + 1,
+      itemBuilder: (context, i) {
+        if (i == 0) return const _StatusCard();
+        final row = _rows[i - 1];
+        if (row is String) {
+          return _SectionTitle(row, first: i == 1);
+        }
+        final t = row as PendingTransaction;
+        return _TransactionCard(t: t, onRetry: () => _provider.retry(t.id));
+      },
+    );
+  }
+}
+
+/// Shown when the list is completely empty: a warm "all caught up" instead
+/// of a lonely status card above a blank screen.
+class _EmptyState extends StatelessWidget {
+  const _EmptyState();
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme text = Theme.of(context).textTheme;
+    final bool online = context.select<PendingSyncProvider, bool>(
+      (p) => p.isOnline,
+    );
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppTheme.space2xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // the same green50 icon tile as the status card, just bigger
+            Container(
+              width: AppTheme.badgeLg + AppTheme.space2xl, // 96
+              height: AppTheme.badgeLg + AppTheme.space2xl,
+              decoration: const BoxDecoration(
+                color: AppTheme.secondaryContainer,
+                borderRadius: AppTheme.borderRadiusLg,
+              ),
+              child: const Icon(
+                Icons.cloud_done_outlined,
+                size: AppTheme.iconLg * 2,
+                color: AppTheme.primaryColor,
+              ),
+            ),
+            const SizedBox(height: AppTheme.spaceXl),
+            Text(
+              "You're all caught up!",
+              textAlign: TextAlign.center,
+              style: text.titleLarge,
+            ),
+            const SizedBox(height: AppTheme.spaceSm),
+            Text(
+              online
+                  ? 'Nothing is waiting to sync. Everything you save goes '
+                        'straight to the server.'
+                  : 'Nothing is waiting to sync. You are offline, so what '
+                        'you save will wait here and be sent when you are '
+                        'back online.',
+              textAlign: TextAlign.center,
+              style: text.bodyMedium?.copyWith(height: 1.45),
+            ),
+          ],
         ),
-        title: const Text('Pending sync'),
-        actions: const [
-          ConnectivityBadge(),
-          SizedBox(width: AppTheme.spaceMd),
-        ],
-      ),
-      body: ListView.builder(
-        padding: const EdgeInsets.all(AppTheme.spaceLg),
-        // +1 → the status card is the first row of the list
-        itemCount: _rows.length + 1,
-        itemBuilder: (context, i) {
-          if (i == 0) return const _StatusCard();
-          final row = _rows[i - 1];
-          if (row is String) {
-            return _SectionTitle(row, first: i == 1);
-          }
-          final t = row as PendingTransaction;
-          return _TransactionCard(t: t, onRetry: () => _provider.retry(t.id));
-        },
       ),
     );
   }
@@ -308,7 +354,7 @@ class _TransactionCard extends StatelessWidget {
   final PendingTransaction t;
   final VoidCallback onRetry;
 
-  static final DateFormat _time = DateFormat('HH:mm');
+  static final DateFormat _time = DateFormat('h:mm a');
 
   @override
   Widget build(BuildContext context) {

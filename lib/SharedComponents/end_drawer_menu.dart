@@ -55,9 +55,8 @@ class EndDrawerMenu extends StatelessWidget {
   }
 
   void _openPendingSync(BuildContext context) {
-    final navigator = Navigator.of(context);
-    navigator.pop(); // close the drawer first
-    navigator.push(MaterialPageRoute(builder: (_) => const PendingSyncPage()));
+    Navigator.of(context).pop(); // close the drawer first
+    PendingSyncPage.open(context);
   }
 
   void _openChangePassword(BuildContext context, StaffAuthService auth) {

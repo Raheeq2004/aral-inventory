@@ -631,9 +631,6 @@ class _AuthFieldState extends State<AuthField> {
           style: text.bodyMedium?.copyWith(color: AppTheme.textColorPrimary),
           decoration: InputDecoration(
             hintText: widget.hint,
-            hintStyle: text.bodyMedium?.copyWith(
-              color: AppTheme.textColorSecondary.withValues(alpha: 0.75),
-            ),
             errorStyle: text.bodySmall?.copyWith(color: AppTheme.errorColor),
             suffixIcon: widget.isPassword
                 ? IconButton(

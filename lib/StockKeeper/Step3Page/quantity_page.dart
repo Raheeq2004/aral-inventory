@@ -207,9 +207,7 @@ class _QuantityPageState extends State<QuantityPage> {
     flow.reset();
     navigator.popUntil((route) => route.isFirst);
     if (action == SavedAction.viewPending) {
-      navigator.push(
-        MaterialPageRoute(builder: (_) => const PendingSyncPage()),
-      );
+      navigator.push(PendingSyncPage.route());
     }
   }
 
