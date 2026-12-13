@@ -42,7 +42,7 @@ void main() {
         tx('IN', 71, DateTime(2026, 12, 6, 10, 15)),
         tx('OUT', 20, DateTime(2026, 12, 6, 14, 5)),
         // OUT 150 that was reversed, and the IN 150 that reversed it:
-        tx('OUT', 150, DateTime(2026, 12, 6, 9, 0), reversed: true),
+        tx('OUT', 150, DateTime(2026, 12, 6, 9), reversed: true),
         tx('IN', 150, DateTime(2026, 12, 6, 9, 30), reversalOf: 'abc'),
       ];
 
@@ -69,7 +69,7 @@ void main() {
     });
 
     test('yesterday is not counted', () {
-      final list = [tx('IN', 99, DateTime(2026, 12, 5, 11, 0))];
+      final list = [tx('IN', 99, DateTime(2026, 12, 5, 11))];
       final s = DashSummary.build(list, DashPeriod.today, now: kNow);
       expect(s.isEmpty, true);
       expect(s.highlight, 5); // nothing has data → the last bar
@@ -79,10 +79,10 @@ void main() {
   group('Week', () {
     test('7 bars, oldest left, today right, 7 days ago excluded', () {
       final list = [
-        tx('IN', 10, DateTime(2026, 12, 6, 8, 0)), //  today      → last bar
-        tx('OUT', 5, DateTime(2026, 11, 30, 15, 0)), // 6 days ago → first bar
-        tx('IN', 99, DateTime(2026, 11, 29, 15, 0)), // 7 days ago → excluded
-        tx('IN', 42, DateTime(2026, 12, 7, 9, 0)), //   tomorrow   → excluded
+        tx('IN', 10, DateTime(2026, 12, 6, 8)), //  today      → last bar
+        tx('OUT', 5, DateTime(2026, 11, 30, 15)), // 6 days ago → first bar
+        tx('IN', 99, DateTime(2026, 11, 29, 15)), // 7 days ago → excluded
+        tx('IN', 42, DateTime(2026, 12, 7, 9)), //   tomorrow   → excluded
       ];
       final s = DashSummary.build(list, DashPeriod.week, now: kNow);
 
@@ -101,10 +101,10 @@ void main() {
   group('Month', () {
     test('4 weeks of 7 days, 28 days ago excluded', () {
       final list = [
-        tx('OUT', 3, DateTime(2026, 12, 6, 9, 0)), //  day 0  → "This wk"
-        tx('IN', 7, DateTime(2026, 11, 9, 9, 0)), //   day 27 → "3 wk ago"
-        tx('IN', 50, DateTime(2026, 11, 8, 9, 0)), //  day 28 → excluded
-        tx('IN', 11, DateTime(2026, 11, 29, 9, 0)), // day 7  → "Last wk"
+        tx('OUT', 3, DateTime(2026, 12, 6, 9)), //  day 0  → "This wk"
+        tx('IN', 7, DateTime(2026, 11, 9, 9)), //   day 27 → "3 wk ago"
+        tx('IN', 50, DateTime(2026, 11, 8, 9)), //  day 28 → excluded
+        tx('IN', 11, DateTime(2026, 11, 29, 9)), // day 7  → "Last wk"
       ];
       final s = DashSummary.build(list, DashPeriod.month, now: kNow);
 
@@ -120,7 +120,7 @@ void main() {
   group('newestTransactions', () {
     test('returns the newest N, newest first', () {
       final list = [
-        tx('IN', 1, DateTime(2026, 12, 1)),
+        tx('IN', 1, DateTime(2026, 12)),
         tx('IN', 2, DateTime(2026, 12, 5)),
         tx('IN', 3, DateTime(2026, 12, 3)),
         tx('IN', 4, DateTime(2026, 12, 6)),
@@ -132,7 +132,7 @@ void main() {
 
     test('works with fewer items than N and with an empty list', () {
       expect(newestTransactions([], 3), isEmpty);
-      final one = [tx('IN', 1, DateTime(2026, 12, 1))];
+      final one = [tx('IN', 1, DateTime(2026, 12))];
       expect(newestTransactions(one, 3).length, 1);
     });
   });

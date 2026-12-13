@@ -21,6 +21,7 @@
 // =====================================================================
 
 import 'package:aral_project/Admin/Models/transactions_model.dart';
+import 'package:aral_project/SharedComponents/formatters.dart';
 
 /// The three choices of the Today / Week / Month switch.
 /// `enum` = a fixed list of allowed values: nobody can pass a wrong period.
@@ -85,14 +86,8 @@ class DashSummary {
   /// True when nothing moved in this period (the page shows a quiet line).
   bool get isEmpty => inTotal == 0 && outTotal == 0;
 
-  // ---- fixed texts (kept here so this file needs no `intl`) -----------
-  static const List<String> _weekdays = [
-    'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', //
-  ];
-  static const List<String> _months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
+  // ---- fixed texts --------------------------------------------------
+  // Day and month names: weekdayShort / monthShort (formatters.dart).
 
   /// Today view: six bars of two hours, labelled by their start hour.
   /// Scans before 10:00 land in the first bar ("8") and scans from 18:00 on
@@ -126,19 +121,15 @@ class DashSummary {
     switch (period) {
       case DashPeriod.today:
         labels = _hourLabels;
-        range =
-            'Today · ${_weekdays[today.weekday - 1]} ${today.day} '
-            '${_months[today.month - 1]}';
+        range = 'Today · ${weekdayShort(today.weekday)} ${fmtDayMonth(today)}';
       case DashPeriod.week:
         // Oldest day on the left, today on the right.
         labels = [
           for (int i = 6; i >= 0; i--)
-            _weekdays[today.subtract(Duration(days: i)).weekday - 1],
+            weekdayShort(today.subtract(Duration(days: i)).weekday),
         ];
         final DateTime first = today.subtract(const Duration(days: 6));
-        range =
-            'Last 7 days · ${first.day} ${_months[first.month - 1]} to '
-            '${today.day} ${_months[today.month - 1]}';
+        range = 'Last 7 days · ${fmtDayMonth(first)} to ${fmtDayMonth(today)}';
       case DashPeriod.month:
         labels = _monthLabels;
         range = 'Last 4 weeks';
@@ -167,8 +158,7 @@ class DashSummary {
                     .clamp(0, labels.length - 1)
                     .toInt()
               : null,
-        DashPeriod.week =>
-          (daysAgo >= 0 && daysAgo <= 6) ? 6 - daysAgo : null,
+        DashPeriod.week => (daysAgo >= 0 && daysAgo <= 6) ? 6 - daysAgo : null,
         // `~/` = whole-number division: days 0-6 → this wk, 7-13 → last wk...
         DashPeriod.month =>
           (daysAgo >= 0 && daysAgo <= 27) ? 3 - (daysAgo ~/ 7) : null,

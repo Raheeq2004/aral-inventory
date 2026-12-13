@@ -96,10 +96,7 @@ class SummaryInfoPanel extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppTheme.surfaceColor,
         borderRadius: AppTheme.borderRadiusMd,
-        border: Border.all(
-          color: AppTheme.borderColor,
-          width: AppTheme.borderThin,
-        ),
+        border: Border.all(color: AppTheme.borderColor),
       ),
       child: Column(
         children: [

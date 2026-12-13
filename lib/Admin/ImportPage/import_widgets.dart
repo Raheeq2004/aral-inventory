@@ -1,5 +1,6 @@
 import 'package:aral_project/Admin/ImportPage/import_checker.dart';
 import 'package:aral_project/Admin/ImportPage/import_provider.dart';
+import 'package:aral_project/SharedComponents/app_chip.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
 
@@ -34,10 +35,7 @@ class ImportCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppTheme.surfaceColor,
         borderRadius: AppTheme.borderRadiusMd,
-        border: Border.all(
-          color: AppTheme.borderColor,
-          width: AppTheme.borderThin,
-        ),
+        border: Border.all(color: AppTheme.borderColor),
       ),
       child: child,
     );
@@ -88,28 +86,14 @@ class ImportStatusChip extends StatelessWidget {
       ),
     };
 
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppTheme.spaceSm,
-        vertical: AppTheme.spaceXs,
-      ),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceColor,
-        borderRadius: AppTheme.borderRadiusSm,
-        border: Border.all(color: border, width: AppTheme.borderMedium),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min, // only as wide as icon + word
-        children: [
-          Icon(icon, size: AppTheme.iconSm, color: iconColor),
-          const SizedBox(width: AppTheme.spaceXs),
-          Text(
-            word,
-            style: Theme.of(context).textTheme.labelLarge
-                ?.copyWith(color: AppTheme.textColorPrimary),
-          ),
-        ],
-      ),
+    // Same pill as the Staff / Transactions StatusChip (fix 3.10),
+    // `compact` = a little narrower for the table rows.
+    return AppChip(
+      label: word,
+      icon: icon,
+      outline: border,
+      iconColor: iconColor,
+      compact: true,
     );
   }
 }
@@ -248,7 +232,6 @@ class _StepItem extends StatelessWidget {
         const double gap = AppTheme.spaceSm; // space between box and line
 
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             SizedBox(
               width: quarter,

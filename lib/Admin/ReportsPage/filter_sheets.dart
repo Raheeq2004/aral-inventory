@@ -1,6 +1,7 @@
 import 'package:aral_project/Admin/ReportsPage/location_tree.dart';
 import 'package:aral_project/Admin/ReportsPage/report_filters.dart';
 import 'package:aral_project/Admin/ReportsPage/report_widgets.dart';
+import 'package:aral_project/SharedComponents/formatters.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -240,9 +241,9 @@ class _FieldButton extends StatelessWidget {
     return Material(
       color: enabled ? AppTheme.surfaceColor : AppTheme.backgroundColor,
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
+      shape: const RoundedRectangleBorder(
         borderRadius: AppTheme.borderRadiusMd,
-        side: const BorderSide(color: AppTheme.borderColor),
+        side: BorderSide(color: AppTheme.borderColor),
       ),
       child: InkWell(
         onTap: enabled ? onTap : null,
@@ -348,7 +349,7 @@ class _PeriodSheetState extends State<_PeriodSheet> {
     super.initState();
     final range = widget.filters.customRange;
     final now = DateTime.now();
-    _from = range?.start ?? DateTime(now.year, now.month, 1);
+    _from = range?.start ?? DateTime(now.year, now.month);
     _to = range?.end ?? _today;
     if (_to.isAfter(_today)) _to = _today;
     if (_from.isAfter(_to)) _from = _to;
@@ -463,9 +464,7 @@ class _DateField extends StatelessWidget {
       children: [
         _Label(label),
         _FieldButton(
-          text:
-              '${date.day.toString().padLeft(2, '0')} '
-              '${_months[date.month - 1]} ${date.year}',
+          text: fmtDate(date),
           filled: true,
           enabled: true,
           onTap: onTap,
@@ -473,21 +472,6 @@ class _DateField extends StatelessWidget {
       ],
     );
   }
-
-  static const _months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
 }
 
 // =====================================================================

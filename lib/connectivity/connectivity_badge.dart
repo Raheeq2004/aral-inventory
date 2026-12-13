@@ -1,62 +1,31 @@
-import 'dart:async';
-
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
 
 import 'connectivity_service.dart';
 
-class ConnectivityBadge extends StatefulWidget {
+/// The Online / Offline badge in the app bars.
+///
+/// Fix 3.9: no own copy of the state and no own subscription any more.
+/// It just watches the ONE value ConnectivityService already keeps
+/// (`isOnline`, started once in main.dart) and redraws when it changes.
+class ConnectivityBadge extends StatelessWidget {
   const ConnectivityBadge({super.key});
 
   @override
-  State<ConnectivityBadge> createState() => _ConnectivityBadgeState();
-}
-
-class _ConnectivityBadgeState extends State<ConnectivityBadge> {
-  final ConnectivityService _connectivityService = ConnectivityService.instance;
-  bool _isOnline = true;
-  StreamSubscription<bool>? _connectivitySubscription;
-
-  @override
-  void initState() {
-    super.initState();
-    _isOnline = _connectivityService.isOnline.value;
-    unawaited(_initConnection());
-
-    _connectivitySubscription = _connectivityService.onConnectivityChanged
-        .listen((bool isOnline) {
-          if (mounted) {
-            setState(() {
-              _isOnline = isOnline;
-            });
-          }
-        });
-  }
-
-  Future<void> _initConnection() async {
-    final bool initialStatus = await _connectivityService
-        .checkInitialConnection();
-    if (mounted) {
-      setState(() {
-        _isOnline = initialStatus;
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _connectivitySubscription?.cancel();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
+    // ValueListenableBuilder = rebuilds only this badge when isOnline changes.
+    return ValueListenableBuilder<bool>(
+      valueListenable: ConnectivityService.instance.isOnline,
+      builder: (context, online, _) => _buildBadge(context, online),
+    );
+  }
+
+  Widget _buildBadge(BuildContext context, bool online) {
     // The same badge for both states, only the colour, icon and word change:
     //   Online  → GREEN outline + soft green fill + cloud-done icon
     //   Offline → RED outline   + soft red fill   + cloud-off icon
     // Same border width, same padding (as StatusChip) → it keeps its size.
     // (Colour is never the only clue: the word and the icon change too.)
-    final bool online = _isOnline;
     final Color ink = online ? AppTheme.successColor : AppTheme.errorColor;
     final Color fill = online
         ? AppTheme.successContainer

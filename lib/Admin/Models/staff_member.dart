@@ -1,9 +1,32 @@
-
 ///   pending  → just signed up, waiting for the admin
 ///   approved → active stock keeper, can log in
 ///   inactive → was approved, then deactivated by the admin, can't log in
 ///   declined → the admin said no to the request, can't log in
-enum StaffStatus { pending, approved, inactive, declined }
+///
+/// Fix 3.5: this is the ONE status enum for the whole app (the login code
+/// used to have its own copy with only 3 values, so "inactive" was read as
+/// "pending").
+enum StaffStatus {
+  pending,
+  approved,
+  inactive,
+  declined;
+
+  /// Reads the text saved in Firebase ('approved', 'inactive'…).
+  /// The old word 'rejected' counts as declined.
+  /// Returns null for an unknown or missing value.
+  static StaffStatus? tryParse(Object? raw) {
+    final text = '${raw ?? ''}'.trim().toLowerCase();
+    if (text == 'rejected') return declined;
+    for (final s in values) {
+      if (s.name == text) return s;
+    }
+    return null;
+  }
+
+  /// Only approved people may open the app.
+  bool get canLogIn => this == approved;
+}
 
 /// One stock keeper's account, as the admin sees it on the Staff page.
 class StaffMember {

@@ -67,9 +67,9 @@ class ReportPreview extends StatelessWidget {
     return Material(
       color: AppTheme.surfaceColor,
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
+      shape: const RoundedRectangleBorder(
         borderRadius: AppTheme.borderRadiusMd,
-        side: const BorderSide(color: AppTheme.borderColor),
+        side: BorderSide(color: AppTheme.borderColor),
       ),
       child: Padding(
         padding: const EdgeInsets.all(AppTheme.spaceMd),

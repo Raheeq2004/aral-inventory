@@ -19,8 +19,8 @@ void main() {
   test('reads text, whole numbers and decimals', () {
     final bytes = _makeXlsx([
       [TextCellValue('Item Code'), TextCellValue('Length')],
-      [TextCellValue('2MFMF-BT140'), DoubleCellValue(6.5)],
-      [TextCellValue('A1'), IntCellValue(6)],
+      [TextCellValue('2MFMF-BT140'), const DoubleCellValue(6.5)],
+      [TextCellValue('A1'), const IntCellValue(6)],
     ]);
     final rows = ExcelSheetReader.read(bytes);
     expect(rows[0], ['Item Code', 'Length']);
@@ -38,13 +38,11 @@ void main() {
   test('Excel file → reader → checker works end to end', () {
     final bytes = _makeXlsx([
       [TextCellValue('Item Code'), TextCellValue('Length')],
-      [TextCellValue('2mfmf-bt140'), DoubleCellValue(6)],
+      [TextCellValue('2mfmf-bt140'), const DoubleCellValue(6)],
       [TextCellValue('3RAL-SL220'), TextCellValue('')],
     ]);
     final result = ImportChecker.check(ExcelSheetReader.read(bytes), []);
     expect(result.newCount, 1);
     expect(result.errorCount, 1);
   });
-
-
 }

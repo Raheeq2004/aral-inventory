@@ -1,11 +1,24 @@
+import 'package:aral_project/Admin/ReportsPage/report_filters.dart';
 import 'package:flutter/material.dart';
 
-/// Every filter of the Transactions list, in ONE small object.
+/// How the Transactions list is sorted (fix 3.3: an enum, not text, so a
+/// typo can't silently break the sort, and a missing case is a compile
+/// error).
+enum TransactionSort {
+  newest('Newest first'),
+  oldest('Oldest first'),
+  largestQuantity('Largest quantity');
+
+  const TransactionSort(this.label);
+
+  /// The words on the chip.
+  final String label;
+}
+
+/// Every filter of the Transactions list, in ONE small object (fix 3.2).
 ///
-/// Before, the same six values were stored twice (in
-/// TransactionFilterProvider AND in TransactionData) and copied field by
-/// field in three places. Now both keep one `TransactionFilters`, and
-/// "apply" just hands the whole object over.
+/// The date uses the same [ReportPeriod] enum as the Reports page, so both
+/// pages mean exactly the same thing by "Last 7 days" (fix 3.3).
 ///
 /// `@immutable` = a value never changes after it is made; to change one
 /// filter you make a new object with [copyWith].
@@ -23,14 +36,14 @@ class TransactionFilters {
   /// No filters at all.
   static const none = TransactionFilters();
 
-  /// 'Today', 'Yesterday', 'Last 7 days', 'This month', or the label of a
-  /// custom range ("1 Nov - 9 Nov").
-  final String? date;
+  /// today / yesterday / last7Days / thisMonth / custom (then see
+  /// [customRange]).
+  final ReportPeriod? date;
 
-  /// The picked dates when [date] is a custom range.
+  /// The picked dates when [date] is [ReportPeriod.custom].
   final DateTimeRange? customRange;
 
-  /// 'IN • received' or 'OUT • issued'.
+  /// 'IN • received' or 'OUT • issued'. (Becomes the Direction enum in 3.4.)
   final String? movement;
 
   /// 'WH1' or 'WH2'.
@@ -39,8 +52,18 @@ class TransactionFilters {
   /// Item length in metres.
   final double? length;
 
-  /// 'Newest first', 'Oldest first' or 'Largest quantity'.
-  final String? sort;
+  final TransactionSort? sort;
+
+  /// The words for the date chip: "Today", or "3–15 Nov" for a range.
+  String? get dateLabel {
+    final d = date;
+    if (d == null) return null;
+    if (d == ReportPeriod.custom) {
+      final r = customRange;
+      return r == null ? kPeriodLabels[d] : formatRange(r);
+    }
+    return kPeriodLabels[d];
+  }
 
   /// How many filters are on (the number on the filter button).
   int get activeCount =>
@@ -52,16 +75,16 @@ class TransactionFilters {
   ///
   /// Each argument is a small function that RETURNS the new value, so a
   /// filter can also be set back to null:
-  ///   copyWith(sort: () => 'Newest first')   // set
-  ///   copyWith(sort: () => null)             // clear
-  ///   copyWith()                             // keep everything
+  ///   copyWith(sort: () => TransactionSort.newest)   // set
+  ///   copyWith(sort: () => null)               // clear
+  ///   copyWith()                               // keep everything
   TransactionFilters copyWith({
-    String? Function()? date,
+    ReportPeriod? Function()? date,
     DateTimeRange? Function()? customRange,
     String? Function()? movement,
     String? Function()? warehouse,
     double? Function()? length,
-    String? Function()? sort,
+    TransactionSort? Function()? sort,
   }) {
     return TransactionFilters(
       date: date != null ? date() : this.date,

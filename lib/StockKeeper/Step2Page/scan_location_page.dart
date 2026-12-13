@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:aral_project/Admin/Models/item_row.dart';
 import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/StockKeeper/Step3Page/components/summary_info_cards.dart';
@@ -38,10 +40,8 @@ class _ScanLocationPageState extends State<ScanLocationPage> {
 
   /// Creates a camera controller with OUR settings. `static` → it doesn't
   /// need the page object, so it can be used in the field above.
-  static MobileScannerController _newCamera() => MobileScannerController(
-    formats: const [BarcodeFormat.qrCode],
-    detectionSpeed: DetectionSpeed.normal,
-  );
+  static MobileScannerController _newCamera() =>
+      MobileScannerController(formats: const [BarcodeFormat.qrCode]);
 
   String? _lastCode;
   DateTime _lastAt = DateTime.fromMillisecondsSinceEpoch(0);
@@ -61,7 +61,7 @@ class _ScanLocationPageState extends State<ScanLocationPage> {
     _lastCode = code;
     _lastAt = now;
 
-    HapticFeedback.selectionClick();
+    unawaited(HapticFeedback.selectionClick());
     await _lookup(code);
   }
 
@@ -78,11 +78,11 @@ class _ScanLocationPageState extends State<ScanLocationPage> {
 
       switch (status) {
         case LocationStatus.found:
-          HapticFeedback.mediumImpact();
+          unawaited(HapticFeedback.mediumImpact());
           await _goToStep3();
 
         case LocationStatus.notFound:
-          HapticFeedback.heavyImpact();
+          unawaited(HapticFeedback.heavyImpact());
           final clean = code.trim().toUpperCase();
           final action = await showNotFoundDialog(
             context,
@@ -147,7 +147,8 @@ class _ScanLocationPageState extends State<ScanLocationPage> {
     if (!mounted) return;
     await Navigator.push(
       context,
-      workerPageRoute<void>(title: 'Quantity', page: const QuantityPage()),    );
+      workerPageRoute<void>(title: 'Quantity', page: const QuantityPage()),
+    );
     // Back from Quantity → start the camera again, safely.
     if (mounted) await _resumeCamera();
   }

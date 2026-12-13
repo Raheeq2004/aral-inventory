@@ -1,9 +1,12 @@
+import 'package:aral_project/Admin/Models/staff_member.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
-enum StaffAccountStatus { pending, approved, rejected }
+// Fix 3.5: one StaffStatus for the whole app (in staff_member.dart).
+// Exported here so the login files get it with this import.
+export 'package:aral_project/Admin/Models/staff_member.dart' show StaffStatus;
 
 enum StaffRole { admin, storekeeper }
 
@@ -18,7 +21,7 @@ class StaffProfile {
   final String uid;
   final String email;
   final StaffRole role;
-  final StaffAccountStatus status;
+  final StaffStatus status;
 }
 
 class StaffSessionResult {
@@ -30,7 +33,7 @@ class StaffSessionResult {
     this.isNewUser = false,
   });
 
-  final StaffAccountStatus status;
+  final StaffStatus status;
   final String email;
   final StaffRole role;
   final User? user;
@@ -75,14 +78,9 @@ class StaffAuthService {
     return StaffRole.storekeeper;
   }
 
-  static StaffAccountStatus parseStatus(Object? rawStatus) {
-    final value = (rawStatus ?? '').toString().trim().toLowerCase();
-    return switch (value) {
-      'approved' => StaffAccountStatus.approved,
-      'rejected' || 'declined' => StaffAccountStatus.rejected,
-      _ => StaffAccountStatus.pending,
-    };
-  }
+  /// Missing or unknown → pending (can't log in), same as before.
+  static StaffStatus parseStatus(Object? rawStatus) =>
+      StaffStatus.tryParse(rawStatus) ?? StaffStatus.pending;
 
   Future<void> _ensureGoogleInitialized() {
     _googleInitFuture ??= _googleSignIn.initialize();
@@ -127,7 +125,7 @@ class StaffAuthService {
       'middleName': middleName,
       'lastName': lastName,
       'role': 'storekeeper',
-      'status': 'pending',
+      'status': StaffStatus.pending.name,
       'createdAt': nowIso,
     });
 
@@ -136,7 +134,7 @@ class StaffAuthService {
         uid: user.uid,
         email: email,
         role: StaffRole.storekeeper,
-        status: StaffAccountStatus.pending,
+        status: StaffStatus.pending,
       ),
       created: true,
     );
@@ -148,7 +146,6 @@ class StaffAuthService {
     required String lastName,
     required String email,
     required String password,
-    StaffRole role = StaffRole.storekeeper,
   }) => _runAuthFlow(
     () => _registerPendingAccount(
       firstName: firstName,
@@ -156,7 +153,6 @@ class StaffAuthService {
       lastName: lastName,
       email: email,
       password: password,
-      role: role,
     ),
   );
 
@@ -166,7 +162,6 @@ class StaffAuthService {
     required String lastName,
     required String email,
     required String password,
-    StaffRole role = StaffRole.storekeeper,
   }) async {
     final cleanEmail = email.trim().toLowerCase();
     final cred = await _auth.createUserWithEmailAndPassword(
@@ -193,7 +188,6 @@ class StaffAuthService {
       await user.updateDisplayName(fullName);
     }
 
-    final roleValue = role == StaffRole.admin ? 'admin' : 'storekeeper';
     final nowIso = DateTime.now().toUtc().toIso8601String();
 
     await _db.ref('users/$uid').set({
@@ -202,8 +196,10 @@ class StaffAuthService {
       'firstName': firstName.trim(),
       'middleName': middleName.trim(),
       'lastName': lastName.trim(),
-      'role': roleValue,
-      'status': 'pending',
+      // Fix 4.4: sign-up ALWAYS makes a stock keeper. Admins are only
+      // made by hand in the Firebase console (the rules block it too).
+      'role': 'storekeeper',
+      'status': StaffStatus.pending.name,
       'createdAt': nowIso,
     });
 
@@ -237,19 +233,18 @@ class StaffAuthService {
     final profile = ensured.profile;
     final resolvedEmail = profile.email.isNotEmpty ? profile.email : cleanEmail;
 
-    if (profile.status != StaffAccountStatus.approved) {
+    if (!profile.status.canLogIn) {
       await _auth.signOut();
       return StaffSessionResult(
         status: profile.status,
         role: profile.role,
         email: resolvedEmail,
-        user: null,
         isNewUser: ensured.created,
       );
     }
 
     return StaffSessionResult(
-      status: StaffAccountStatus.approved,
+      status: StaffStatus.approved,
       role: profile.role,
       email: resolvedEmail,
       user: user,
@@ -326,7 +321,7 @@ class StaffAuthService {
         ? profile.email
         : fallbackEmail;
 
-    if (profile.status != StaffAccountStatus.approved) {
+    if (!profile.status.canLogIn) {
       await _auth.signOut();
       if (!kIsWeb) {
         await _googleSignIn.signOut();
@@ -335,13 +330,12 @@ class StaffAuthService {
         status: profile.status,
         role: profile.role,
         email: resolvedEmail,
-        user: null,
         isNewUser: ensured.created,
       );
     }
 
     return StaffSessionResult(
-      status: StaffAccountStatus.approved,
+      status: StaffStatus.approved,
       role: profile.role,
       email: resolvedEmail,
       user: user,

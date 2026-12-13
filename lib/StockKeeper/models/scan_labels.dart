@@ -1,5 +1,5 @@
 import 'package:aral_project/Admin/Models/item_row.dart';
-import 'package:intl/intl.dart';
+import 'package:aral_project/SharedComponents/formatters.dart';
 
 // Small text helpers used by Steps 1, 2 AND 3, so the product and the
 // location are written the SAME way on every page.
@@ -46,7 +46,7 @@ String locationTitle(String code) {
 String savedAtText(DateTime? t) {
   if (t == null) return 'never';
   final now = DateTime.now();
-  final time = DateFormat('h:mm a').format(t);
+  final time = fmtClock12(t);
   // "same day" check: compare year, month and day.
   bool sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
@@ -54,5 +54,5 @@ String savedAtText(DateTime? t) {
   if (sameDay(t, now.subtract(const Duration(days: 1)))) {
     return 'yesterday, $time';
   }
-  return '${DateFormat('d MMM').format(t)}, $time';
+  return '${fmtDayMonth(t)}, $time';
 }

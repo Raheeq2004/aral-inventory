@@ -518,7 +518,7 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
                   Container(
                     width: AppTheme.badgeMd,
                     height: AppTheme.badgeMd,
-                    decoration: BoxDecoration(
+                    decoration: const BoxDecoration(
                       color: AppTheme.primaryContainer,
                       borderRadius: AppTheme.borderRadiusMd,
                     ),

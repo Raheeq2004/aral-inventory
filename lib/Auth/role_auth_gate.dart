@@ -8,19 +8,22 @@ class RoleAuthGate extends StatefulWidget {
     super.key,
     required this.adminHome,
     required this.storekeeperHome,
-    this.authService,
+    required this.authService,
   });
 
   final Widget adminHome;
   final Widget storekeeperHome;
-  final StaffAuthService? authService;
+
+  /// The ONE auth service from main.dart (fix 4.3: required, so the gate
+  /// can never quietly make a second, separate one).
+  final StaffAuthService authService;
 
   @override
   State<RoleAuthGate> createState() => _RoleAuthGateState();
 }
 
 class _RoleAuthGateState extends State<RoleAuthGate> {
-  late final StaffAuthService _auth = widget.authService ?? StaffAuthService();
+  late final StaffAuthService _auth = widget.authService;
 
   // Must be created once. `authStateChanges` returns a NEW stream on every
   // call; passing it straight into StreamBuilder would re-subscribe on every
@@ -85,8 +88,7 @@ class _RoleAuthGateState extends State<RoleAuthGate> {
                 }
 
                 final profile = profileSnapshot.data;
-                if (profile == null ||
-                    profile.status != StaffAccountStatus.approved) {
+                if (profile == null || !profile.status.canLogIn) {
                   WidgetsBinding.instance.addPostFrameCallback((_) {
                     if (mounted) {
                       _resetCachedProfile();

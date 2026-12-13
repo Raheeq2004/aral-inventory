@@ -1,0 +1,42 @@
+{
+  "rules": {
+    "users": {
+      ".read": "auth != null && root.child('users/' + auth.uid + '/role').val() === 'admin'",
+      ".indexOn": ["role", "email"],
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && (root.child('users/' + auth.uid + '/role').val() === 'admin' || (auth.uid === $uid && !data.exists() && newData.child('status').val() === 'pending' && newData.child('role').val() === 'storekeeper'))"
+      }
+    },
+    "items": {
+      ".read": "auth != null && root.child('users/' + auth.uid + '/status').val() === 'approved'",
+      ".write": "auth != null && root.child('users/' + auth.uid + '/role').val() === 'admin'",
+      ".indexOn": ["Item Code", "id"],
+      "$key": {
+        "Stock": {
+          ".write": "auth != null && root.child('users/' + auth.uid + '/status').val() === 'approved'"
+        },
+        "Total Weight": {
+          ".write": "auth != null && root.child('users/' + auth.uid + '/status').val() === 'approved'"
+        }
+      }
+    },
+    "locations": {
+      ".read": "auth != null && root.child('users/' + auth.uid + '/status').val() === 'approved'",
+      ".write": "auth != null && root.child('users/' + auth.uid + '/role').val() === 'admin'",
+      ".indexOn": ["Location Code"]
+    },
+    "transactions": {
+      ".read": "auth != null && root.child('users/' + auth.uid + '/role').val() === 'admin'",
+      ".write": "auth != null && root.child('users/' + auth.uid + '/status').val() === 'approved'"
+    },
+    "counters": {
+      ".read": "auth != null && root.child('users/' + auth.uid + '/status').val() === 'approved'",
+      ".write": "auth != null && root.child('users/' + auth.uid + '/status').val() === 'approved'"
+    },
+    "syncedClients": {
+      ".read": "auth != null && root.child('users/' + auth.uid + '/status').val() === 'approved'",
+      ".write": "auth != null && root.child('users/' + auth.uid + '/status').val() === 'approved'"
+    }
+  }
+}

@@ -37,14 +37,11 @@ import 'package:aral_project/Admin/providers/staff_provider.dart';
 import 'package:aral_project/Admin/providers/transactions_repository.dart';
 import 'package:aral_project/Auth/staff_auth_service.dart';
 import 'package:aral_project/SharedComponents/direction_badge.dart';
+import 'package:aral_project/SharedComponents/formatters.dart';
 import 'package:aral_project/SharedComponents/signed_quantity.dart';
 import 'package:aral_project/SharedComponents/staged_reveal.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
-
-// `show DateFormat` → import ONLY DateFormat from intl.
-// (intl also has a TextDirection class that clashes with Flutter's.)
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
 /// StatefulWidget: this page REMEMBERS two things while it is open:
@@ -620,9 +617,7 @@ class _RecentRow extends StatelessWidget {
                 ),
                 Text(
                   // Today → the time; older → the date.
-                  isToday
-                      ? DateFormat('HH:mm').format(when)
-                      : DateFormat('d MMM').format(when),
+                  isToday ? fmtTime(when) : fmtDayMonth(when),
                   style: text.bodySmall,
                 ),
               ],

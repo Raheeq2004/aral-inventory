@@ -42,11 +42,10 @@ Future<SavedAction> showSavedDialog(
   Duration autoClose = const Duration(seconds: 2),
 }) async {
   // A strong vibration: the keeper FEELS it, even without looking.
-  HapticFeedback.heavyImpact();
+  unawaited(HapticFeedback.heavyImpact());
 
   final action = await showDialog<SavedAction>(
     context: context,
-    barrierDismissible: true, // tapping outside = "Scan next"
     builder: (_) => _SavedDialog(
       offline: offline,
       direction: direction,
@@ -316,7 +315,7 @@ Future<bool> showNotEnoughDialog(
   int? requested,
   String? fallbackMessage, // used if the numbers are unknown
 }) async {
-  HapticFeedback.heavyImpact();
+  unawaited(HapticFeedback.heavyImpact());
 
   final message = (available != null && requested != null)
       ? 'Only $available pcs are available at $locationText. '

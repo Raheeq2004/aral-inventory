@@ -57,7 +57,7 @@ class LabelFormat {
   );
 
   /// Thermal roll: one 50 × 30 mm label per PDF page.
-  static final LabelFormat thermal = LabelFormat._(
+  static const LabelFormat thermal = LabelFormat._(
     name: 'thermal',
     page: PdfPageFormat(50 * _mm, 30 * _mm, marginAll: 0),
     labelW: 50 * _mm,
@@ -147,7 +147,6 @@ class LabelPdfBuilder {
             width: f.qrSize,
             height: f.qrSize,
             drawText: false,
-            color: PdfColors.black,
           ),
           pw.SizedBox(width: 2.5 * _mm),
           // Expanded + FittedBox(scaleDown): a long code shrinks to fit

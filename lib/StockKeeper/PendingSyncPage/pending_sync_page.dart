@@ -1,15 +1,14 @@
+import 'package:aral_project/SharedComponents/formatters.dart';
 import 'package:aral_project/SharedComponents/status_chip.dart';
 import 'package:aral_project/StockKeeper/models/pending_transaction.dart';
 import 'package:aral_project/StockKeeper/providers/pending_sync_provider.dart';
 import 'package:aral_project/StockKeeper/worker_routing.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
-
 class PendingSyncPage extends StatefulWidget {
- const PendingSyncPage({super.key});
+  const PendingSyncPage({super.key});
 
   /// Name of the route, so the drawer can tell it is already on this page.
   static const String routeName = '/pendingSync';
@@ -102,7 +101,7 @@ class _PendingSyncPageState extends State<PendingSyncPage> {
     final diff = today.difference(day).inDays; // local time, not UTC
     if (diff == 0) return 'TODAY';
     if (diff == 1) return 'YESTERDAY';
-    return DateFormat('d MMM yyyy').format(d).toUpperCase();
+    return fmtDate(d).toUpperCase();
   }
 
   @override
@@ -354,17 +353,15 @@ class _TransactionCard extends StatelessWidget {
   final PendingTransaction t;
   final VoidCallback onRetry;
 
-  static final DateFormat _time = DateFormat('h:mm a');
-
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
     final bool failed = t.status == SyncStatus.failed;
 
     final String note = switch (t.status) {
-      SyncStatus.synced => 'Synced · ${_time.format(t.syncedAt ?? t.savedAt)}',
+      SyncStatus.synced => 'Synced · ${fmtClock12(t.syncedAt ?? t.savedAt)}',
       SyncStatus.failed => t.error ?? 'Sync failed',
-      SyncStatus.pending => 'Saved on this phone · ${_time.format(t.savedAt)}',
+      SyncStatus.pending => 'Saved on this phone · ${fmtClock12(t.savedAt)}',
     };
 
     // The shared chip: icon + dark word + coloured outline.

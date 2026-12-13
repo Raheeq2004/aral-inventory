@@ -9,6 +9,7 @@ import 'package:aral_project/Auth/staff_auth_service.dart';
 import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/SharedComponents/direction_badge.dart';
 import 'package:aral_project/SharedComponents/direction_segmented_button.dart';
+import 'package:aral_project/SharedComponents/formatters.dart';
 import 'package:aral_project/SharedComponents/offline_banner.dart';
 import 'package:aral_project/SharedComponents/quantity_validator.dart';
 import 'package:aral_project/SharedComponents/status_chip.dart';
@@ -18,10 +19,10 @@ import 'package:aral_project/Theme/theme.dart';
 import 'package:aral_project/connectivity/connectivity_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'; // FilteringTextInputFormatter
-// `show DateFormat` = import ONLY DateFormat from intl.
+// `show NumberFormat` = import ONLY NumberFormat from intl.
 // (intl also has a class named TextDirection, which would clash with
 //  Flutter's TextDirection used for right-to-left Arabic text.)
-import 'package:intl/intl.dart' show DateFormat, NumberFormat;
+import 'package:intl/intl.dart' show NumberFormat;
 import 'package:provider/provider.dart'; // context.read<TransactionData>()
 
 /// STATEFUL: the fields change while the admin edits, and we show a
@@ -400,8 +401,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                       child: _ReadOnlyField(
                         icon: Icons.calendar_today_outlined,
                         label: 'Date',
-                        value: DateFormat('d MMM y, HH:mm')
-                            .format(tx.timestamp.toLocal()),
+                        value: fmtDateTime(tx.timestamp.toLocal()),
                       ),
                     ),
                   ],
@@ -478,7 +478,6 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                         direction: _direction,
                         value: _type,
                         enabled: !readOnly,
-                        label: 'Transaction type',
                         onChanged: (label) {
                           if (label != null) {
                             setState(() => _type = label);
@@ -513,7 +512,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                   const SizedBox(height: AppTheme.spaceSm),
                   Text(
                     'Last edited · '
-                    '${DateFormat('d MMM y, HH:mm').format(tx.editedAt!.toLocal())}',
+                    '${fmtDateTime(tx.editedAt!.toLocal())}',
                     style: theme.textTheme.bodySmall,
                   ),
                 ],
@@ -634,7 +633,6 @@ class _SummaryCard extends StatelessWidget {
           children: [
             DirectionBadge(
               direction: t.direction,
-              size: AppTheme.badgeMd,
               filled: false, // white circle on the tinted card
             ),
             const SizedBox(height: AppTheme.spaceSm),
@@ -921,7 +919,7 @@ class _ReverseDialog extends StatelessWidget {
                 horizontal: AppTheme.spaceMd,
                 vertical: AppTheme.spaceMd,
               ),
-              decoration: BoxDecoration(
+              decoration: const BoxDecoration(
                 color: AppTheme.secondaryContainer,
                 borderRadius: AppTheme.borderRadiusMd,
               ),
