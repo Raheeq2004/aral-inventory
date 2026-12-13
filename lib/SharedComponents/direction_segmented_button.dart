@@ -36,7 +36,7 @@ class DirectionSegmentedButton extends StatelessWidget {
             const Size.fromHeight(AppTheme.controlHeight),
           ),
           shape: WidgetStateProperty.all(
-            RoundedRectangleBorder(borderRadius: AppTheme.borderRadiusSm),
+            const RoundedRectangleBorder(borderRadius: AppTheme.borderRadiusSm),
           ),
           // resolveWith = pick a value depending on the state (selected?).
           backgroundColor: WidgetStateProperty.resolveWith((states) {

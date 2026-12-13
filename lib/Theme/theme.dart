@@ -306,12 +306,12 @@ class AppTheme {
       ),
 
       // --- Cards: white with a thin border, no shadow (radius md = 12) ---
-      cardTheme: CardThemeData(
+      cardTheme: const CardThemeData(
         color: surfaceColor,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: borderRadiusMd,
-          side: const BorderSide(color: borderColor, width: 1),
+          side: BorderSide(color: borderColor),
         ),
       ),
 
@@ -325,7 +325,7 @@ class AppTheme {
           elevation: 0,
           minimumSize: const Size(64, controlHeight),
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-          shape: RoundedRectangleBorder(borderRadius: borderRadiusSm),
+          shape: const RoundedRectangleBorder(borderRadius: borderRadiusSm),
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
       ),
@@ -334,7 +334,7 @@ class AppTheme {
           backgroundColor: accentColor,
           foregroundColor: textColorPrimary,
           minimumSize: const Size(64, controlHeight),
-          shape: RoundedRectangleBorder(borderRadius: borderRadiusSm),
+          shape: const RoundedRectangleBorder(borderRadius: borderRadiusSm),
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
       ),
@@ -345,7 +345,7 @@ class AppTheme {
           foregroundColor: primaryColor,
           minimumSize: const Size(64, controlHeight),
           side: const BorderSide(color: primaryColor, width: borderMedium),
-          shape: RoundedRectangleBorder(borderRadius: borderRadiusSm),
+          shape: const RoundedRectangleBorder(borderRadius: borderRadiusSm),
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
       ),
@@ -355,13 +355,13 @@ class AppTheme {
         style: TextButton.styleFrom(
           foregroundColor: primaryColor,
           minimumSize: const Size(64, controlHeight),
-          shape: RoundedRectangleBorder(borderRadius: borderRadiusSm),
+          shape: const RoundedRectangleBorder(borderRadius: borderRadiusSm),
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
       ),
 
       // --- Floating action button (e.g. Export Excel): soft green tint ---
-      floatingActionButtonTheme: FloatingActionButtonThemeData(
+      floatingActionButtonTheme: const FloatingActionButtonThemeData(
         backgroundColor: secondaryContainer,
         foregroundColor: onSecondaryContainer,
         elevation: 2,
@@ -369,10 +369,10 @@ class AppTheme {
       ),
 
       // --- Chips (filters): selected = soft green tint ---
-      chipTheme: ChipThemeData(
+      chipTheme: const ChipThemeData(
         selectedColor: secondaryContainer,
         checkmarkColor: onSecondaryContainer,
-        side: const BorderSide(color: outlineColor),
+        side: BorderSide(color: outlineColor),
         shape: RoundedRectangleBorder(borderRadius: borderRadiusSm),
       ),
 
@@ -425,7 +425,7 @@ class AppTheme {
       ),
 
       // --- Dialogs: white, radius md ---
-      dialogTheme: DialogThemeData(
+      dialogTheme: const DialogThemeData(
         backgroundColor: surfaceColor,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: borderRadiusMd),
@@ -442,10 +442,10 @@ class AppTheme {
 
       // --- Snackbars (toasts): dark graphite, floating, radius md ---
       // Errors are drawn by showAppSnackBar (white + red border).
-      snackBarTheme: SnackBarThemeData(
+      snackBarTheme: const SnackBarThemeData(
         actionTextColor: accentColor,
         backgroundColor: graphite900,
-        contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14),
+        contentTextStyle: TextStyle(color: Colors.white, fontSize: 14),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: borderRadiusMd),
       ),
@@ -466,7 +466,7 @@ class AppTheme {
         side: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.focused)
               ? const BorderSide(color: primaryColor, width: borderMedium)
-              : const BorderSide(color: outlineColor, width: borderThin),
+              : const BorderSide(color: outlineColor),
         ),
         shape: const WidgetStatePropertyAll(
           RoundedRectangleBorder(borderRadius: borderRadiusSm),
@@ -477,38 +477,35 @@ class AppTheme {
         ),
       ),
       // --- Text fields: thin border, GREEN border when focused ---
-      inputDecorationTheme: InputDecorationTheme(
+      inputDecorationTheme: const InputDecorationTheme(
         filled: true,
         fillColor: surfaceColor,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 14,
-        ),
+        contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
           borderRadius: borderRadiusSm,
-          borderSide: const BorderSide(color: outlineColor),
+          borderSide: BorderSide(color: outlineColor),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: borderRadiusSm,
-          borderSide: const BorderSide(color: outlineColor),
+          borderSide: BorderSide(color: outlineColor),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: borderRadiusSm,
-          borderSide: const BorderSide(color: primaryColor, width: 2),
+          borderSide: BorderSide(color: primaryColor, width: 2),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: borderRadiusSm,
-          borderSide: const BorderSide(color: errorColor, width: 1.5),
+          borderSide: BorderSide(color: errorColor, width: 1.5),
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: borderRadiusSm,
-          borderSide: const BorderSide(color: errorColor, width: 2),
+          borderSide: BorderSide(color: errorColor, width: 2),
         ),
-        labelStyle: const TextStyle(color: textColorSecondary),
+        labelStyle: TextStyle(color: textColorSecondary),
 
         // Placeholder (the hint in an empty field) is GRAY, like the search
         // bar. Typed text stays dark, so the two never look the same.
-        hintStyle: const TextStyle(color: textColorSecondary),
+        hintStyle: TextStyle(color: textColorSecondary),
       ),
 
       // --- Text styles: six sizes cover every screen ---

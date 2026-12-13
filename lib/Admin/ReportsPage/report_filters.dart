@@ -1,7 +1,7 @@
-import 'package:aral_project/SharedComponents/formatters.dart';
 // fmtDayMonth & co. now live in formatters.dart; re-exported so the
 // Reports files that import this one keep working.
 import 'package:aral_project/Admin/Models/item_row.dart';
+import 'package:aral_project/SharedComponents/formatters.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -142,7 +142,7 @@ class ReportFilters {
   DateTimeRange dateRange(DateTime now) {
     final today = DateTime(now.year, now.month, now.day);
     final thisMonth = DateTimeRange(
-      start: DateTime(now.year, now.month, 1),
+      start: DateTime(now.year, now.month),
       end: today,
     );
     switch (period) {
@@ -160,7 +160,7 @@ class ReportFilters {
         return thisMonth;
       case ReportPeriod.lastMonth:
         return DateTimeRange(
-          start: DateTime(now.year, now.month - 1, 1),
+          start: DateTime(now.year, now.month - 1),
           end: DateTime(now.year, now.month, 0), // day 0 = last day before
         );
       case ReportPeriod.custom:

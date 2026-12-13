@@ -48,7 +48,7 @@ class FirebaseStaffRepository implements StaffRepository {
 
   // One database record → one [StaffMember]. Returns null for records that
   // must NOT appear on the Staff page.
-  StaffMember? _parseUser(String id, Map data) {
+  StaffMember? _parseUser(String id, Map<dynamic, dynamic> data) {
     // The Staff page is for stock keepers. Admins never appear in it.
     if (_text(data['role']).toLowerCase() == 'admin') return null;
 

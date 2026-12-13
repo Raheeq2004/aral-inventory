@@ -25,7 +25,6 @@
 //     already has the yellow number).
 // =====================================================================
 
-import 'package:aral_project/SharedComponents/formatters.dart';
 import 'package:aral_project/Admin/DashboardPage/dashboard_demo_data.dart';
 import 'package:aral_project/Admin/DashboardPage/dashboard_stats.dart';
 import 'package:aral_project/Admin/DashboardPage/in_out_chart.dart';
@@ -38,11 +37,11 @@ import 'package:aral_project/Admin/providers/staff_provider.dart';
 import 'package:aral_project/Admin/providers/transactions_repository.dart';
 import 'package:aral_project/Auth/staff_auth_service.dart';
 import 'package:aral_project/SharedComponents/direction_badge.dart';
+import 'package:aral_project/SharedComponents/formatters.dart';
 import 'package:aral_project/SharedComponents/signed_quantity.dart';
 import 'package:aral_project/SharedComponents/staged_reveal.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
-
 import 'package:provider/provider.dart';
 
 /// StatefulWidget: this page REMEMBERS two things while it is open:

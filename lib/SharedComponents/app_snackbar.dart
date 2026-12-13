@@ -39,9 +39,9 @@ void showAppSnackBar(
         backgroundColor: isError ? AppTheme.surfaceColor : null,
         // Only the error gets an outline (RoundedRectangleBorder + side).
         shape: isError
-            ? RoundedRectangleBorder(
+            ? const RoundedRectangleBorder(
                 borderRadius: AppTheme.borderRadiusMd,
-                side: const BorderSide(
+                side: BorderSide(
                   color: AppTheme.errorColor,
                   width: AppTheme.borderMedium,
                 ),
@@ -53,7 +53,9 @@ void showAppSnackBar(
         //   message with an action (Undo / Open) → 4 s.
         duration: action != null
             ? const Duration(seconds: 4)
-            : (isError ? const Duration(seconds: 3) : const Duration(seconds: 2)),
+            : (isError
+                  ? const Duration(seconds: 3)
+                  : const Duration(seconds: 2)),
         // `persist: false` = ALWAYS close by itself when the time is up.
         // Without it, Flutter keeps a toast that has an action button (like
         // Undo) on screen until someone taps it. That was the "stays for a

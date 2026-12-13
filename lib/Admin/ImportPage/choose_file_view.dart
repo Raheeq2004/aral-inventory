@@ -115,9 +115,8 @@ class _IconBubble extends StatelessWidget {
   const _IconBubble({
     required this.icon,
     required this.size,
-    this.circle = false,
     this.color = AppTheme.secondaryContainer,
-  });
+  }) : circle = false;
 
   final IconData icon;
   final double size;
@@ -177,7 +176,6 @@ class _UploadBox extends StatelessWidget {
                   const _IconBubble(
                     icon: Icons.table_chart_outlined,
                     size: AppTheme.badgeLg,
-                    circle: false,
                     color: AppTheme.surfaceColor,
                   ),
                   const SizedBox(height: AppTheme.spaceMd),
@@ -277,15 +275,12 @@ class _ReprintRow extends StatelessWidget {
 
         return Material(
           color: AppTheme.surfaceColor,
-          shape: RoundedRectangleBorder(
+          shape: const RoundedRectangleBorder(
             borderRadius: AppTheme.borderRadiusMd,
-            side: const BorderSide(
-              color: AppTheme.borderColor,
-              width: AppTheme.borderThin,
-            ),
+            side: BorderSide(color: AppTheme.borderColor),
           ),
           child: InkWell(
-            customBorder: RoundedRectangleBorder(
+            customBorder: const RoundedRectangleBorder(
               borderRadius: AppTheme.borderRadiusMd,
             ),
             onTap: enabled ? onTap : null, // null = no tap, no ripple

@@ -146,7 +146,6 @@ class StaffAuthService {
     required String lastName,
     required String email,
     required String password,
-    StaffRole role = StaffRole.storekeeper,
   }) => _runAuthFlow(
     () => _registerPendingAccount(
       firstName: firstName,
@@ -154,7 +153,6 @@ class StaffAuthService {
       lastName: lastName,
       email: email,
       password: password,
-      role: role,
     ),
   );
 
@@ -164,7 +162,6 @@ class StaffAuthService {
     required String lastName,
     required String email,
     required String password,
-    StaffRole role = StaffRole.storekeeper,
   }) async {
     final cleanEmail = email.trim().toLowerCase();
     final cred = await _auth.createUserWithEmailAndPassword(
@@ -191,7 +188,6 @@ class StaffAuthService {
       await user.updateDisplayName(fullName);
     }
 
-    final roleValue = role == StaffRole.admin ? 'admin' : 'storekeeper';
     final nowIso = DateTime.now().toUtc().toIso8601String();
 
     await _db.ref('users/$uid').set({
@@ -200,7 +196,9 @@ class StaffAuthService {
       'firstName': firstName.trim(),
       'middleName': middleName.trim(),
       'lastName': lastName.trim(),
-      'role': roleValue,
+      // Fix 4.4: sign-up ALWAYS makes a stock keeper. Admins are only
+      // made by hand in the Firebase console (the rules block it too).
+      'role': 'storekeeper',
       'status': StaffStatus.pending.name,
       'createdAt': nowIso,
     });
@@ -241,7 +239,6 @@ class StaffAuthService {
         status: profile.status,
         role: profile.role,
         email: resolvedEmail,
-        user: null,
         isNewUser: ensured.created,
       );
     }
@@ -333,7 +330,6 @@ class StaffAuthService {
         status: profile.status,
         role: profile.role,
         email: resolvedEmail,
-        user: null,
         isNewUser: ensured.created,
       );
     }

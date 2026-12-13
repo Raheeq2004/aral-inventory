@@ -1,5 +1,5 @@
-import 'package:aral_project/SharedComponents/formatters.dart';
 import 'package:aral_project/Admin/Models/item_row.dart';
+import 'package:aral_project/SharedComponents/formatters.dart';
 
 // Small text helpers used by Steps 1, 2 AND 3, so the product and the
 // location are written the SAME way on every page.

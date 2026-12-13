@@ -76,8 +76,8 @@ class ImportFiles {
     // type (Object?) because a row may hold null or a parsed number.
     xl.CellValue cell(Object? v) => switch (v) {
       null => xl.TextCellValue(''),
-      int n => xl.IntCellValue(n),
-      double d => xl.DoubleCellValue(d),
+      final int n => xl.IntCellValue(n),
+      final double d => xl.DoubleCellValue(d),
       _ => xl.TextCellValue(v.toString()),
     };
 

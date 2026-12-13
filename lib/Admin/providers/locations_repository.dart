@@ -22,18 +22,20 @@ class LocationsRepository {
 
   // ---------------- the one shared copy of the table ----------------
 
-  List<Map>? _rows; // every row of the table (null = not downloaded yet)
-  Future<List<Map>>? _loading; // a download that is running right now
+  List<Map<dynamic, dynamic>>?
+  _rows; // every row of the table (null = not downloaded yet)
+  Future<List<Map<dynamic, dynamic>>>?
+  _loading; // a download that is running right now
 
   /// The rows of the table. Uses the copy in memory unless [refresh] is
   /// true. Two callers at the same moment share ONE download.
-  Future<List<Map>> _loadRows({bool refresh = false}) {
+  Future<List<Map<dynamic, dynamic>>> _loadRows({bool refresh = false}) {
     final rows = _rows;
     if (rows != null && !refresh) return Future.value(rows);
     return _loading ??= _download().whenComplete(() => _loading = null);
   }
 
-  Future<List<Map>> _download() async {
+  Future<List<Map<dynamic, dynamic>>> _download() async {
     final snap = await _locationsRef.get();
     return _rows = [for (final e in rowsOf(snap.value)) e.value];
   }

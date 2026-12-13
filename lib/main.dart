@@ -1,131 +1,14 @@
-import 'dart:async';
-
-import 'package:aral_project/Admin/admin_routing.dart';
-import 'package:aral_project/Admin/providers/filter_provider.dart';
-import 'package:aral_project/Admin/providers/firebase_staff_repository.dart';
-import 'package:aral_project/Admin/providers/items_repository.dart';
-import 'package:aral_project/Admin/providers/locations_repository.dart';
-import 'package:aral_project/Admin/providers/staff_provider.dart';
-import 'package:aral_project/Admin/providers/transactions_repository.dart';
-import 'package:aral_project/Auth/staff_auth_service.dart';
-import 'package:aral_project/Landing/landing_page.dart';
-import 'package:aral_project/StockKeeper/Step1Page/scan_product_page.dart';
-import 'package:aral_project/StockKeeper/providers/offline_catalog.dart';
-import 'package:aral_project/StockKeeper/providers/pending_sync_provider.dart';
-import 'package:aral_project/StockKeeper/providers/scan_flow_provider.dart';
-import 'package:aral_project/StockKeeper/providers/transaction_pusher.dart';
-import 'package:aral_project/StockKeeper/worker_routing.dart';
-import 'package:aral_project/Theme/theme.dart';
+import 'package:aral_project/app.dart';
+import 'package:aral_project/app_providers.dart';
 import 'package:aral_project/connectivity/connectivity_service.dart';
 import 'package:aral_project/firebase_options.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  await ConnectivityService.instance.initialize();
 
-  runApp(
-    MultiProvider(
-      providers: [
-        Provider(create: (_) => StaffAuthService()),
-        Provider(create: (_) => ItemsRepository()),
-        Provider(create: (_) => LocationsRepository()),
-        Provider<OfflineCatalog>(
-          lazy: false,
-          create: (context) {
-            final catalog = OfflineCatalog(
-              itemsRepo: context.read<ItemsRepository>(),
-              locationsRepo: context.read<LocationsRepository>(),
-            );
-            unawaited(() async {
-              await catalog.load();
-              final online = await ConnectivityService.instance
-                  .checkInitialConnection();
-              if (online) {
-                await catalog.refreshIfStale();
-              }
-            }());
-            ConnectivityService.instance.onConnectivityChanged.listen((online) {
-              if (online) unawaited(catalog.refreshIfStale());
-            });
-            // NEW: before login the rules refuse the read,      ← new
-            // so refresh again once someone is signed in.        ← new
-            FirebaseAuth.instance.authStateChanges().listen((user) {
-              // ← new
-              if (user != null) {
-                unawaited(catalog.refreshIfStale(force: true)); // ← new
-              }
-            }); // ← new
-            return catalog;
-          },
-        ),
-        ChangeNotifierProvider(
-          create: (context) => TransactionData(
-            itemsRepo: context.read<ItemsRepository>(),
-            locationsRepo: context.read<LocationsRepository>(),
-          ),
-        ),
-        ChangeNotifierProvider(create: (_) => TransactionFilterProvider()),
-        ChangeNotifierProvider(
-          create: (_) => StaffProvider(repository: FirebaseStaffRepository()),
-        ),
-        ChangeNotifierProvider(
-          create: (context) => ScanFlowProvider(
-            itemsRepo: context.read<ItemsRepository>(),
-            locationsRepo: context.read<LocationsRepository>(),
-            catalog: context.read<OfflineCatalog>(),
-          ),
-        ),
-        ChangeNotifierProvider(
-          lazy: false,
-          create: (context) {
-            final txData = context.read<TransactionData>();
-            final auth = context.read<StaffAuthService>();
-
-            final pending = PendingSyncProvider(
-              pusher: makePusher(txData, auth),
-            );
-            unawaited(() async {
-              final online = await ConnectivityService.instance
-                  .checkInitialConnection();
-              pending.setOnline(online);
-              await pending.load();
-            }());
-
-            ConnectivityService.instance.onConnectivityChanged.listen(
-              pending.setOnline,
-            );
-
-            return pending;
-          },
-        ),
-      ],
-      child: const MyApp(),
-    ),
-  );
-}
-
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'Aral Inventory',
-      theme: AppTheme.lightTheme,
-      home: const LandingPage(),
-      routes: {
-        '/adminRouting': (context) => const AdminRouting(),
-        '/itemScanPage': (context) => const WorkerRouting(
-          title: 'Product Scanner',
-          child: ScanProductPage(),
-        ),
-        '/landingPage': (context) => const LandingPage(),
-      },
-    );
-  }
+  runApp(const AppProviders(child: MyApp()));
 }

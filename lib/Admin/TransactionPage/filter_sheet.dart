@@ -42,13 +42,13 @@ class _FilterBottonSheetContentState extends State<FilterBottonSheetContent> {
     // Watch the provider so the bottom sheet updates instantly
     final filterProvider = context.watch<TransactionFilterProvider>();
 
-    bool isWh1Selected = filterProvider.selectedWarehouse == 'WH1';
-    bool isWh2Selected = filterProvider.selectedWarehouse == 'WH2';
+    final bool isWh1Selected = filterProvider.selectedWarehouse == 'WH1';
+    final bool isWh2Selected = filterProvider.selectedWarehouse == 'WH2';
 
     return Container(
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         color: AppTheme.surfaceColor,
-        borderRadius: const BorderRadius.vertical(
+        borderRadius: BorderRadius.vertical(
           top: Radius.circular(AppTheme.radiusLg),
         ),
       ),
@@ -95,7 +95,7 @@ class _FilterBottonSheetContentState extends State<FilterBottonSheetContent> {
                         horizontal: 10,
                         vertical: 4,
                       ),
-                      decoration: BoxDecoration(
+                      decoration: const BoxDecoration(
                         borderRadius: AppTheme.borderRadiusMd,
                         color: AppTheme.primaryColor,
                       ),
@@ -114,7 +114,7 @@ class _FilterBottonSheetContentState extends State<FilterBottonSheetContent> {
                       _customLengthController.clear(),
                       filterProvider.resetAll(),
                     },
-                    child: Text(
+                    child: const Text(
                       'Reset all',
                       style: TextStyle(
                         color: AppTheme.secondaryColor,
@@ -189,10 +189,8 @@ class _FilterBottonSheetContentState extends State<FilterBottonSheetContent> {
                         builder: (context, child) {
                           return Theme(
                             data: Theme.of(context).copyWith(
-                              colorScheme: ColorScheme.light(
+                              colorScheme: const ColorScheme.light(
                                 primary: AppTheme.primaryColor,
-                                onPrimary: Colors.white,
-                                surface: AppTheme.surfaceColor,
                               ),
                             ),
                             child: child!,
@@ -320,7 +318,7 @@ class _FilterBottonSheetContentState extends State<FilterBottonSheetContent> {
                     final parsed = double.tryParse(value.trim());
                     filterProvider.setLength(parsed, isCustom: true);
                   },
-                  decoration: InputDecoration(
+                  decoration: const InputDecoration(
                     labelText: 'Custom length',
                     labelStyle: TextStyle(
                       color: AppTheme.secondaryColor,
@@ -328,13 +326,13 @@ class _FilterBottonSheetContentState extends State<FilterBottonSheetContent> {
                     ),
                     hintText: 'e.g. 6.5',
                     suffixText: 'm',
-                    suffixStyle: const TextStyle(
+                    suffixStyle: TextStyle(
                       color: AppTheme.textColorSecondary,
                       fontSize: 16,
                     ),
                     filled: true,
                     fillColor: AppTheme.surfaceColor,
-                    contentPadding: const EdgeInsets.symmetric(
+                    contentPadding: EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 14,
                     ),

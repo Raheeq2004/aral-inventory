@@ -1,6 +1,5 @@
 import 'dart:async'; // TimeoutException
 
-import 'package:aral_project/SharedComponents/formatters.dart';
 import 'package:aral_project/Admin/Models/item_row.dart';
 import 'package:aral_project/Admin/Models/transaction_types.dart';
 import 'package:aral_project/Admin/Models/transactions_model.dart';
@@ -10,6 +9,7 @@ import 'package:aral_project/Auth/staff_auth_service.dart';
 import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/SharedComponents/direction_badge.dart';
 import 'package:aral_project/SharedComponents/direction_segmented_button.dart';
+import 'package:aral_project/SharedComponents/formatters.dart';
 import 'package:aral_project/SharedComponents/offline_banner.dart';
 import 'package:aral_project/SharedComponents/quantity_validator.dart';
 import 'package:aral_project/SharedComponents/status_chip.dart';
@@ -478,7 +478,6 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                         direction: _direction,
                         value: _type,
                         enabled: !readOnly,
-                        label: 'Transaction type',
                         onChanged: (label) {
                           if (label != null) {
                             setState(() => _type = label);
@@ -634,7 +633,6 @@ class _SummaryCard extends StatelessWidget {
           children: [
             DirectionBadge(
               direction: t.direction,
-              size: AppTheme.badgeMd,
               filled: false, // white circle on the tinted card
             ),
             const SizedBox(height: AppTheme.spaceSm),
@@ -921,7 +919,7 @@ class _ReverseDialog extends StatelessWidget {
                 horizontal: AppTheme.spaceMd,
                 vertical: AppTheme.spaceMd,
               ),
-              decoration: BoxDecoration(
+              decoration: const BoxDecoration(
                 color: AppTheme.secondaryContainer,
                 borderRadius: AppTheme.borderRadiusMd,
               ),

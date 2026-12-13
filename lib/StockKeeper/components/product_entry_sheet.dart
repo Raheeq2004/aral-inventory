@@ -346,7 +346,7 @@ class _MatchRow extends StatelessWidget {
             Container(
               width: 52,
               padding: const EdgeInsets.symmetric(vertical: 6),
-              decoration: BoxDecoration(
+              decoration: const BoxDecoration(
                 color: AppTheme.primaryContainer,
                 borderRadius: AppTheme.borderRadiusSm,
               ),

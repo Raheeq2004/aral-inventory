@@ -120,7 +120,7 @@ class WorkerRoutingState extends State<WorkerRouting> {
             const SizedBox(width: AppTheme.spaceMd),
           ],
         ),
-        endDrawer: EndDrawerMenu(),
+        endDrawer: const EndDrawerMenu(),
         body: Navigator(
           key: _navigatorKey,
           observers: [_pages],
@@ -161,7 +161,8 @@ class _PageTracker extends NavigatorObserver {
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
     // List.indexOf only accepts a PageRoute (unlike remove), so check first.
-    final i = oldRoute is PageRoute ? stack.indexOf(oldRoute) : -1;    if (i >= 0) {
+    final i = oldRoute is PageRoute ? stack.indexOf(oldRoute) : -1;
+    if (i >= 0) {
       if (newRoute is PageRoute) {
         stack[i] = newRoute;
       } else {

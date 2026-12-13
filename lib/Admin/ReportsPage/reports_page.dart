@@ -793,9 +793,9 @@ class _CardShell extends StatelessWidget {
   Widget build(BuildContext context) => Material(
     color: AppTheme.surfaceColor,
     clipBehavior: Clip.antiAlias,
-    shape: RoundedRectangleBorder(
+    shape: const RoundedRectangleBorder(
       borderRadius: AppTheme.borderRadiusMd,
-      side: const BorderSide(color: AppTheme.borderColor),
+      side: BorderSide(color: AppTheme.borderColor),
     ),
     child: child,
   );
@@ -1052,9 +1052,9 @@ class _ErrorCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: AppTheme.surfaceColor,
-      shape: RoundedRectangleBorder(
+      shape: const RoundedRectangleBorder(
         borderRadius: AppTheme.borderRadiusMd,
-        side: const BorderSide(
+        side: BorderSide(
           color: AppTheme.errorColor,
           width: AppTheme.borderMedium,
         ),

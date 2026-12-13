@@ -72,7 +72,6 @@ class _AllTransactionsPageState extends State<AllTransactionsPage> {
                   showModalBottomSheet(
                     context: context,
                     isScrollControlled: true,
-                    isDismissible: true,
                     backgroundColor: Colors.transparent,
                     builder: (context) => const FilterBottonSheetContent(),
                   ).then((_) => _syncFilters(filterProvider));

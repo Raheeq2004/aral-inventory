@@ -18,6 +18,10 @@ analyzer:
     - windows/**
     - macos/**
     - linux/**
+  language:
+    # Fix 4.7: no silent `dynamic`. A bare `List` / `Map` / `Future` with no
+    # type in <> gets a warning, so you write e.g. Map<String, dynamic>.
+    strict-raw-types: true
 
 linter:
   # The lint rules applied to this project can be customized in the
@@ -31,8 +35,19 @@ linter:
   # `// ignore_for_file: name_of_lint` syntax on the line or in the file
   # producing the lint.
   rules:
-    # avoid_print: false  # Uncomment to disable the `avoid_print` rule
-    # prefer_single_quotes: true  # Uncomment to enable the `prefer_single_quotes` rule
+    # ---- Fix 4.7: extra rules on top of flutter_lints ------------------
+    # Real bugs:
+    - unawaited_futures # a Future nobody waits for (errors get lost)
+    - cancel_subscriptions # a stream .listen() that is never cancelled
+    - close_sinks # a StreamController that is never closed
+    # Cleaner code (most are fixed for you by `dart fix --apply`):
+    - prefer_const_constructors
+    - prefer_const_declarations
+    - prefer_final_locals
+    - directives_ordering # imports sorted: dart:, package:, then relative
+    - avoid_redundant_argument_values
+    # (No require_trailing_commas: the Dart formatter now adds/removes
+    #  trailing commas by itself, and the two would fight.)
 
 # Additional information about this file can be found at
 # https://dart.dev/guides/language/analysis-options

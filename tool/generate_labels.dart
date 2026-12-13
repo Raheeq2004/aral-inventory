@@ -100,7 +100,7 @@ final a4 = LabelFormat(
 );
 
 /// Thermal printer roll: one 50 × 30 mm label per PDF page.
-final thermal = LabelFormat(
+const thermal = LabelFormat(
   name: 'thermal',
   page: PdfPageFormat(50 * mm, 30 * mm, marginAll: 0),
   labelW: 50 * mm,
@@ -146,11 +146,11 @@ Future<void> main(List<String> args) async {
   // ---- 2) keep the asked id range, sorted by id ----
   final selected =
       items.where((r) {
-        final id = r.id!;
-        return (from == null || id >= from) && (to == null || id <= to);
-      }).toList()
-      // `..sort` (cascade) sorts the list and keeps it in `selected`
-      ..sort((a, b) => a.id!.compareTo(b.id!));
+          final id = r.id!;
+          return (from == null || id >= from) && (to == null || id <= to);
+        }).toList()
+        // `..sort` (cascade) sorts the list and keeps it in `selected`
+        ..sort((a, b) => a.id!.compareTo(b.id!));
 
   if (selected.isEmpty) {
     stderr.writeln('No items in that range.');
@@ -240,8 +240,10 @@ Future<List<int>> _buildPdf(
 pw.Widget _label(ItemRow item, LabelFormat f, bool guides) {
   final id = item.id!;
   final finish = item.color.trim(); // e.g. "MF" (9016 prints as "9016")
-  final second = [lengthText(item.length), if (finish.isNotEmpty) finish]
-      .join(' · ');
+  final second = [
+    lengthText(item.length),
+    if (finish.isNotEmpty) finish,
+  ].join(' · ');
 
   return pw.Container(
     width: f.labelW,
@@ -264,7 +266,6 @@ pw.Widget _label(ItemRow item, LabelFormat f, bool guides) {
           width: f.qrSize,
           height: f.qrSize,
           drawText: false,
-          color: PdfColors.black,
         ),
         pw.SizedBox(width: 2.5 * mm),
         // Expanded + FittedBox(scaleDown): a long item code shrinks to fit

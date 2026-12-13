@@ -1,3 +1,4 @@
+import 'package:aral_project/SharedComponents/app_chip.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
 
@@ -72,29 +73,13 @@ class StatusChip extends StatelessWidget {
       ),
     };
 
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppTheme.spaceMd,
-        vertical: AppTheme.spaceXs + 1,
-      ),
-      decoration: BoxDecoration(
-        color: fill,
-        borderRadius: AppTheme.borderRadiusSm,
-        border: Border.all(color: outline, width: AppTheme.borderMedium),
-      ),
-      // `mainAxisSize.min` = the row is only as wide as its content.
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: AppTheme.iconSm, color: iconColor),
-          const SizedBox(width: AppTheme.spaceXs + 2),
-          Text(
-            label ?? word,
-            style: Theme.of(context).textTheme.labelLarge
-                ?.copyWith(color: AppTheme.textColorPrimary),
-          ),
-        ],
-      ),
+    // The drawing is shared with the Import chip (fix 3.10).
+    return AppChip(
+      label: label ?? word,
+      icon: icon,
+      outline: outline,
+      iconColor: iconColor,
+      fill: fill,
     );
   }
 }
