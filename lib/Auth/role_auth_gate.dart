@@ -85,8 +85,7 @@ class _RoleAuthGateState extends State<RoleAuthGate> {
                 }
 
                 final profile = profileSnapshot.data;
-                if (profile == null ||
-                    profile.status != StaffAccountStatus.approved) {
+                if (profile == null || !profile.status.canLogIn) {
                   WidgetsBinding.instance.addPostFrameCallback((_) {
                     if (mounted) {
                       _resetCachedProfile();

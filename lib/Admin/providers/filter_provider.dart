@@ -1,4 +1,5 @@
 import 'package:aral_project/Admin/Models/transaction_filters.dart';
+import 'package:aral_project/Admin/ReportsPage/report_filters.dart';
 import 'package:flutter/material.dart';
 
 /// What the filter sheet and the chips SHOW (the "draft").
@@ -13,14 +14,22 @@ class TransactionFilterProvider extends ChangeNotifier {
   /// All the filters as one object (hand this to TransactionData).
   TransactionFilters get filters => _filters;
 
-  // Getters (the screens read these; names unchanged)
-  String? get selectedDate => _filters.date;
+  // ---------------- what is selected ----------------
+
+  /// The chosen period (null = any date). Compare with ReportPeriod.today…
+  ReportPeriod? get selectedPeriod => _filters.date;
+
+  /// The chosen sort (null = default order).
+  TransactionSort? get selectedSortOrder => _filters.sort;
+  // Words for the chips and the sheet headers (unchanged names).
+  String? get selectedDate => _filters.dateLabel;
+  String? get selectedSort => _filters.sort?.label;
+
   DateTimeRange? get customDateRange => _filters.customRange;
   String? get selectedMovement => _filters.movement;
   String? get selectedWarehouse => _filters.warehouse;
   double? get selectedLength => _filters.length;
   bool get isCustomLength => _isCustomLength;
-  String? get selectedSort => _filters.sort;
 
   int get activeFiltersCount => _filters.activeCount;
   bool get hasActiveFilters => !_filters.isEmpty;
@@ -49,8 +58,9 @@ class TransactionFilterProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setDate(String? date) {
-    final next = _filters.date == date ? null : date;
+  /// A preset period (Today, Yesterday, …) or null to clear the date.
+  void setDate(ReportPeriod? period) {
+    final next = _filters.date == period ? null : period;
     _filters = _filters.copyWith(
       date: () => next,
       // a preset or "off" never keeps the old custom range
@@ -60,10 +70,8 @@ class TransactionFilterProvider extends ChangeNotifier {
   }
 
   void setCustomDateRange(DateTimeRange range) {
-    final start = '${range.start.day} ${_monthName(range.start.month)}';
-    final end = '${range.end.day} ${_monthName(range.end.month)}';
     _filters = _filters.copyWith(
-      date: () => '$start - $end',
+      date: () => ReportPeriod.custom,
       customRange: () => range,
     );
     notifyListeners();
@@ -83,7 +91,7 @@ class TransactionFilterProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setSort(String? sort) {
+  void setSort(TransactionSort? sort) {
     _filters = _filters.copyWith(
       sort: () => _filters.sort == sort ? null : sort,
     );
@@ -95,9 +103,4 @@ class TransactionFilterProvider extends ChangeNotifier {
     _isCustomLength = false;
     notifyListeners();
   }
-
-  static String _monthName(int month) => const [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ][month - 1];
 }

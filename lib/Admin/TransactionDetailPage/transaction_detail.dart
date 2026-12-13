@@ -1,5 +1,6 @@
 import 'dart:async'; // TimeoutException
 
+import 'package:aral_project/SharedComponents/formatters.dart';
 import 'package:aral_project/Admin/Models/item_row.dart';
 import 'package:aral_project/Admin/Models/transaction_types.dart';
 import 'package:aral_project/Admin/Models/transactions_model.dart';
@@ -18,10 +19,10 @@ import 'package:aral_project/Theme/theme.dart';
 import 'package:aral_project/connectivity/connectivity_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'; // FilteringTextInputFormatter
-// `show DateFormat` = import ONLY DateFormat from intl.
+// `show NumberFormat` = import ONLY NumberFormat from intl.
 // (intl also has a class named TextDirection, which would clash with
 //  Flutter's TextDirection used for right-to-left Arabic text.)
-import 'package:intl/intl.dart' show DateFormat, NumberFormat;
+import 'package:intl/intl.dart' show NumberFormat;
 import 'package:provider/provider.dart'; // context.read<TransactionData>()
 
 /// STATEFUL: the fields change while the admin edits, and we show a
@@ -400,8 +401,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                       child: _ReadOnlyField(
                         icon: Icons.calendar_today_outlined,
                         label: 'Date',
-                        value: DateFormat('d MMM y, HH:mm')
-                            .format(tx.timestamp.toLocal()),
+                        value: fmtDateTime(tx.timestamp.toLocal()),
                       ),
                     ),
                   ],
@@ -513,7 +513,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                   const SizedBox(height: AppTheme.spaceSm),
                   Text(
                     'Last edited · '
-                    '${DateFormat('d MMM y, HH:mm').format(tx.editedAt!.toLocal())}',
+                    '${fmtDateTime(tx.editedAt!.toLocal())}',
                     style: theme.textTheme.bodySmall,
                   ),
                 ],

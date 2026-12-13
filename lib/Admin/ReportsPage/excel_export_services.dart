@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:aral_project/SharedComponents/formatters.dart';
 import 'package:aral_project/Admin/Models/item_row.dart';
 import 'package:aral_project/Admin/Models/transactions_model.dart';
 import 'package:aral_project/SharedComponents/app_snackbar.dart';
@@ -9,7 +10,6 @@ import 'package:excel/excel.dart' as xl;
 import 'package:file_saver/file_saver.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -72,19 +72,18 @@ class ExcelExportService {
   /// transactions_17-10-2026.xlsx
   /// transactions_01-10-2026_17-10-2026.xlsx   (year on both dates)
   static String fileNameFor({DateTime? from, DateTime? to}) {
-    final full = DateFormat('dd-MM-yyyy');
     if (from == null || to == null) {
-      return 'transactions_${full.format(DateTime.now())}.xlsx';
+      return 'transactions_${fmtFileDate(DateTime.now())}.xlsx';
     }
     final sameDay =
         from.year == to.year && from.month == to.month && from.day == to.day;
-    if (sameDay) return 'transactions_${full.format(to)}.xlsx';
-    return 'transactions_${full.format(from)}_${full.format(to)}.xlsx';
+    if (sameDay) return 'transactions_${fmtFileDate(to)}.xlsx';
+    return 'transactions_${fmtFileDate(from)}_${fmtFileDate(to)}.xlsx';
   }
 
   /// stock_17-10-2026.xlsx
   static String stockFileNameFor(DateTime asOf) =>
-      'stock_${DateFormat('dd-MM-yyyy').format(asOf)}.xlsx';
+      'stock_${fmtFileDate(asOf)}.xlsx';
 
   /// Type exactly as it is written in the db, just tidied:
   /// "issue_out" -> "Issue Out", "Purchase Receipt" stays "Purchase Receipt".
@@ -252,7 +251,6 @@ class ExcelExportService {
     // stored worker id -> name. An id that is not in the map stays as it is.
     Map<String, String> workerNames = const {},
   }) {
-    final dateFmt = DateFormat('yyyy-MM-dd');
     final index = ItemIndex(items);
     final keys = propertyKeys(items);
 
@@ -278,7 +276,7 @@ class ExcelExportService {
       final isIn = tx.direction.toUpperCase() == 'IN';
 
       rows.add([
-        xl.TextCellValue(dateFmt.format(tx.timestamp.toLocal())),
+        xl.TextCellValue(fmtIsoDate(tx.timestamp.toLocal())),
         _cell(item != null ? idOf(item) : tx.itemId),
         for (final k in keys)
           _cell(
@@ -326,11 +324,7 @@ class ExcelExportService {
     required DateTime asOf,
   }) {
     final keys = propertyKeys(items);
-    final headers = [
-      'Item ID',
-      ...keys,
-      'Stock (as of ${DateFormat('dd-MM-yyyy').format(asOf)})',
-    ];
+    final headers = ['Item ID', ...keys, 'Stock (as of ${fmtFileDate(asOf)})'];
 
     final rows = <List<xl.CellValue>>[
       for (final l in lines)
@@ -373,7 +367,10 @@ class ExcelExportService {
         isSuccess: true,
         action: path == null
             ? null
-            : SnackBarAction(label: 'OPEN', onPressed: () => OpenFilex.open(path)),
+            : SnackBarAction(
+                label: 'OPEN',
+                onPressed: () => OpenFilex.open(path),
+              ),
       );
       return true;
     } catch (e) {

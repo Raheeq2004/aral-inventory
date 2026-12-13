@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:aral_project/Admin/Models/staff_member.dart';
+import 'package:aral_project/Admin/providers/firebase_rows.dart';
 import 'package:aral_project/Admin/providers/staff_repository.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
@@ -37,13 +38,11 @@ class FirebaseStaffRepository implements StaffRepository {
   }
 
   List<StaffMember> _parseUsers(Object? raw) {
-    if (raw is! Map) return const []; // no users yet
-    final result = <StaffMember>[];
-    raw.forEach((key, value) {
-      if (key is! String || value is! Map) return;
-      final member = _parseUser(key, value);
+    final result = <StaffMember>[]; // stays empty when there are no users
+    for (final e in rowsOf(raw)) {
+      final member = _parseUser(e.key, e.value);
       if (member != null) result.add(member);
-    });
+    }
     return result;
   }
 
@@ -53,7 +52,7 @@ class FirebaseStaffRepository implements StaffRepository {
     // The Staff page is for stock keepers. Admins never appear in it.
     if (_text(data['role']).toLowerCase() == 'admin') return null;
 
-    final status = _parseStatus(_text(data['status']));
+    final status = StaffStatus.tryParse(data['status']);
     if (status == null) {
       // a typo / missing status: skip it, but say so in the console so the
       // problem is easy to find
@@ -85,14 +84,6 @@ class FirebaseStaffRepository implements StaffRepository {
           DateTime.fromMillisecondsSinceEpoch(0),
       decidedAt: _parseDate(data['decidedAt']),
     );
-  }
-
-  StaffStatus? _parseStatus(String text) {
-    final wanted = text.toLowerCase();
-    for (final s in StaffStatus.values) {
-      if (s.name == wanted) return s;
-    }
-    return null;
   }
 
   // Accepts "2026-11-29T15:53:00.000Z" (what you have now) and also a

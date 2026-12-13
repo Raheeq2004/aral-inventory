@@ -319,8 +319,11 @@ class ImportProvider extends ChangeNotifier {
   /// page calls this for each row, so we never download the whole table.
   /// The code is cleaned the same way the importer saves it: no spaces and
   /// UPPER case.
-  Future<List<ItemRow>> findItemsByCode(String code) =>
-      _importRepo.findByCode(code.trim().toUpperCase());
+  ///
+  /// Fix 3.6: uses the same query as the scanner (ItemsRepository).
+  Future<List<ItemRow>> findItemsByCode(String code) => _itemsRepo
+      .findAllByCode(code.trim().toUpperCase())
+      .timeout(const Duration(seconds: 20));
 
   /// "Reprint labels", part 2: make labels for the items that were found.
   /// The reprint page only returns items that exist, so there is no "not

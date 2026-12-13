@@ -1,10 +1,10 @@
+import 'package:aral_project/SharedComponents/formatters.dart';
 import 'package:aral_project/Admin/Models/staff_member.dart';
 import 'package:aral_project/Admin/Models/worker_stats.dart';
 import 'package:aral_project/SharedComponents/status_chip.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' show DateFormat, NumberFormat;
-
+import 'package:intl/intl.dart' show NumberFormat;
 
 // Small helpers
 
@@ -29,17 +29,7 @@ String timeAgo(DateTime time, {DateTime? now}) {
   }
   if (days == 1) return 'yesterday';
   if (days < 7) return '$days days ago';
-  return shortDate(time);
-}
-
-/// "24 Nov 2026"
-String shortDate(DateTime time) => DateFormat('d MMM yyyy').format(time);
-
-/// "24 Nov" for this year, "24 Nov 2025" for another year. Short enough
-/// for the narrow cells of the details strip.
-String _shortDay(DateTime time) {
-  final sameYear = time.year == DateTime.now().year;
-  return DateFormat(sameYear ? 'd MMM' : 'd MMM yyyy').format(time);
+  return fmtDate(time);
 }
 
 final NumberFormat _countFormat = NumberFormat('#,##0');
@@ -57,7 +47,7 @@ String _lastActivityText(DateTime time, {DateTime? now}) {
 
   if (daysAgo == 0) return 'Today';
   if (daysAgo == 1) return 'Yesterday';
-  return _shortDay(local);
+  return fmtDayMaybeYear(local);
 }
 
 // Avatar: the round "AS" badge
@@ -95,9 +85,8 @@ class StaffAvatar extends StatelessWidget {
         backgroundColor: background,
         child: Text(
           member.initials,
-          style: Theme.of(
-            context,
-          ).textTheme.labelLarge?.copyWith(color: foreground),
+          style: Theme.of(context).textTheme.labelLarge
+              ?.copyWith(color: foreground),
         ),
       ),
     );
@@ -256,7 +245,10 @@ class PendingRequestCard extends StatelessWidget {
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: busy ? null : onDecline,
-                    icon: const Icon(Icons.close_rounded, size: AppTheme.iconMd),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      size: AppTheme.iconMd,
+                    ),
                     label: const Text('Decline'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppTheme.textColorPrimary,
@@ -280,7 +272,10 @@ class PendingRequestCard extends StatelessWidget {
                               color: AppTheme.textColorPrimary,
                             ),
                           )
-                        : const Icon(Icons.check_rounded, size: AppTheme.iconMd),
+                        : const Icon(
+                            Icons.check_rounded,
+                            size: AppTheme.iconMd,
+                          ),
                     label: const Text('Approve'),
                   ),
                 ),
@@ -326,7 +321,9 @@ class ApprovedStaffTile extends StatelessWidget {
     // deactivated worker, deactivated) this account.
     final decided = member.decidedAt;
     final word = inactive ? 'Deactivated' : 'Approved';
-    final dateLine = decided == null ? word : '$word ${_shortDay(decided)}';
+    final dateLine = decided == null
+        ? word
+        : '$word ${fmtDayMaybeYear(decided)}';
 
     return Card(
       margin: EdgeInsets.zero,
@@ -529,7 +526,7 @@ class DeclinedStaffTile extends StatelessWidget {
                 member: member,
                 chip: StatusChip(
                   kind: StatusKind.inactive,
-                  label: 'Declined · ${shortDate(when)}',
+                  label: 'Declined · ${fmtDate(when)}',
                 ),
               ),
             ),

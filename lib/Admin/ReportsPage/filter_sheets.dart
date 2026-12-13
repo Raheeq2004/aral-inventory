@@ -1,3 +1,4 @@
+import 'package:aral_project/SharedComponents/formatters.dart';
 import 'package:aral_project/Admin/ReportsPage/location_tree.dart';
 import 'package:aral_project/Admin/ReportsPage/report_filters.dart';
 import 'package:aral_project/Admin/ReportsPage/report_widgets.dart';
@@ -463,9 +464,7 @@ class _DateField extends StatelessWidget {
       children: [
         _Label(label),
         _FieldButton(
-          text:
-              '${date.day.toString().padLeft(2, '0')} '
-              '${_months[date.month - 1]} ${date.year}',
+          text: fmtDate(date),
           filled: true,
           enabled: true,
           onTap: onTap,
@@ -473,21 +472,6 @@ class _DateField extends StatelessWidget {
       ],
     );
   }
-
-  static const _months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
 }
 
 // =====================================================================

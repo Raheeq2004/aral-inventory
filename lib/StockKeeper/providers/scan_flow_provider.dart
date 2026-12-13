@@ -100,7 +100,7 @@ class ScanFlowProvider extends ChangeNotifier {
     if (offline) return _catalog.byId(id);
     try {
       return await _itemsRepo
-          .itemByIdDirect(id)
+          .itemById(id) // one read, no search: unknown id = null
           .timeout(const Duration(seconds: 10));
     } catch (_) {
       final saved = _catalog.byId(id);

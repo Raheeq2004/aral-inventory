@@ -1,3 +1,6 @@
+import 'package:aral_project/SharedComponents/formatters.dart';
+// fmtDayMonth & co. now live in formatters.dart; re-exported so the
+// Reports files that import this one keep working.
 import 'package:aral_project/Admin/Models/item_row.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -20,10 +23,6 @@ const Map<ReportPeriod, String> kPeriodLabels = {
 // small formatting helpers (shared by the page, the sheets and the picker)
 final NumberFormat _lenFmt = NumberFormat('0.##');
 final NumberFormat _countFmt = NumberFormat('#,##0');
-final DateFormat _dayMonth = DateFormat('d MMM');
-
-/// 4 Dec 2026 -> "4 Dec"
-String fmtDayMonth(DateTime d) => _dayMonth.format(d);
 
 /// 6.3 -> "6.3", 6.0 -> "6"
 String fmtLen(double v) => _lenFmt.format(v);
@@ -57,10 +56,10 @@ String formatRange(DateTimeRange r) {
   final a = r.start;
   final b = r.end;
   if (a.year == b.year && a.month == b.month) {
-    if (a.day == b.day) return _dayMonth.format(a);
-    return '${a.day}–${_dayMonth.format(b)}';
+    if (a.day == b.day) return fmtDayMonth(a);
+    return '${a.day}–${fmtDayMonth(b)}';
   }
-  return '${_dayMonth.format(a)} – ${_dayMonth.format(b)}';
+  return '${fmtDayMonth(a)} – ${fmtDayMonth(b)}';
 }
 
 const Object _keep = Object();
@@ -217,5 +216,4 @@ class ReportFilters {
     ];
     return parts.isEmpty ? 'Any' : parts.join(' · ');
   }
-
 }

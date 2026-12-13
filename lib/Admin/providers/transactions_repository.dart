@@ -2,6 +2,7 @@ import 'package:aral_project/Admin/Models/item_row.dart';
 import 'package:aral_project/Admin/Models/transaction_filters.dart';
 import 'package:aral_project/Admin/Models/transaction_types.dart';
 import 'package:aral_project/Admin/Models/transactions_model.dart';
+import 'package:aral_project/Admin/ReportsPage/report_filters.dart';
 import 'package:aral_project/Admin/providers/items_repository.dart';
 import 'package:aral_project/Admin/providers/locations_repository.dart';
 import 'package:firebase_database/firebase_database.dart';
@@ -91,44 +92,46 @@ class TransactionData extends ChangeNotifier {
       }).toList();
     }
 
-    if (f.date != null) {
+    final period = f.date;
+    if (period != null) {
       final now = DateTime.now();
+      final yesterday = now.subtract(const Duration(days: 1));
+      final lastMonth = DateTime(now.year, now.month - 1);
+      bool sameDay(DateTime a, DateTime b) =>
+          a.year == b.year && a.month == b.month && a.day == b.day;
+
       list = list.where((tx) {
-        final txDate = tx.timestamp;
-        if (f.date == 'Today') {
-          return txDate.year == now.year &&
-              txDate.month == now.month &&
-              txDate.day == now.day;
-        } else if (f.date == 'Yesterday') {
-          final yesterday = now.subtract(const Duration(days: 1));
-          return txDate.year == yesterday.year &&
-              txDate.month == yesterday.month &&
-              txDate.day == yesterday.day;
-        } else if (f.date == 'Last 7 days') {
-          final difference = now.difference(txDate).inDays;
-          return difference >= 0 && difference < 7;
-        } else if (f.date == 'This month') {
-          return txDate.year == now.year && txDate.month == now.month;
-        } else if (f.customRange != null) {
-          final startDate = DateTime(
-            f.customRange!.start.year,
-            f.customRange!.start.month,
-            f.customRange!.start.day,
-          );
-          final endDate = DateTime(
-            f.customRange!.end.year,
-            f.customRange!.end.month,
-            f.customRange!.end.day,
-            23,
-            59,
-            59,
-          );
-          return txDate.isAfter(
-                startDate.subtract(const Duration(seconds: 1)),
-              ) &&
-              txDate.isBefore(endDate.add(const Duration(seconds: 1)));
+        // Timestamps are saved in UTC: compare in the phone's own time,
+        // or a scan at 01:00 Amman time would count as "yesterday".
+        final t = tx.timestamp.toLocal();
+        switch (period) {
+          case ReportPeriod.today:
+            return sameDay(t, now);
+          case ReportPeriod.yesterday:
+            return sameDay(t, yesterday);
+          case ReportPeriod.last7Days:
+            final days = now.difference(t).inDays;
+            return days >= 0 && days < 7;
+          case ReportPeriod.thisMonth:
+            return t.year == now.year && t.month == now.month;
+          case ReportPeriod.lastMonth:
+            return t.year == lastMonth.year && t.month == lastMonth.month;
+          case ReportPeriod.custom:
+            final range = f.customRange;
+            if (range == null) return true;
+            final start = DateTime(
+              range.start.year,
+              range.start.month,
+              range.start.day,
+            );
+            // the whole last day counts: up to (not including) the next midnight
+            final end = DateTime(
+              range.end.year,
+              range.end.month,
+              range.end.day,
+            ).add(const Duration(days: 1));
+            return !t.isBefore(start) && t.isBefore(end);
         }
-        return true;
       }).toList();
     }
 
@@ -136,14 +139,15 @@ class TransactionData extends ChangeNotifier {
       list = list.where((tx) => tx.length == f.length).toList();
     }
 
-    if (f.sort != null) {
-      if (f.sort == 'Newest first') {
+    switch (f.sort) {
+      case TransactionSort.newest:
         list.sort((a, b) => b.timestamp.compareTo(a.timestamp));
-      } else if (f.sort == 'Oldest first') {
+      case TransactionSort.oldest:
         list.sort((a, b) => a.timestamp.compareTo(b.timestamp));
-      } else if (f.sort == 'Largest quantity') {
+      case TransactionSort.largestQuantity:
         list.sort((a, b) => b.quantity.compareTo(a.quantity));
-      }
+      case null:
+        break; // the order they were loaded in
     }
 
     return list;

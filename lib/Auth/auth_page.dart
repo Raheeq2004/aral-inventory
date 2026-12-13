@@ -169,12 +169,26 @@ class _AuthPageState extends State<AuthPage> with TickerProviderStateMixin {
   // ── Results shared by email and Google flows ───────────────────────────────
 
   void _handleSessionResult(StaffSessionResult result) {
-    if (result.status == StaffAccountStatus.approved) {
+    if (result.status == StaffStatus.approved) {
       widget.onApprovedLogin();
       return;
     }
 
-    if (result.status == StaffAccountStatus.rejected) {
+    // Fix 3.5: a deactivated account used to get "Waiting for approval".
+    if (result.status == StaffStatus.inactive) {
+      setState(() {
+        _clearFeedback();
+        _banner = AuthBannerData(
+          kind: AuthBannerKind.error,
+          title: 'Account deactivated',
+          message:
+              'The account ${result.email} has been deactivated. Contact your admin to turn it back on.',
+        );
+      });
+      return;
+    }
+
+    if (result.status == StaffStatus.declined) {
       setState(() {
         _clearFeedback();
         _banner = AuthBannerData(

@@ -13,9 +13,9 @@ import 'package:aral_project/Admin/providers/staff_provider.dart';
 import 'package:aral_project/Admin/providers/transactions_repository.dart';
 import 'package:aral_project/Auth/staff_auth_service.dart';
 import 'package:aral_project/SharedComponents/app_snackbar.dart';
+import 'package:aral_project/SharedComponents/formatters.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -536,7 +536,7 @@ class _ReportsPageState extends State<ReportsPage> {
     final active = _f.activeCount(_kind);
     final asOfText = _f.asOf == null
         ? 'Today, ${fmtDayMonth(now)}'
-        : DateFormat('d MMM yyyy').format(_f.asOf!);
+        : fmtDate(_f.asOf!);
     final worker = _f.worker;
     final workerText = worker == null ? 'Anyone' : _namesOf(staff).of(worker);
 

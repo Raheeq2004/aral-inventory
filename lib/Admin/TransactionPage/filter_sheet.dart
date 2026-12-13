@@ -1,3 +1,5 @@
+import 'package:aral_project/Admin/Models/transaction_filters.dart';
+import 'package:aral_project/Admin/ReportsPage/report_filters.dart';
 import 'package:aral_project/Admin/providers/filter_provider.dart';
 import 'package:aral_project/Admin/providers/transactions_repository.dart';
 import 'package:aral_project/Theme/theme.dart';
@@ -163,35 +165,20 @@ class _FilterBottonSheetContentState extends State<FilterBottonSheetContent> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  _buildCustomChoiceChip(
-                    'Today',
-                    filterProvider.selectedDate == 'Today',
-                    (val) => filterProvider.setDate('Today'),
-                  ),
-                  _buildCustomChoiceChip(
-                    'Yesterday',
-                    filterProvider.selectedDate == 'Yesterday',
-                    (val) => filterProvider.setDate('Yesterday'),
-                  ),
-                  _buildCustomChoiceChip(
-                    'Last 7 days',
-                    filterProvider.selectedDate == 'Last 7 days',
-                    (val) => filterProvider.setDate('Last 7 days'),
-                  ),
-                  _buildCustomChoiceChip(
-                    'This month',
-                    filterProvider.selectedDate == 'This month',
-                    (val) => filterProvider.setDate('This month'),
-                  ),
+                  for (final p in const [
+                    ReportPeriod.today,
+                    ReportPeriod.yesterday,
+                    ReportPeriod.last7Days,
+                    ReportPeriod.thisMonth,
+                  ])
+                    _buildCustomChoiceChip(
+                      kPeriodLabels[p]!,
+                      filterProvider.selectedPeriod == p,
+                      (val) => filterProvider.setDate(p),
+                    ),
                   _buildCustomChoiceChip(
                     'Custom range...',
-                    filterProvider.selectedDate != null &&
-                        ![
-                          'Today',
-                          'Yesterday',
-                          'Last 7 days',
-                          'This month',
-                        ].contains(filterProvider.selectedDate),
+                    filterProvider.selectedPeriod == ReportPeriod.custom,
                     (val) async {
                       // Show Flutter's built-in date range picker
                       final DateTimeRange? picked = await showDateRangePicker(
@@ -549,21 +536,12 @@ class _FilterBottonSheetContentState extends State<FilterBottonSheetContent> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  _buildCustomChoiceChip(
-                    'Newest first',
-                    filterProvider.selectedSort == 'Newest first',
-                    (val) => filterProvider.setSort('Newest first'),
-                  ),
-                  _buildCustomChoiceChip(
-                    'Oldest first',
-                    filterProvider.selectedSort == 'Oldest first',
-                    (val) => filterProvider.setSort('Oldest first'),
-                  ),
-                  _buildCustomChoiceChip(
-                    'Largest quantity',
-                    filterProvider.selectedSort == 'Largest quantity',
-                    (val) => filterProvider.setSort('Largest quantity'),
-                  ),
+                  for (final s in TransactionSort.values)
+                    _buildCustomChoiceChip(
+                      s.label,
+                      filterProvider.selectedSortOrder == s,
+                      (val) => filterProvider.setSort(s),
+                    ),
                 ],
               ),
 

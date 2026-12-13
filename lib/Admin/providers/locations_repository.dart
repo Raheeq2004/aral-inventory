@@ -1,3 +1,4 @@
+import 'package:aral_project/Admin/providers/firebase_rows.dart';
 import 'package:firebase_database/firebase_database.dart';
 
 /// Reads the `locations` table. Locations almost never change, so the
@@ -34,17 +35,7 @@ class LocationsRepository {
 
   Future<List<Map>> _download() async {
     final snap = await _locationsRef.get();
-    // Firebase returns a List when keys are 0,1,2... and a Map otherwise.
-    final raw = snap.value;
-    final Iterable all = raw is Map
-        ? raw.values
-        : raw is List
-        ? raw
-        : const [];
-    return _rows = [
-      for (final row in all)
-        if (row is Map) row,
-    ];
+    return _rows = [for (final e in rowsOf(snap.value)) e.value];
   }
 
   // ---------------- what the app asks for ----------------
