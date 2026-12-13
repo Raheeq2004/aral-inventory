@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:aral_project/Admin/Models/item_row.dart';
 import 'package:aral_project/Admin/Models/transaction_filters.dart';
 import 'package:aral_project/Admin/Models/transaction_types.dart';
 import 'package:aral_project/Admin/Models/transactions_model.dart';
 import 'package:aral_project/Admin/ReportsPage/report_filters.dart';
+import 'package:aral_project/Admin/providers/firebase_rows.dart';
 import 'package:aral_project/Admin/providers/items_repository.dart';
 import 'package:aral_project/Admin/providers/locations_repository.dart';
 import 'package:firebase_database/firebase_database.dart';
@@ -139,15 +142,16 @@ class TransactionData extends ChangeNotifier {
       list = list.where((tx) => tx.length == f.length).toList();
     }
 
+    // No sort chosen = newest first (the newest transaction on top,
+    // the oldest at the bottom). Firebase sends them in key order, which
+    // is not always the time order.
     switch (f.sort) {
-      case TransactionSort.newest:
+      case TransactionSort.newest || null:
         list.sort((a, b) => b.timestamp.compareTo(a.timestamp));
       case TransactionSort.oldest:
         list.sort((a, b) => a.timestamp.compareTo(b.timestamp));
       case TransactionSort.largestQuantity:
         list.sort((a, b) => b.quantity.compareTo(a.quantity));
-      case null:
-        break; // the order they were loaded in
     }
 
     return list;
@@ -162,38 +166,95 @@ class TransactionData extends ChangeNotifier {
   void setFilters(TransactionFilters filters) {
     _filters = filters;
     notifyListeners();
+    // A custom range older than what is loaded → fetch from its first day
+    // (fix 2.6). The list fills in by itself when the download finishes.
+    final start = filters.customRange?.start;
+    if (start != null) unawaited(loadSince(start));
   }
 
   // ===================================================================
   // LOADING
   // ===================================================================
 
-  Future<void> getTransactions() async {
+  // Fix 2.6: the app no longer downloads EVERY transaction ever made when
+  // the admin opens it. It loads the last [recentWindow] (90 days), and
+  // older ones only when a screen needs them:
+  //   • a custom date range that starts earlier (Transactions filter)
+  //   • a report for an older period / "stock as of" an older date
+  //   • the Staff page (its totals count everything)
+  //   • the "Show older transactions" button at the end of the list
+  // Firebase finds them fast with ".indexOn": ["timestamp"] in the rules.
+
+  /// How far back the first load goes.
+  static const Duration recentWindow = Duration(days: 90);
+
+  /// The oldest day that is loaded. null = EVERYTHING is loaded.
+  DateTime? _loadedSince;
+  bool _windowSet = false; // false until the first load picks the window
+
+  /// The oldest day in memory (null = all history is loaded).
+  DateTime? get loadedSince => _windowSet ? _loadedSince : null;
+
+  /// true = there may be older transactions that are not loaded yet.
+  bool get hasOlder => _windowSet && _loadedSince != null;
+
+  /// Loads (or reloads) the transactions of the current window.
+  /// The first call sets the window to the last 90 days.
+  Future<void> getTransactions() {
+    if (!_windowSet) {
+      _windowSet = true;
+      _loadedSince = _startOfDay(DateTime.now().subtract(recentWindow));
+    }
+    return _load(_loadedSince);
+  }
+
+  /// Makes sure everything from [from] until now is loaded.
+  /// [from] = null → load ALL history. Does nothing if it is already there.
+  Future<void> loadSince(DateTime? from) async {
+    if (_windowSet && _loadedSince == null) return; // all already loaded
+    final current = _loadedSince;
+    if (from != null && current != null && !from.isBefore(current)) return;
+    _windowSet = true;
+    _loadedSince = from == null ? null : _startOfDay(from);
+    await _load(_loadedSince);
+  }
+
+  /// Every transaction ever made (Staff totals, "Show older" button).
+  Future<void> loadAll() => loadSince(null);
+
+  static DateTime _startOfDay(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  // Loads run one after another (never two at once), so an older,
+  // slower answer can never overwrite a newer one.
+  Future<void> _queue = Future.value();
+  Future<void> _load(DateTime? since) {
+    // true at once (not only when the download really starts), so a
+    // screen asking right now knows the numbers are not complete yet.
+    isLoading = true;
+    return _queue = _queue.then((_) => _fetch(since));
+  }
+
+  Future<void> _fetch(DateTime? since) async {
     isLoading = true;
     loadFailed = false;
     notifyListeners();
     try {
-      final snapshot = await FirebaseDatabase.instance
-          .ref('transactions')
-          .get();
+      // Timestamps are saved as UTC ISO text ("2026-12-09T17:51:00.000Z"),
+      // which sorts in time order, so startAt = "from this moment on".
+      Query query = FirebaseDatabase.instance.ref('transactions');
+      if (since != null) {
+        query = query
+            .orderByChild('timestamp')
+            .startAt(since.toUtc().toIso8601String());
+      }
+      final snapshot = await query.get();
 
       // Build the new list on the side, then swap it in, so the screen
-      // never shows a half-loaded list. An empty node gives an empty list
-      // (before, the old list stayed on screen).
-      final loaded = <TransactionModel>[];
-      final raw = snapshot.value;
-      if (raw is Map) {
-        raw.forEach((key, value) {
-          if (value is Map) {
-            loaded.add(
-              TransactionModel.fromMap(
-                Map<String, dynamic>.from(value),
-                key.toString(),
-              ),
-            );
-          }
-        });
-      }
+      // never shows a half-loaded list. An empty node gives an empty list.
+      final loaded = [
+        for (final e in rowsOf(snapshot.value))
+          TransactionModel.fromMap(Map<String, dynamic>.from(e.value), e.key),
+      ];
       transactionDataList = loaded;
 
       if (loaded.isNotEmpty) await _attachItemDetails();

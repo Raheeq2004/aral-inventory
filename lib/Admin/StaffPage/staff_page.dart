@@ -67,6 +67,14 @@ class _StaffPageState extends State<StaffPage>
       vsync: this,
       initialIndex: hasWaiting ? 0 : 1,
     );
+
+    // Fix 2.6: the app keeps only the last 90 days in memory, but each
+    // worker's totals here count ALL their transactions. So load the full
+    // history once, after the first frame (a download can't start while
+    // the page is being built). The cards update when it arrives.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<TransactionData>().loadAll();
+    });
   }
 
   @override

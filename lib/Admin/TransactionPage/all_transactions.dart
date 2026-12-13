@@ -2,6 +2,7 @@ import 'package:aral_project/Admin/TransactionPage/filter_sheet.dart';
 import 'package:aral_project/Admin/components/transactions.dart';
 import 'package:aral_project/Admin/providers/filter_provider.dart';
 import 'package:aral_project/Admin/providers/transactions_repository.dart';
+import 'package:aral_project/SharedComponents/formatters.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -155,19 +156,30 @@ class _AllTransactionsPageState extends State<AllTransactionsPage> {
 
         // 4. The list (loading / empty / cards)
         Expanded(
-          child: transactionData.isLoading
+          // Spinner only while the list is still empty: loading OLDER
+          // transactions keeps the current cards on screen (fix 2.6).
+          child: transactionData.isLoading && items.isEmpty
               ? const Center(child: CircularProgressIndicator())
               : items.isEmpty
-              ? const Center(
-                  child: Text('No transactions found matching criteria.'),
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('No transactions found matching criteria.'),
+                      if (transactionData.hasOlder)
+                        _OlderTransactionsButton(data: transactionData),
+                    ],
+                  ),
                 )
               : ListView.builder(
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppTheme.spaceLg,
                   ),
-                  itemCount: items.length,
-                  itemBuilder: (context, index) =>
-                      TransactionsCard(items[index]),
+                  // +1 row at the end for the "Show older" button
+                  itemCount: items.length + (transactionData.hasOlder ? 1 : 0),
+                  itemBuilder: (context, index) => index < items.length
+                      ? TransactionsCard(items[index])
+                      : _OlderTransactionsButton(data: transactionData),
                 ),
         ),
       ],
@@ -189,6 +201,39 @@ class _AllTransactionsPageState extends State<AllTransactionsPage> {
         onDeleted: onDeleted,
         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.compact,
+      ),
+    );
+  }
+}
+
+/// The last row of the list when older transactions are not loaded yet
+/// (fix 2.6: the app first loads only the last 90 days).
+class _OlderTransactionsButton extends StatelessWidget {
+  const _OlderTransactionsButton({required this.data});
+
+  final TransactionData data;
+
+  @override
+  Widget build(BuildContext context) {
+    final since = data.loadedSince;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppTheme.spaceLg),
+      child: Center(
+        child: data.isLoading
+            ? const SizedBox(
+                width: AppTheme.iconMd,
+                height: AppTheme.iconMd,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : TextButton.icon(
+                onPressed: data.loadAll,
+                icon: const Icon(Icons.history_rounded),
+                label: Text(
+                  since == null
+                      ? 'Show older transactions'
+                      : 'Show transactions before ${fmtDate(since)}',
+                ),
+              ),
       ),
     );
   }
