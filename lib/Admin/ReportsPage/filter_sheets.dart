@@ -6,16 +6,32 @@ import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-typedef CountFor = int Function(ReportFilters draft);
+/// How many rows the draft filters would give.
+/// null = not known yet (older transactions are still loading, fix 2.6).
+typedef CountFor = int? Function(ReportFilters draft);
 
-Future<ReportFilters?> _showSheet(BuildContext context, WidgetBuilder builder) {
+/// "12 rows", or "…" while the number is not known yet.
+String _countText(int? n) => n == null ? '…' : rowsText(n);
+
+/// [refreshOn] = redraw the sheet whenever this changes (the transactions
+/// list), so the count on the button updates when older ones arrive.
+Future<ReportFilters?> _showSheet(
+  BuildContext context,
+  WidgetBuilder builder, {
+  Listenable? refreshOn,
+}) {
   return showModalBottomSheet<ReportFilters>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
     backgroundColor: AppTheme.surfaceColor,
-    builder: builder,
+    builder: refreshOn == null
+        ? builder
+        : (ctx) => ListenableBuilder(
+            listenable: refreshOn,
+            builder: (ctx, _) => builder(ctx),
+          ),
   );
 }
 
@@ -23,9 +39,11 @@ Future<ReportFilters?> showPeriodSheet(
   BuildContext context, {
   required ReportFilters filters,
   required CountFor countFor,
+  Listenable? refreshOn,
 }) => _showSheet(
   context,
   (_) => _PeriodSheet(filters: filters, countFor: countFor),
+  refreshOn: refreshOn,
 );
 
 Future<ReportFilters?> showLocationSheet(
@@ -33,9 +51,11 @@ Future<ReportFilters?> showLocationSheet(
   required ReportFilters filters,
   required LocationTree tree,
   required CountFor countFor,
+  Listenable? refreshOn,
 }) => _showSheet(
   context,
   (_) => _LocationSheet(filters: filters, tree: tree, countFor: countFor),
+  refreshOn: refreshOn,
 );
 
 Future<ReportFilters?> showLengthFinishSheet(
@@ -44,6 +64,7 @@ Future<ReportFilters?> showLengthFinishSheet(
   required List<double> lengths,
   required List<String> finishes,
   required CountFor countFor,
+  Listenable? refreshOn,
 }) => _showSheet(
   context,
   (_) => _LengthFinishSheet(
@@ -52,6 +73,7 @@ Future<ReportFilters?> showLengthFinishSheet(
     finishes: finishes,
     countFor: countFor,
   ),
+  refreshOn: refreshOn,
 );
 
 Future<ReportFilters?> showWorkerSheet(
@@ -61,6 +83,7 @@ Future<ReportFilters?> showWorkerSheet(
   required CountFor countFor,
   // stored id -> name to SHOW. The filter still keeps the id.
   Map<String, String> names = const {},
+  Listenable? refreshOn,
 }) => _showSheet(
   context,
   (_) => _WorkerSheet(
@@ -69,6 +92,7 @@ Future<ReportFilters?> showWorkerSheet(
     names: names,
     countFor: countFor,
   ),
+  refreshOn: refreshOn,
 );
 
 // ---------------------------------------------------------------------
@@ -439,7 +463,7 @@ class _PeriodSheetState extends State<_PeriodSheet> {
         const SizedBox(height: AppTheme.spaceLg),
         ReportButton(
           onPressed: () => Navigator.of(context).pop(draft),
-          label: 'Apply · ${rowsText(widget.countFor(draft))}',
+          label: 'Apply · ${_countText(widget.countFor(draft))}',
         ),
       ],
     );
@@ -603,7 +627,7 @@ class _LocationSheetState extends State<_LocationSheet> {
         const SizedBox(height: AppTheme.spaceLg),
         ReportButton(
           onPressed: () => Navigator.of(context).pop(_draft),
-          label: 'Show ${rowsText(widget.countFor(_draft))}',
+          label: 'Show ${_countText(widget.countFor(_draft))}',
         ),
       ],
     );
@@ -930,7 +954,7 @@ class _LengthFinishSheetState extends State<_LengthFinishSheet> {
         const SizedBox(height: AppTheme.spaceLg),
         ReportButton(
           onPressed: () => Navigator.of(context).pop(_draft),
-          label: 'Show ${rowsText(widget.countFor(_draft))}',
+          label: 'Show ${_countText(widget.countFor(_draft))}',
         ),
       ],
     );
@@ -991,7 +1015,7 @@ class _WorkerSheetState extends State<_WorkerSheet> {
         const SizedBox(height: AppTheme.spaceLg),
         ReportButton(
           onPressed: () => Navigator.of(context).pop(_draft),
-          label: 'Show ${rowsText(widget.countFor(_draft))}',
+          label: 'Show ${_countText(widget.countFor(_draft))}',
         ),
       ],
     );

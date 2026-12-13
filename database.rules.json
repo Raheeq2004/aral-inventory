@@ -28,7 +28,8 @@
     },
     "transactions": {
       ".read": "auth != null && root.child('users/' + auth.uid + '/role').val() === 'admin'",
-      ".write": "auth != null && root.child('users/' + auth.uid + '/status').val() === 'approved'"
+      ".write": "auth != null && root.child('users/' + auth.uid + '/status').val() === 'approved'",
+      ".indexOn": ["timestamp"]
     },
     "counters": {
       ".read": "auth != null && root.child('users/' + auth.uid + '/status').val() === 'approved'",

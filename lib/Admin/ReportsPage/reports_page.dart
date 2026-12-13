@@ -90,6 +90,36 @@ class _ReportsPageState extends State<ReportsPage> {
   /// away and the next build computes the report again.
   void _dropReport() => _report = null;
 
+  /// Fix 2.6: the app keeps only the last 90 days in memory. If this report
+  /// needs older transactions, fetch them (once). When they arrive the
+  /// provider notifies, the report is dropped and built again, complete.
+  ///   Transaction log → from the first day of the period
+  ///   Stock on a date → from that date (today needs nothing)
+  void _ensureHistory(TransactionData data, DateTime now) =>
+      _needsOlder(data, _f, now);
+
+  /// The first day the report [f] needs transactions from
+  /// (null = it needs none, e.g. stock for today).
+  DateTime? _historyFrom(ReportFilters f, DateTime now) =>
+      _kind == ReportKind.stock
+      ? (f.asOf == null ? null : f.asOfDate(now))
+      : f.dateRange(now).start;
+
+  /// true = [f] needs transactions older than what is loaded. Then the
+  /// download is started (once), right after this frame: starting it
+  /// notifies listeners, which is not allowed in the middle of a build.
+  bool _needsOlder(TransactionData data, ReportFilters f, DateTime now) {
+    final from = _historyFrom(f, now);
+    final loaded = data.loadedSince;
+    if (from == null || loaded == null || !from.isBefore(loaded)) {
+      return false;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) data.loadSince(from);
+    });
+    return true;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -232,13 +262,18 @@ class _ReportsPageState extends State<ReportsPage> {
   }
 
   /// "How many rows would these filters give?" (for the sheet buttons)
-  int _countFor(ReportFilters f) {
+  /// null = not known yet: older transactions are still downloading
+  /// (fix 2.6). The sheet shows "…" and redraws when they arrive.
+  int? _countFor(ReportFilters f) {
     if (_kind == ReportKind.stock) {
       var n = 0;
       for (final r in _items) {
         if (_matchesRow(r, f)) n++;
       }
       return n;
+    }
+    if (_needsOlder(_txData, f, DateTime.now()) || _txData.isLoading) {
+      return null;
     }
     final all = _txData.transactionDataList;
     return _logRows(all, f).length;
@@ -317,8 +352,14 @@ class _ReportsPageState extends State<ReportsPage> {
     if (next != null && mounted) setState(() => _f = next);
   }
 
-  Future<void> _openPeriod() async =>
-      _apply(await showPeriodSheet(context, filters: _f, countFor: _countFor));
+  Future<void> _openPeriod() async => _apply(
+    await showPeriodSheet(
+      context,
+      filters: _f,
+      countFor: _countFor,
+      refreshOn: _txData,
+    ),
+  );
 
   Future<void> _openLocation() async {
     final all = _txData.transactionDataList;
@@ -328,6 +369,7 @@ class _ReportsPageState extends State<ReportsPage> {
         filters: _f,
         tree: _treeFor(all),
         countFor: _countFor,
+        refreshOn: _txData,
       ),
     );
   }
@@ -346,6 +388,7 @@ class _ReportsPageState extends State<ReportsPage> {
       lengths: kStandardLengths,
       finishes: _finishOptions,
       countFor: _countFor,
+      refreshOn: _txData,
     ),
   );
 
@@ -366,6 +409,7 @@ class _ReportsPageState extends State<ReportsPage> {
         workers: ids,
         names: {for (final id in ids) id: names.of(id)},
         countFor: _countFor,
+        refreshOn: _txData,
       ),
     );
   }
@@ -522,6 +566,7 @@ class _ReportsPageState extends State<ReportsPage> {
     final staff = context.watch<StaffProvider>();
 
     final now = DateTime.now();
+    _ensureHistory(data, now);
     final report = _reportFor(data.transactionDataList, now);
     final isStock = report.isStock;
     final total = report.total;
