@@ -122,97 +122,103 @@ class EndDrawerMenu extends StatelessWidget {
         children: [
           _DrawerHeader(name: shownName, isAdmin: isAdmin),
 
-          // Expanded + ListView: the rows scroll if a small phone is short
-          // of room, and "Log out" stays pinned at the bottom.
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(AppTheme.spaceMd),
-              children: [
-                // ── group 1: what this role does in the app ──
-                if (isAdmin && onOpenImport != null)
-                  _MenuRow(
-                    icon: Icons.table_chart_outlined,
-                    title: 'Import items',
-                    onTap: () => _openImport(context),
-                  ),
-                if (!isAdmin)
-                  _MenuRow(
-                    icon: Icons.sync_rounded,
-                    title: 'Pending sync',
-                    // Number of transactions still waiting on this phone.
-                    // `Builder` gives a small context of its own, so only
-                    // this badge redraws when the number changes.
-                    badge: Builder(
-                      builder: (context) {
-                        final n = context
-                            .watch<PendingSyncProvider>()
-                            .waitingCount;
-                        // Yellow = "waiting", the same meaning as everywhere.
-                        return n == 0
-                            ? const SizedBox.shrink()
-                            : Badge.count(
-                                count: n,
-                                backgroundColor: AppTheme.warningBorder,
-                                textColor: AppTheme.textColorPrimary,
-                              );
-                      },
-                    ),
-                    onTap: () => _openPendingSync(context),
-                  ),
+          // The rows (scroll if a small phone is short of room) and, under
+          // them, the pinned Log out button. See the two methods below.
+          Expanded(child: _buildMenuRows(context, auth, isAdmin: isAdmin)),
+          _buildLogOutBar(context, auth),
+        ],
+      ),
+    );
+  }
 
-                // a thin line between the two groups (replaces the captions)
-                const Divider(height: AppTheme.spaceLg),
-
-                // ── group 2: the account ──
-                _MenuRow(
-                  icon: Icons.lock_reset_rounded,
-                  title: 'Change password',
-                  onTap: () => _openChangePassword(context, auth),
-                ),
-              ],
+  // ── the rows of the menu ──
+  // ListView: the rows scroll if a small phone is short of room.
+  Widget _buildMenuRows(
+    BuildContext context,
+    StaffAuthService auth, {
+    required bool isAdmin,
+  }) {
+    return ListView(
+      padding: const EdgeInsets.all(AppTheme.spaceMd),
+      children: [
+        // ── group 1: what this role does in the app ──
+        if (isAdmin && onOpenImport != null)
+          _MenuRow(
+            icon: Icons.table_chart_outlined,
+            title: 'Import items',
+            onTap: () => _openImport(context),
+          ),
+        if (!isAdmin)
+          _MenuRow(
+            icon: Icons.sync_rounded,
+            title: 'Pending sync',
+            // Number of transactions still waiting on this phone.
+            // `Builder` gives a small context of its own, so only
+            // this badge redraws when the number changes.
+            badge: Builder(
+              builder: (context) {
+                final n = context.watch<PendingSyncProvider>().waitingCount;
+                // Yellow = "waiting", the same meaning as everywhere.
+                return n == 0
+                    ? const SizedBox.shrink()
+                    : Badge.count(
+                        count: n,
+                        backgroundColor: AppTheme.warningBorder,
+                        textColor: AppTheme.textColorPrimary,
+                      );
+              },
             ),
+            onTap: () => _openPendingSync(context),
           ),
 
-          // Log out: pinned at the bottom, under a thin line.
-          DecoratedBox(
-            decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: AppTheme.borderColor)),
-            ),
-            // SafeArea(top: false) = keep the button above the phone's
-            // bottom gesture bar, but do not add a gap at the top.
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppTheme.spaceLg,
-                  AppTheme.spaceMd,
-                  AppTheme.spaceLg,
-                  AppTheme.spaceLg,
-                ),
-                child: SizedBox(
-                  height: AppTheme.controlHeight,
-                  // Red outline + red icon + red word: it is a "leave"
-                  // action, so it is the only red thing in the menu.
-                  child: OutlinedButton.icon(
-                    onPressed: () => _logOut(context, auth),
-                    icon: const Icon(
-                      Icons.logout_rounded,
-                      size: AppTheme.iconMd,
-                    ),
-                    label: const Text('Log out'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppTheme.errorColor,
-                      side: const BorderSide(
-                        color: AppTheme.errorColor,
-                        width: AppTheme.borderMedium,
-                      ),
-                    ),
-                  ),
+        // a thin line between the two groups (replaces the captions)
+        const Divider(height: AppTheme.spaceLg),
+
+        // ── group 2: the account ──
+        _MenuRow(
+          icon: Icons.lock_reset_rounded,
+          title: 'Change password',
+          onTap: () => _openChangePassword(context, auth),
+        ),
+      ],
+    );
+  }
+
+  // ── Log out: pinned at the bottom, under a thin line ──
+  Widget _buildLogOutBar(BuildContext context, StaffAuthService auth) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: AppTheme.borderColor)),
+      ),
+      // SafeArea(top: false) = keep the button above the phone's
+      // bottom gesture bar, but do not add a gap at the top.
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppTheme.spaceLg,
+            AppTheme.spaceMd,
+            AppTheme.spaceLg,
+            AppTheme.spaceLg,
+          ),
+          child: SizedBox(
+            height: AppTheme.controlHeight,
+            // Red outline + red icon + red word: it is a "leave"
+            // action, so it is the only red thing in the menu.
+            child: OutlinedButton.icon(
+              onPressed: () => _logOut(context, auth),
+              icon: const Icon(Icons.logout_rounded, size: AppTheme.iconMd),
+              label: const Text('Log out'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppTheme.errorColor,
+                side: const BorderSide(
+                  color: AppTheme.errorColor,
+                  width: AppTheme.borderMedium,
                 ),
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }
