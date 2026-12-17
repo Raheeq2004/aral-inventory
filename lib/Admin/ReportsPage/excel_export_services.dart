@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:aral_project/Admin/Models/item_row.dart';
+import 'package:aral_project/Admin/Models/transaction_types.dart';
 import 'package:aral_project/Admin/Models/transactions_model.dart';
 import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/SharedComponents/formatters.dart';
@@ -84,21 +85,6 @@ class ExcelExportService {
   /// stock_17-10-2026.xlsx
   static String stockFileNameFor(DateTime asOf) =>
       'stock_${fmtFileDate(asOf)}.xlsx';
-
-  /// Type exactly as it is written in the db, just tidied:
-  /// "issue_out" -> "Issue Out", "Purchase Receipt" stays "Purchase Receipt".
-  static String englishType(String raw) {
-    final t = raw.trim();
-    if (t.isEmpty) return '';
-    if (t.contains('_') || t == t.toLowerCase()) {
-      return t
-          .split(RegExp(r'[_\s]+'))
-          .where((w) => w.isNotEmpty)
-          .map((w) => w[0].toUpperCase() + w.substring(1))
-          .join(' ');
-    }
-    return t;
-  }
 
   // ITEM PROPERTIES  (every report shows ALL of them)
 
@@ -290,7 +276,9 @@ class ExcelExportService {
         xl.TextCellValue(workerNames[tx.stockKeeperId] ?? tx.stockKeeperId),
         xl.TextCellValue(tx.direction.toUpperCase()),
         xl.IntCellValue(isIn ? tx.quantity : -tx.quantity),
-        xl.TextCellValue(englishType(tx.type)),
+        // «مبيعات · DOP» – same text as the app; old rows saved as a code
+        // (e.g. issue_out) are translated too.
+        xl.TextCellValue(typeDisplay(tx.type, tx.direction)),
         // Notes: is this row reversed, or is it a reversal?
         xl.TextCellValue(
           tx.reversed
