@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:aral_project/SharedComponents/app_messages.dart';
 import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/StockKeeper/Step2Page/scan_location_page.dart';
 import 'package:aral_project/StockKeeper/components/length_picker_sheet.dart';
@@ -110,7 +111,7 @@ class _ScanProductPageState extends State<ScanProductPage> {
           unawaited(HapticFeedback.heavyImpact());
           final action = await showNotFoundDialog(
             context,
-            title: 'Product not found',
+            title: Msg.productNotFoundTitle,
             message: _notFoundMessage(
               result.code,
               typed: typed,
@@ -129,11 +130,8 @@ class _ScanProductPageState extends State<ScanProductPage> {
           unawaited(HapticFeedback.heavyImpact());
           final retry = await showNotFoundDialog(
             context,
-            title: 'Check the code',
-            message:
-                '"${result.code}" isn\'t an item number or an item code. '
-                'Type the number under the QR label (like ITM-1201) '
-                'or the item code (like 2MFMF-BT128).',
+            title: Msg.checkCodeTitle,
+            message: Msg.invalidItemCode(result.code),
           );
           // "Enter manually" → open the sheet again so they can retype
           if (retry == NotFoundAction.enterManually && mounted) {
@@ -146,27 +144,19 @@ class _ScanProductPageState extends State<ScanProductPage> {
           // A QR that isn't an ITM-… product label (supplier barcode, old
           // test label…). Short red message, the camera keeps scanning.
           unawaited(HapticFeedback.heavyImpact());
-          _message(
-            'This isn\'t an ARAL product label. '
-            'Scan the ITM label on the product.',
-            error: true,
-          );
+          _message(Msg.notOurProductLabel, error: true);
 
         case LookupStatus.offline:
           // Offline AND the phone has no saved copy yet (the app never
           // ran online). With a saved copy, offline scans just work.
           keepLastCode = true;
-          _message(
-            'No internet, and no data is saved on this phone yet. '
-            'Connect once so the phone can download it.',
-            error: true,
-          );
+          _message(Msg.noInternetNoData, error: true);
 
         case LookupStatus.failed:
           keepLastCode = true;
           // Online, but Firebase failed / was too slow (the real error is
           // printed in the debug console).
-          _message('Something went wrong. Try again.', error: true);
+          _message(Msg.somethingWrong, error: true);
       }
     } finally {
       _paused = false;
@@ -185,22 +175,16 @@ class _ScanProductPageState extends State<ScanProductPage> {
   }) {
     // a SHELF label was scanned on the product step
     if (ScanFlowProvider.looksLikeLocation(code)) {
-      return '$code is a location label. Scan the label on the product first.';
+      return Msg.locationLabelOnProductStep(code);
     }
     // OFFLINE: we only looked in the copy saved on the phone. The item may
     // be new (added after that copy) → don't say "not registered".
-    if (offline) {
-      return '$code isn\'t in the data saved on this phone '
-          '(item data from ${savedAtText(savedAt)}). '
-          'Connect to the internet to check again.';
-    }
+    if (offline) return Msg.notInPhoneData(code, savedAt);
     // a product label (or a typed number) whose id doesn't exist
     if (ScanFlowProvider.productIdFrom(code, allowBareNumber: typed) != null) {
-      return 'Item $code isn\'t registered in the system. '
-          'Check the label or ask your admin.';
+      return Msg.itemIdNotRegistered(code);
     }
-    return 'The code $code isn\'t registered in the system. '
-        'Check the label or ask your admin to add it.';
+    return Msg.itemCodeNotRegistered(code);
   }
 
   // ---------------------------------------------------------------

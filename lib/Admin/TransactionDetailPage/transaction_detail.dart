@@ -1,4 +1,4 @@
-import 'dart:async'; // TimeoutException
+import 'dart:async'; // StreamSubscription
 
 import 'package:aral_project/Admin/Models/item_row.dart';
 import 'package:aral_project/Admin/Models/transaction_types.dart';
@@ -6,6 +6,7 @@ import 'package:aral_project/Admin/Models/transactions_model.dart';
 import 'package:aral_project/Admin/providers/staff_provider.dart';
 import 'package:aral_project/Admin/providers/transactions_repository.dart';
 import 'package:aral_project/Auth/staff_auth_service.dart';
+import 'package:aral_project/SharedComponents/app_messages.dart';
 import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/SharedComponents/direction_badge.dart';
 import 'package:aral_project/SharedComponents/direction_segmented_button.dart';
@@ -158,21 +159,13 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
           .timeout(const Duration(seconds: 10));
 
       if (!mounted) return;
-      _showMessage('Changes saved');
+      _showMessage(Msg.changesSaved);
       Navigator.pop(context);
     } on InsufficientStockException catch (e) {
-      _showMessage(
-        _belowZeroMessage(
-          e,
-          'save: changing ${tx.direction} ${tx.quantity} '
-          'to $_direction $newQty',
-        ),
-        isError: true,
-      );
-    } on TimeoutException {
-      _showMessage('Couldn\'t save. Check your connection.', isError: true);
-    } catch (_) {
-      _showMessage('Couldn\'t save. Try again.', isError: true);
+      _showMessage(_belowZeroMessage(e, reverse: false), isError: true);
+    } catch (e) {
+      // One line for "no connection" and "other" (see Msg.failed).
+      _showMessage(Msg.failed(Msg.whatSaveEdit, e), isError: true);
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -199,7 +192,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
   Future<void> _reverse() async {
     if (!_online) return;
     if (_hasChanges) {
-      _showMessage('Save or cancel your changes before reversing.');
+      _showMessage(Msg.saveOrCancelFirst);
       return;
     }
     if (!await _confirmReverse()) return;
@@ -220,32 +213,35 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
           .reverseTransaction(original: tx, reversedBy: adminId)
           .timeout(const Duration(seconds: 10));
       if (!mounted) return;
-      _showMessage('Transaction #${tx.transactionId} reversed');
+      _showMessage(Msg.reversed('${tx.transactionId}'));
       Navigator.pop(context);
     } on InsufficientStockException catch (e) {
-      _showMessage(
-        _belowZeroMessage(e, 'reverse: undoing ${tx.direction} ${tx.quantity}'),
-        isError: true,
-      );
-    } on TimeoutException {
-      _showMessage('Couldn\'t reverse. Check your connection.', isError: true);
-    } catch (_) {
-      _showMessage('Couldn\'t reverse. Try again.', isError: true);
+      _showMessage(_belowZeroMessage(e, reverse: true), isError: true);
+    } catch (e) {
+      _showMessage(Msg.failed(Msg.whatReverse, e), isError: true);
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
   }
 
-  /// Clear text for "the stock would go below zero", e.g.
-  /// "Can't save: changing IN 101 to OUT 101 would leave -69 pcs of
-  ///  1BMBM010-1003 in stock (133 now)."
-  String _belowZeroMessage(InsufficientStockException e, String action) {
+  /// The alert for "the stock would not be enough", in simple Arabic:
+  /// the current stock and how many pieces the change takes out (no
+  /// negative number). The wording lives in Msg (app_messages.dart).
+  String _belowZeroMessage(
+    InsufficientStockException e, {
+    required bool reverse,
+  }) {
+    final title = reverse ? Msg.cantReverse : Msg.cantSaveEdit;
     final now = e.available;
-    final change = e.requested;
-    if (now == null || change == null) return e.message; // old-style error
-    final after = now - change;
-    return "Can't $action would leave $after pcs of ${tx.itemCode} "
-        'in stock ($now now).';
+    final take = e.requested;
+    if (now == null || take == null) return Msg.stockTooLowShort(title);
+    return Msg.stockTooLow(
+      title: title,
+      itemCode: tx.itemCode,
+      available: now,
+      take: take,
+      what: reverse ? 'عكس هذه العملية' : 'التعديل',
+    );
   }
 
   void _showMessage(String text, {bool isError = false}) {
@@ -952,7 +948,7 @@ class _ReverseDialog extends StatelessWidget {
               Expanded(
                 child: Text(
                   notEnough
-                      ? 'Not enough stock to reverse this.'
+                      ? Msg.notEnoughToReverse
                       : 'Transaction #${t.numericId} will be locked after this.',
                   style: textTheme.bodySmall?.copyWith(
                     color: notEnough

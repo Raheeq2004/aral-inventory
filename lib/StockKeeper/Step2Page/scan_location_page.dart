@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:aral_project/Admin/Models/item_row.dart';
+import 'package:aral_project/SharedComponents/app_messages.dart';
 import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/StockKeeper/Step3Page/components/summary_info_cards.dart';
 import 'package:aral_project/StockKeeper/Step3Page/quantity_page.dart';
@@ -86,22 +87,17 @@ class _ScanLocationPageState extends State<ScanLocationPage> {
           final clean = code.trim().toUpperCase();
           final action = await showNotFoundDialog(
             context,
-            title: 'Location not found',
+            title: Msg.locationNotFoundTitle,
             message: ScanFlowProvider.looksLikeLocation(clean)
                 // offline → only the copy saved on the phone was searched
                 ? (flow.lastUsedPhoneCopy
-                      ? '$clean isn\'t in the data saved on this phone '
-                            '(item data from ${savedAtText(flow.phoneCopySavedAt)}). '
-                            'Connect to the internet to check again.'
-                      : 'The code $clean isn\'t registered in the system. '
-                            'Check the shelf label or ask your admin to add it.')
+                      ? Msg.notInPhoneData(clean, flow.phoneCopySavedAt)
+                      : Msg.shelfCodeNotRegistered(clean))
                 // an ITM-… label = a PRODUCT label scanned on the shelf step
                 : ScanFlowProvider.looksLikeProduct(clean)
-                ? '$clean is a product label. '
-                      'Scan the label on the rack or shelf.'
+                ? Msg.productLabelOnLocationStep(clean)
                 // any other shape → not one of our shelf labels
-                : '$clean isn\'t a location code. '
-                      'Scan the label on the rack or shelf.',
+                : Msg.notALocationCode(clean),
           );
           if (action == NotFoundAction.enterManually && mounted) {
             _paused = false;
@@ -111,15 +107,11 @@ class _ScanLocationPageState extends State<ScanLocationPage> {
         case LocationStatus.offline:
           // offline AND no saved copy on the phone yet
           keepLastCode = true;
-          _message(
-            'No internet, and no data is saved on this phone yet. '
-            'Connect once so the phone can download it.',
-            error: true,
-          );
+          _message(Msg.noInternetNoData, error: true);
 
         case LocationStatus.failed:
           keepLastCode = true;
-          _message('Something went wrong. Try again.', error: true);
+          _message(Msg.somethingWrong, error: true);
       }
     } finally {
       _paused = false;
