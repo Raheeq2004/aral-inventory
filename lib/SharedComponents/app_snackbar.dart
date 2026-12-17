@@ -1,3 +1,4 @@
+import 'package:aral_project/SharedComponents/app_messages.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
 
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 ///
 ///   normal  → dark graphite bar, white text   (set by the theme)
 ///   success → same bar + a white check icon   (isSuccess: true)
+///   Arabic text → the bar is read right-to-left (icon on the right).
 ///   error   → WHITE bar with a RED outline, a red alert icon and DARK text
 ///             (red is only on the border + icon, never a solid red block)
 ///
@@ -31,6 +33,9 @@ void showAppSnackBar(
       ? AppTheme.textColorPrimary
       : AppTheme.surfaceColor;
 
+  // An Arabic message is laid out right-to-left; English stays as before.
+  final bool rtl = isArabicText(message);
+
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(
@@ -54,7 +59,8 @@ void showAppSnackBar(
         duration: action != null
             ? const Duration(seconds: 4)
             : (isError
-                  ? const Duration(seconds: 3)
+                  // a long error (two lines of Arabic) needs more time to read
+                  ? Duration(seconds: message.length > 60 ? 5 : 3)
                   : const Duration(seconds: 2)),
         // `persist: false` = ALWAYS close by itself when the time is up.
         // Without it, Flutter keeps a toast that has an action button (like
@@ -62,19 +68,22 @@ void showAppSnackBar(
         // while" problem.
         persist: false,
         action: action,
-        content: Row(
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: AppTheme.iconMd, color: iconColor),
-              const SizedBox(width: AppTheme.spaceMd),
-            ],
-            Expanded(
-              child: Text(
-                message,
-                style: text.labelLarge?.copyWith(color: textColor),
+        content: Directionality(
+          textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+          child: Row(
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: AppTheme.iconMd, color: iconColor),
+                const SizedBox(width: AppTheme.spaceMd),
+              ],
+              Expanded(
+                child: Text(
+                  message,
+                  style: text.labelLarge?.copyWith(color: textColor),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:aral_project/SharedComponents/app_messages.dart';
 import 'package:aral_project/StockKeeper/models/pending_transaction.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -183,7 +184,7 @@ class PendingSyncProvider extends ChangeNotifier {
     try {
       return await _pusher(_items[i]);
     } catch (e) {
-      return 'Could not reach the server';
+      return Msg.syncCannotReach;
     }
   }
 

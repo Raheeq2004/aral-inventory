@@ -4,12 +4,13 @@ import 'dart:typed_data';
 import 'package:aral_project/Admin/Models/item_row.dart';
 import 'package:aral_project/Admin/Models/transaction_types.dart';
 import 'package:aral_project/Admin/Models/transactions_model.dart';
+import 'package:aral_project/SharedComponents/app_messages.dart';
 import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/SharedComponents/formatters.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:excel/excel.dart' as xl;
 import 'package:file_saver/file_saver.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
@@ -363,7 +364,13 @@ class ExcelExportService {
       return true;
     } catch (e) {
       if (!context.mounted) return false;
-      showAppSnackBar(context, 'Export failed: $e', isError: true);
+      // The real error goes to the debug console, NOT to the user.
+      debugPrint('Excel export failed: $e');
+      showAppSnackBar(
+        context,
+        Msg.failed(Msg.whatCreateFile, e),
+        isError: true,
+      );
       return false;
     }
   }

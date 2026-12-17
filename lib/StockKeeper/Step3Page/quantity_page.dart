@@ -4,6 +4,7 @@ import 'package:aral_project/Admin/Models/item_row.dart';
 import 'package:aral_project/Admin/Models/transaction_types.dart';
 import 'package:aral_project/Admin/providers/transactions_repository.dart';
 import 'package:aral_project/Auth/staff_auth_service.dart';
+import 'package:aral_project/SharedComponents/app_messages.dart';
 import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/SharedComponents/direction_segmented_button.dart';
 import 'package:aral_project/SharedComponents/offline_banner.dart';
@@ -97,11 +98,7 @@ class _QuantityPageState extends State<QuantityPage> {
 
     if (item == null || location == null) {
       _submitLock = false;
-      showAppSnackBar(
-        context,
-        'Missing product or location. Scan again.',
-        isError: true,
-      );
+      showAppSnackBar(context, Msg.missingProductOrLocation, isError: true);
       return;
     }
 
@@ -183,16 +180,11 @@ class _QuantityPageState extends State<QuantityPage> {
           location,
           available: e.available,
           requested: e.requested,
-          fallbackMessage: e.message,
         );
       }
     } catch (_) {
       if (mounted) {
-        showAppSnackBar(
-          context,
-          'Could not save transaction. Try again.',
-          isError: true,
-        );
+        showAppSnackBar(context, Msg.couldNotSaveTransaction, isError: true);
       }
     } finally {
       _submitLock = false;
@@ -216,14 +208,12 @@ class _QuantityPageState extends State<QuantityPage> {
     String location, {
     int? available,
     int? requested,
-    String? fallbackMessage,
   }) async {
     final edit = await showNotEnoughDialog(
       context,
       locationText: location,
       available: available,
       requested: requested,
-      fallbackMessage: fallbackMessage,
     );
     if (!edit || !mounted) return;
     _quantityFocus.requestFocus();

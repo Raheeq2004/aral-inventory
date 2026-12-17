@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:aral_project/Admin/Models/item_row.dart';
 import 'package:aral_project/Admin/providers/transactions_repository.dart';
 import 'package:aral_project/Auth/staff_auth_service.dart';
+import 'package:aral_project/SharedComponents/app_messages.dart';
 import 'package:aral_project/StockKeeper/models/pending_transaction.dart';
 import 'package:aral_project/StockKeeper/providers/pending_sync_provider.dart';
 
@@ -52,13 +53,17 @@ PendingPusher makePusher(TransactionData txData, StaffAuthService auth) {
       await sendTransaction(txData: txData, auth: auth, t: t);
       return null;
     } on InsufficientStockException catch (e) {
-      return e.message;
+      return Msg.syncNotEnoughStock(
+        available: e.available,
+        requested: e.requested,
+      );
     } on TimeoutException {
-      return 'Connection timed out';
-    } on StateError catch (e) {
-      return e.message;
+      return Msg.syncTimeout;
+    } on StateError {
+      // "Missing item data" (the saved copy has no item).
+      return Msg.syncMissingItem;
     } catch (_) {
-      return 'Could not reach the server';
+      return Msg.syncCannotReach;
     }
   };
 }
