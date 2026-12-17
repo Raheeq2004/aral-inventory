@@ -311,6 +311,9 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
   // ===================================================================
   // UI
   // ===================================================================
+  // build() only ASSEMBLES the page. Each part of the page is a small method
+  // below (appBar, record, item, movement, bottom bar). The page looks and
+  // behaves exactly as before.
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -328,19 +331,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
         }
       },
       child: Scaffold(
-        appBar: AppBar(
-          centerTitle: false,
-          title: Text('Transaction #${tx.numericId}'),
-          actions: [
-            if (!locked)
-              Padding(
-                padding: const EdgeInsets.only(right: AppTheme.spaceMd),
-                child: _ReverseButton(
-                  onPressed: (_isSaving || !_online) ? null : _reverse,
-                ),
-              ),
-          ],
-        ),
+        appBar: _buildAppBar(locked),
         body: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(
             AppTheme.spaceLg,
@@ -366,130 +357,11 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                   ),
                 _SummaryCard(transaction: tx),
                 const SizedBox(height: AppTheme.spaceXl),
-
-                // ============ SECTION 1: RECORD (read only) ============
-                const _SectionTitle('Record · read only'),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _ReadOnlyField(
-                        icon: Icons.person_outline,
-                        label: 'Logged by',
-                        value: _loggedByName(staff),
-                      ),
-                    ),
-                    const SizedBox(width: AppTheme.spaceSm),
-                    Expanded(
-                      child: _ReadOnlyField(
-                        icon: Icons.calendar_today_outlined,
-                        label: 'Date',
-                        value: fmtDateTime(tx.timestamp.toLocal()),
-                      ),
-                    ),
-                  ],
-                ),
+                _buildRecordSection(staff),
                 const SizedBox(height: AppTheme.spaceXl),
-
-                // ============ SECTION 2: ITEM (read only) ============
-                const _SectionTitle('Item · read only'),
-                _ItemCard(
-                  itemCode: tx.itemCode.isNotEmpty
-                      ? tx.itemCode
-                      : (_itemRow?.code ?? (_loadingItem ? '…' : '—')),
-                  chips: _ItemInfoChips(
-                    length: lengthText(_itemRow?.length ?? tx.length),
-                    stock: _loadingItem
-                        ? '…'
-                        : (_itemRow == null
-                              ? '—'
-                              : '${_itemRow!.quantity} pcs'),
-                    weight: _loadingItem
-                        ? '…'
-                        : (_itemRow == null
-                              ? '—'
-                              : '${NumberFormat('#,##0.#').format(_itemRow!.totalWeightKg)} kg'),
-                  ),
-                ),
+                _buildItemSection(),
                 const SizedBox(height: AppTheme.spaceXl),
-
-                // ============ SECTION 3: MOVEMENT (editable) ============
-                _SectionTitle(
-                  (locked || !_online) ? 'Movement' : 'Movement · editable',
-                ),
-                _SectionCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      DirectionSegmentedButton(
-                        value: _direction,
-                        onChanged: readOnly
-                            ? null
-                            : (newDirection) => setState(() {
-                                _direction = newDirection;
-                                _type = _direction == tx.direction
-                                    ? _originalType
-                                    : _resolveTypeLabel(null, _direction);
-                              }),
-                      ),
-                      const SizedBox(height: AppTheme.spaceLg),
-
-                      const _FieldLabel('Quantity'),
-                      TextFormField(
-                        controller: _qtyCtrl,
-                        readOnly: readOnly,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                        ],
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.inventory_2_outlined),
-                          suffixText: 'pcs',
-                        ),
-                        validator: (v) => validateTransactionQuantity(
-                          v,
-                          direction: _direction,
-                          availableStock: _itemRow == null
-                              ? null
-                              : _itemRow!.quantity +
-                                    (tx.direction == 'OUT' ? tx.quantity : 0),
-                        ),
-                      ),
-                      const SizedBox(height: AppTheme.spaceLg),
-
-                      TransactionTypeDropdown(
-                        direction: _direction,
-                        value: _type,
-                        enabled: !readOnly,
-                        onChanged: (label) {
-                          if (label != null) {
-                            setState(() => _type = label);
-                          }
-                        },
-                      ),
-                      const SizedBox(height: AppTheme.spaceLg),
-
-                      const _FieldLabel('Location'),
-                      TextFormField(
-                        controller: _locationCtrl,
-                        readOnly: readOnly,
-                        textCapitalization: TextCapitalization.characters,
-                        decoration: InputDecoration(
-                          prefixIcon: const Icon(Icons.location_on_outlined),
-                          hintText: 'WH1-B3-02',
-                          errorText: _locationError,
-                        ),
-                        validator: (v) {
-                          final s = (v ?? '').trim().toUpperCase();
-                          if (!RegExp(r'^WH\d+-[A-Z]\d+-\d{2}$').hasMatch(s)) {
-                            return 'Format: WH1-B3-02';
-                          }
-                          return null;
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-
+                _buildMovementSection(locked: locked, readOnly: readOnly),
                 if (tx.editedAt != null) ...[
                   const SizedBox(height: AppTheme.spaceSm),
                   Text(
@@ -502,54 +374,210 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
             ),
           ),
         ),
-        bottomNavigationBar: locked
-            ? null
-            : SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppTheme.spaceLg,
-                    AppTheme.spaceSm,
-                    AppTheme.spaceLg,
-                    AppTheme.spaceMd,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: _isSaving ? null : _cancel,
-                          child: const Text('Cancel'),
-                        ),
-                      ),
-                      const SizedBox(width: AppTheme.spaceMd),
-                      Expanded(
-                        child: !_online
-                            ? FilledButton.icon(
-                                onPressed: null,
-                                icon: const Icon(Icons.wifi_off),
-                                label: const Text('Offline'),
-                              )
-                            : FilledButton.icon(
-                                onPressed: _isSaving ? null : _save,
-                                icon: _isSaving
-                                    ? const SizedBox(
-                                        width: AppTheme.iconMd,
-                                        height: AppTheme.iconMd,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          // dark: the Save button is bright green
-                                          color: AppTheme.textColorPrimary,
-                                        ),
-                                      )
-                                    : const Icon(Icons.check),
-                                label: Text(
-                                  _isSaving ? 'Saving…' : 'Save changes',
-                                ),
-                              ),
-                      ),
-                    ],
-                  ),
+        bottomNavigationBar: locked ? null : _buildBottomBar(),
+      ),
+    );
+  }
+
+  // ============ the title bar (with the Reverse button) ============
+  AppBar _buildAppBar(bool locked) {
+    return AppBar(
+      centerTitle: false,
+      title: Text('Transaction #${tx.numericId}'),
+      actions: [
+        if (!locked)
+          Padding(
+            padding: const EdgeInsets.only(right: AppTheme.spaceMd),
+            child: _ReverseButton(
+              onPressed: (_isSaving || !_online) ? null : _reverse,
+            ),
+          ),
+      ],
+    );
+  }
+
+  // ============ SECTION 1: RECORD (read only) ============
+  Widget _buildRecordSection(StaffProvider staff) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _SectionTitle('Record · read only'),
+        Row(
+          children: [
+            Expanded(
+              child: _ReadOnlyField(
+                icon: Icons.person_outline,
+                label: 'Logged by',
+                value: _loggedByName(staff),
+              ),
+            ),
+            const SizedBox(width: AppTheme.spaceSm),
+            Expanded(
+              child: _ReadOnlyField(
+                icon: Icons.calendar_today_outlined,
+                label: 'Date',
+                value: fmtDateTime(tx.timestamp.toLocal()),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  // ============ SECTION 2: ITEM (read only) ============
+  Widget _buildItemSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _SectionTitle('Item · read only'),
+        _ItemCard(
+          itemCode: tx.itemCode.isNotEmpty
+              ? tx.itemCode
+              : (_itemRow?.code ?? (_loadingItem ? '…' : '—')),
+          chips: _ItemInfoChips(
+            length: lengthText(_itemRow?.length ?? tx.length),
+            stock: _loadingItem
+                ? '…'
+                : (_itemRow == null ? '—' : '${_itemRow!.quantity} pcs'),
+            weight: _loadingItem
+                ? '…'
+                : (_itemRow == null
+                      ? '—'
+                      : '${NumberFormat('#,##0.#').format(_itemRow!.totalWeightKg)} kg'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ============ SECTION 3: MOVEMENT (editable) ============
+  Widget _buildMovementSection({required bool locked, required bool readOnly}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SectionTitle(
+          (locked || !_online) ? 'Movement' : 'Movement · editable',
+        ),
+        _SectionCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DirectionSegmentedButton(
+                value: _direction,
+                onChanged: readOnly
+                    ? null
+                    : (newDirection) => setState(() {
+                        _direction = newDirection;
+                        _type = _direction == tx.direction
+                            ? _originalType
+                            : _resolveTypeLabel(null, _direction);
+                      }),
+              ),
+              const SizedBox(height: AppTheme.spaceLg),
+
+              const _FieldLabel('Quantity'),
+              TextFormField(
+                controller: _qtyCtrl,
+                readOnly: readOnly,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.inventory_2_outlined),
+                  suffixText: 'pcs',
+                ),
+                validator: (v) => validateTransactionQuantity(
+                  v,
+                  direction: _direction,
+                  availableStock: _itemRow == null
+                      ? null
+                      : _itemRow!.quantity +
+                            (tx.direction == 'OUT' ? tx.quantity : 0),
                 ),
               ),
+              const SizedBox(height: AppTheme.spaceLg),
+
+              TransactionTypeDropdown(
+                direction: _direction,
+                value: _type,
+                enabled: !readOnly,
+                onChanged: (label) {
+                  if (label != null) {
+                    setState(() => _type = label);
+                  }
+                },
+              ),
+              const SizedBox(height: AppTheme.spaceLg),
+
+              const _FieldLabel('Location'),
+              TextFormField(
+                controller: _locationCtrl,
+                readOnly: readOnly,
+                textCapitalization: TextCapitalization.characters,
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.location_on_outlined),
+                  hintText: 'WH1-B3-02',
+                  errorText: _locationError,
+                ),
+                validator: (v) {
+                  final s = (v ?? '').trim().toUpperCase();
+                  if (!RegExp(r'^WH\d+-[A-Z]\d+-\d{2}$').hasMatch(s)) {
+                    return 'Format: WH1-B3-02';
+                  }
+                  return null;
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ============ the bottom bar: Cancel + Save ============
+  Widget _buildBottomBar() {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppTheme.spaceLg,
+          AppTheme.spaceSm,
+          AppTheme.spaceLg,
+          AppTheme.spaceMd,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: _isSaving ? null : _cancel,
+                child: const Text('Cancel'),
+              ),
+            ),
+            const SizedBox(width: AppTheme.spaceMd),
+            Expanded(
+              child: !_online
+                  ? FilledButton.icon(
+                      onPressed: null,
+                      icon: const Icon(Icons.wifi_off),
+                      label: const Text('Offline'),
+                    )
+                  : FilledButton.icon(
+                      onPressed: _isSaving ? null : _save,
+                      icon: _isSaving
+                          ? const SizedBox(
+                              width: AppTheme.iconMd,
+                              height: AppTheme.iconMd,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                // dark: the Save button is bright green
+                                color: AppTheme.textColorPrimary,
+                              ),
+                            )
+                          : const Icon(Icons.check),
+                      label: Text(_isSaving ? 'Saving…' : 'Save changes'),
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
