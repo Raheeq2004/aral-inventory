@@ -11,7 +11,7 @@ import 'package:flutter/material.dart';
 ///         (Tapping "Get started" then goes straight to your home screen.)
 /// false → the real behaviour: a signed-in user is taken in automatically.
 /// Set it to false before the final version.
-const bool kAlwaysShowSplashButtons = true;
+const bool kAlwaysShowSplashButtons = false;
 
 /// true  → the glow breathes and the scanner line sweeps over the logo and
 ///         text while this screen is open (stops by itself when it closes).

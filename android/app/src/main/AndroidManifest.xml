@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- The stock keeper scans QR labels with the camera -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- The phone vibrates when a scan / a transaction succeeds or fails -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <application
         android:label="aral_project"
         android:name="${applicationName}"

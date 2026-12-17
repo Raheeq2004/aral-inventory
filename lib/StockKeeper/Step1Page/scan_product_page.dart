@@ -1,5 +1,4 @@
-import 'dart:async';
-
+import 'package:aral_project/SharedComponents/app_haptics.dart';
 import 'package:aral_project/SharedComponents/app_messages.dart';
 import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/StockKeeper/Step2Page/scan_location_page.dart';
@@ -15,7 +14,6 @@ import 'package:aral_project/StockKeeper/providers/scan_flow_provider.dart';
 import 'package:aral_project/StockKeeper/worker_routing.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart'; // HapticFeedback (vibration)
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 
@@ -73,7 +71,7 @@ class _ScanProductPageState extends State<ScanProductPage> {
     _lastCode = code;
     _lastAt = now;
 
-    unawaited(HapticFeedback.selectionClick()); // tiny tick: "I saw it"
+    AppHaptics.scanned(); // tiny tick: "I saw it"
     await _lookup(code);
   }
 
@@ -96,7 +94,7 @@ class _ScanProductPageState extends State<ScanProductPage> {
       // switch on the enum: Dart checks that EVERY status is handled.
       switch (result.status) {
         case LookupStatus.found:
-          unawaited(HapticFeedback.mediumImpact()); // clear "done" vibration
+          AppHaptics.success(); // clear "done" vibration
           await _goToStep2();
 
         case LookupStatus.chooseLength:
@@ -104,11 +102,11 @@ class _ScanProductPageState extends State<ScanProductPage> {
           final row = await showLengthPicker(context, result.code, result.rows);
           if (row == null || !mounted) return;
           flow.selectItem(row);
-          unawaited(HapticFeedback.mediumImpact());
+          AppHaptics.success();
           await _goToStep2();
 
         case LookupStatus.notFound:
-          unawaited(HapticFeedback.heavyImpact());
+          AppHaptics.error();
           final action = await showNotFoundDialog(
             context,
             title: Msg.productNotFoundTitle,
@@ -127,7 +125,7 @@ class _ScanProductPageState extends State<ScanProductPage> {
 
         case LookupStatus.invalidCode:
           // Typed text that is neither an item number nor an item code.
-          unawaited(HapticFeedback.heavyImpact());
+          AppHaptics.error();
           final retry = await showNotFoundDialog(
             context,
             title: Msg.checkCodeTitle,
@@ -143,7 +141,7 @@ class _ScanProductPageState extends State<ScanProductPage> {
           keepLastCode = true;
           // A QR that isn't an ITM-… product label (supplier barcode, old
           // test label…). Short red message, the camera keeps scanning.
-          unawaited(HapticFeedback.heavyImpact());
+          AppHaptics.error();
           _message(Msg.notOurProductLabel, error: true);
 
         case LookupStatus.offline:
@@ -221,7 +219,7 @@ class _ScanProductPageState extends State<ScanProductPage> {
       } else {
         // a row without an id (shouldn't happen) → use it as it is
         context.read<ScanFlowProvider>().selectItem(picked);
-        unawaited(HapticFeedback.mediumImpact());
+        AppHaptics.success();
         await _goToStep2();
       }
       return;

@@ -159,7 +159,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
           .timeout(const Duration(seconds: 10));
 
       if (!mounted) return;
-      _showMessage(Msg.changesSaved);
+      _showMessage('Changes saved');
       Navigator.pop(context);
     } on InsufficientStockException catch (e) {
       _showMessage(_belowZeroMessage(e, reverse: false), isError: true);
@@ -192,7 +192,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
   Future<void> _reverse() async {
     if (!_online) return;
     if (_hasChanges) {
-      _showMessage(Msg.saveOrCancelFirst);
+      _showMessage('Save or cancel your changes before reversing.');
       return;
     }
     if (!await _confirmReverse()) return;
@@ -213,7 +213,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
           .reverseTransaction(original: tx, reversedBy: adminId)
           .timeout(const Duration(seconds: 10));
       if (!mounted) return;
-      _showMessage(Msg.reversed('${tx.transactionId}'));
+      _showMessage('Transaction #${tx.transactionId} reversed');
       Navigator.pop(context);
     } on InsufficientStockException catch (e) {
       _showMessage(_belowZeroMessage(e, reverse: true), isError: true);
@@ -976,7 +976,7 @@ class _ReverseDialog extends StatelessWidget {
               Expanded(
                 child: Text(
                   notEnough
-                      ? Msg.notEnoughToReverse
+                      ? 'Not enough stock to reverse this.'
                       : 'Transaction #${t.numericId} will be locked after this.',
                   style: textTheme.bodySmall?.copyWith(
                     color: notEnough
