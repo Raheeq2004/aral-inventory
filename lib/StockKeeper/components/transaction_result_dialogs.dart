@@ -43,8 +43,10 @@ Future<SavedAction> showSavedDialog(
   int? waitingCount, // offline only
   Duration autoClose = const Duration(seconds: 2),
 }) async {
-  // A strong vibration: the keeper FEELS it, even without looking.
-  unawaited(HapticFeedback.heavyImpact());
+  // A quiet, short vibration = "the transaction was saved". It is softer
+  // than the error one (showNotEnoughDialog uses heavyImpact), so the keeper
+  // can tell success from failure without looking at the screen.
+  unawaited(HapticFeedback.mediumImpact());
 
   final action = await showDialog<SavedAction>(
     context: context,
