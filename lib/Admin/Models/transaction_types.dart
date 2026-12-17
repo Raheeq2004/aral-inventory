@@ -7,15 +7,21 @@
 // this file.
 //
 // Each type has:
-//   code      → stored in Firebase (short English, NEVER changes)
-//   label     → shown to the user (Arabic)
+//   code      → internal id (short English, NEVER changes)
+//   label     → the ARABIC name. THIS is what we save in Firebase.
+//   short     → the English shortcut the manager uses (DOP, SRT, LTO …)
 //   direction → 'IN' or 'OUT' (a type belongs to ONE direction)
 //
-// Why store a code and show Arabic?
-//   If someone later changes the Arabic wording, old transactions still
-//   work, because Firebase only has the code (e.g. "issue_out").
+// What the USER SEES is `display` = "Arabic · SHORT" (e.g. «مبيعات · DOP»).
+// Firebase keeps ONLY the Arabic name (no shortcut), so the shortcut can be
+// changed later without breaking old transactions.
 //
-// The list below is the one ARAL's manager gave us (Nov 2026).
+// Why do we keep a code too?
+//   The code never changes, so the app can still recognise a transaction
+//   if the Arabic wording or the shortcut is edited later. Old rows that
+//   were saved as a code (e.g. "issue_out") are understood as well.
+//
+// The list below is the one ARAL's manager gave us (updated 17 Dec 2026).
 // =====================================================================
 
 /// One transaction type. A small, immutable class (all fields `final`).
@@ -25,11 +31,17 @@ class TransactionType {
     required this.code,
     required this.label,
     required this.direction,
+    this.short = '', // optional: old/retired types have no shortcut
   });
 
-  final String code; // stored in Firebase, e.g. 'purchase_receipt'
-  final String label; // shown in the app, e.g. 'استلام مشتريات'
+  final String code; // internal id, e.g. 'purchase_receipt'
+  final String label; // Arabic name, saved in Firebase, e.g. 'استلام مشتريات'
   final String direction; // 'IN' or 'OUT'
+  final String short; // English shortcut, e.g. 'DOP' ('' = none)
+
+  /// What is shown on screen and in Excel: «مبيعات · DOP».
+  /// If there is no shortcut, just the Arabic name.
+  String get display => short.isEmpty ? label : '$label · $short';
 }
 
 // ---------------------------------------------------------------------
@@ -40,32 +52,26 @@ class TransactionType {
 // ---------------------------------------------------------------------
 const List<TransactionType> kTransactionTypes = [
   // ---------- IN (وارد) ----------
-  TransactionType(code: 'return_in', label: 'مرتجع', direction: 'IN'),
-  TransactionType(code: 'packaging_in', label: 'إدخال تغليف', direction: 'IN'),
-  TransactionType(code: 'services_in', label: 'خدمات', direction: 'IN'),
-  TransactionType(
-    code: 'warehouse_in',
-    label: 'استلام مستودع آخر',
-    direction: 'IN',
-  ),
-  TransactionType(code: 'adjustment_in', label: 'تسوية جرد', direction: 'IN'),
-  TransactionType(
-    code: 'opening_balance',
-    label: 'رصيد افتتاحي',
-    direction: 'IN',
-  ),
+  TransactionType(code: 'return_in', label: 'مرتجع', direction: 'IN', short: 'SRT'),
+  TransactionType(code: 'packaging_in', label: 'إدخال تغليف', direction: 'IN', short: 'FGA'),
+  TransactionType(code: 'services_in', label: 'خدمات', direction: 'IN', short: 'SRV'),
+  // LTI = receipt from another warehouse (same code as before)
+  TransactionType(code: 'warehouse_in', label: 'استلام إلى وارد', direction: 'IN', short: 'LTI'),
+  TransactionType(code: 'adjustment_in', label: 'تسوية جرد', direction: 'IN', short: 'Adj'),
+  TransactionType(code: 'opening_balance', label: 'رصيد افتتاحي', direction: 'IN', short: 'O.B'),
 
   // ---------- OUT (صادر) ----------
-  TransactionType(code: 'sales_delivery', label: 'مبيعات', direction: 'OUT'),
-  TransactionType(code: 'transfer_out', label: 'تحويل صادر', direction: 'OUT'),
-  TransactionType(code: 'issue_out', label: 'صرف قسم', direction: 'OUT'),
-  TransactionType(code: 'damaged', label: 'تالف', direction: 'OUT'),
-  TransactionType(code: 'transfer', label: 'تحويل', direction: 'OUT'),
-  TransactionType(
-    code: 'warehouse_out',
-    label: 'تحويل مستودع آخر',
-    direction: 'OUT',
-  ),
+  // Three OUT types share the shortcut «MI»: that is how the manager wrote it.
+  // They are still different types (different Arabic name + code).
+  TransactionType(code: 'sales_delivery', label: 'مبيعات', direction: 'OUT', short: 'DOP'),
+  TransactionType(code: 'transfer_out', label: 'تحويل صادر', direction: 'OUT', short: 'MI'),
+  TransactionType(code: 'issue_out', label: 'صرف', direction: 'OUT', short: 'MI'),
+  TransactionType(code: 'damaged', label: 'تالف', direction: 'OUT', short: 'scrap'),
+  TransactionType(code: 'isolation_out', label: 'عزل', direction: 'OUT', short: 'MI'),
+  // LTO = transfer out to another warehouse (same code as before)
+  TransactionType(code: 'warehouse_out', label: 'تحويل إلى صادر', direction: 'OUT', short: 'LTO'),
+  // Same Arabic name as the IN one: the DIRECTION tells them apart.
+  TransactionType(code: 'adjustment_out', label: 'تسوية جرد', direction: 'OUT', short: 'Adj'),
 ];
 
 // ---------------------------------------------------------------------
@@ -82,11 +88,8 @@ const List<TransactionType> kRetiredTypes = [
   ),
   TransactionType(code: 'transfer_in', label: 'تحويل وارد', direction: 'IN'),
   TransactionType(code: 'return_out', label: 'مرتجع للمورد', direction: 'OUT'),
-  TransactionType(
-    code: 'adjustment_out',
-    label: 'تسوية جرد (نقص)',
-    direction: 'OUT',
-  ),
+  // The old «تحويل» type (code 'transfer') was replaced by «عزل».
+  TransactionType(code: 'transfer', label: 'تحويل', direction: 'OUT'),
 ];
 
 /// Set automatically by the Reverse button (A4). NOT in the dropdown.
@@ -169,6 +172,8 @@ String normalizeType(String? stored, String direction) {
   // 1) Already a valid code (or the reversal)? keep it.
   if (fits(value)) return value;
   if (value == kReversalType.code) return value;
+  // A reversal is saved with its Arabic name «عكس عملية» → its code.
+  if (value == kReversalType.label) return kReversalType.code;
 
   // 1b) An ARABIC LABEL (e.g. «تالف»)? → its code ('damaged').
   // The worker app's dropdown works with labels, and before this fix some
@@ -193,7 +198,17 @@ String typeLabel(String? stored, String direction) {
   return typeByCode(code)?.label ?? '—';
 }
 
-/// The Arabic label for a CODE (e.g. 'issue_out' → 'صرف قسم').
+/// The text to SHOW for any stored value: «Arabic · SHORT».
+///   'مبيعات'      → 'مبيعات · DOP'
+///   'issue_out'   → 'صرف · MI'      (old rows saved as a code work too)
+/// ONE function for every screen (dropdown, detail page, saved dialog,
+/// Excel) → they can never disagree.
+String typeDisplay(String? stored, String direction) {
+  final code = normalizeType(stored, direction);
+  return typeByCode(code)?.display ?? '—';
+}
+
+/// The Arabic label for a CODE (e.g. 'issue_out' → 'صرف').
 /// Used by the Reports page chips.
 String labelForCode(String code) => typeByCode(code)?.label ?? code;
 

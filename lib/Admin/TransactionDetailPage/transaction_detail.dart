@@ -57,25 +57,11 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
 
   TransactionModel get tx => widget.transaction;
 
-  String _resolveTypeLabel(String? stored, String direction) {
-    final raw = (stored ?? '').trim();
-    if (raw.isNotEmpty) {
-      final allTypes = <TransactionType>[
-        ...kTransactionTypes,
-        ...kRetiredTypes,
-        kReversalType,
-      ];
-      for (final t in allTypes) {
-        if (t.label == raw) return t.label;
-      }
-
-      final byCode = typeByCode(raw);
-      if (byCode != null) return byCode.label;
-    }
-
-    final normalizedCode = normalizeType(raw, direction);
-    return typeByCode(normalizedCode)?.label ?? normalizedCode;
-  }
+  // The Arabic name of the type (what we save and what the dropdown keys on).
+  // One shared lookup (typeLabel in transaction_types.dart) instead of a
+  // private copy of the same logic.
+  String _resolveTypeLabel(String? stored, String direction) =>
+      typeLabel(stored, direction);
 
   @override
   void initState() {

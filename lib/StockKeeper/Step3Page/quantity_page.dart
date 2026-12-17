@@ -171,7 +171,7 @@ class _QuantityPageState extends State<QuantityPage> {
         quantity: qty,
         itemText: '${item.code} · ${lengthText(item.length)}',
         location: location,
-        typeLabel: _selectedType,
+        typeLabel: typeDisplay(_selectedType, _selectedOperation),
         stockBefore: sent ? item.quantity : null,
         stockAfter: sent ? stockAfter : null,
         waitingCount: sent ? null : pending.waitingCount,

@@ -73,7 +73,9 @@ class TransactionTypeDropdown extends StatelessWidget {
                   value: t.label,
                   child: Align(
                     alignment: Alignment.centerRight,
-                    child: Text(t.label, textDirection: TextDirection.rtl),
+                    // value stays the plain Arabic label (what we save);
+                    // the text shown adds the shortcut: «مبيعات · DOP».
+                    child: Text(t.display, textDirection: TextDirection.rtl),
                   ),
                 ),
               )
