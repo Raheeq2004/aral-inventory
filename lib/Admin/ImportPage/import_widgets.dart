@@ -144,7 +144,8 @@ class ImportBanner extends StatelessWidget {
   }
 }
 
-/// The 4 steps at the top: File · Check · Add · Labels.
+/// The 3 steps at the top: File · Check · Labels.
+/// ("Add" is the button of the Check step, not a step of its own.)
 ///   done    → light-green circle with a ✓
 ///   current → SOLID dark-green circle with its number
 ///   later   → white circle with a grey ring
@@ -153,11 +154,11 @@ class ImportStepper extends StatelessWidget {
 
   final ImportStep current;
 
-  static const List<String> _labels = ['File', 'Check', 'Add', 'Labels'];
+  static const List<String> _labels = ['File', 'Check', 'Labels'];
 
   @override
   Widget build(BuildContext context) {
-    // An enum value knows its position: choose=0, check=1, added=2, labels=3.
+    // An enum value knows its position: choose=0, check=1, labels=2.
     final currentIndex = current.index;
 
     return Container(

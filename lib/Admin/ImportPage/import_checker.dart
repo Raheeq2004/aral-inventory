@@ -251,6 +251,10 @@ class ImportChecker {
     return ImportCheckResult(rows: rows);
   }
 
+  /// The "same item" key, public so the Import provider can match a row of
+  /// the sheet with the item that already exists in the database.
+  static String keyOf(String code, double length) => _key(code, length);
+
   /// Same code + same length (to 1 mm) = the same item.
   /// `(length * 1000).round()` avoids tiny decimal differences:
   /// 6.0 and 6.0000001 become the same number.

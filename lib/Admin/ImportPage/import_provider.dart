@@ -10,7 +10,10 @@ import 'package:aral_project/Admin/providers/items_repository.dart';
 import 'package:flutter/foundation.dart';
 
 // ─────────────────────────────────────────────────────────────────────────
-// STEP 3 of the Import page: the PROVIDER = the page's memory.
+// The PROVIDER of the Import page = the page's memory.
+// The flow has 3 steps: File → Check → Labels. "Add" is not a screen any
+// more: it is the button of the Check step, and after it saves the items the
+// page goes straight to the Labels step.
 //
 // Screens never decide anything: they show what this object holds and call
 // its methods when the admin taps. Same idea as ScanFlowProvider.
@@ -18,14 +21,17 @@ import 'package:flutter/foundation.dart';
 // ─────────────────────────────────────────────────────────────────────────
 
 /// Which screen of the flow we are on.
-enum ImportStep { choose, check, added, labels }
+enum ImportStep { choose, check, labels }
 
 /// Which rows the list on the Check screen shows.
 /// `issues` = Exists + Errors (the rows that will NOT be added).
 enum ImportFilter { all, newItems, exists, errors, issues }
 
-/// Where the labels come from.
-enum LabelSource { newItems, reprint }
+/// Where the labels come from:
+///   newItems → the items just added (+ optionally existing ones from the file)
+///   existing → the file only holds items that are ALREADY in the database
+///   reprint  → picked by code on the "Reprint labels" page
+enum LabelSource { newItems, existing, reprint }
 
 enum LabelSize { a4, thermal }
 
@@ -60,6 +66,20 @@ class ImportProvider extends ChangeNotifier {
   // same items twice), so the Check screen shows "Next" instead.
   bool _alreadyAdded = false;
 
+  // The items that are ALREADY in the database and match a row of the sheet
+  // marked "Exists" (one item once, even if the sheet repeats it). Their ids
+  // are what a QR label needs, so we can make labels for them without
+  // adding anything.
+  List<ItemRow> _existingItems = const [];
+
+  // "Also make labels for the existing items" (the checkbox on Check).
+  bool _includeExisting = false;
+
+  // How many of the labels belong to NEW items / to EXISTING items (the
+  // Labels screen tells the admin).
+  int _labelNewCount = 0;
+  int _labelExistingCount = 0;
+
   LabelSource _labelSource = LabelSource.newItems;
   List<LabelItem> _labelItems = const [];
   LabelSize _labelSize = LabelSize.a4;
@@ -77,6 +97,13 @@ class ImportProvider extends ChangeNotifier {
   String? get error => _error;
   ImportSaveResult? get saved => _saved;
   bool get alreadyAdded => _alreadyAdded;
+  bool get includeExisting => _includeExisting;
+
+  /// How many items of the sheet are already in the database (labels can be
+  /// made for them).
+  int get existingLabelCount => _existingItems.length;
+  int get labelNewCount => _labelNewCount;
+  int get labelExistingCount => _labelExistingCount;
 
   LabelSource get labelSource => _labelSource;
   List<LabelItem> get labelItems => _labelItems;
@@ -203,6 +230,8 @@ class ImportProvider extends ChangeNotifier {
         _error = result.fileProblem;
       } else {
         _result = result;
+        _existingItems = _matchExisting(result, existing);
+        _includeExisting = false;
         _filter = ImportFilter.all;
         _alreadyAdded = false; // a new check = nothing saved from it yet
         _step = ImportStep.check;
@@ -217,13 +246,44 @@ class ImportProvider extends ChangeNotifier {
     }
   }
 
+  /// For every row marked "Exists", finds the item in the database (same
+  /// code + same length) and returns those items, each ONCE.
+  /// A row repeated inside the file, but not in the database, has no match
+  /// and is not returned.
+  List<ItemRow> _matchExisting(
+    ImportCheckResult result,
+    List<ItemRow> inDatabase,
+  ) {
+    // key → the database item. putIfAbsent: if two rows share a key, the
+    // first one wins.
+    final byKey = <String, ItemRow>{};
+    for (final item in inDatabase) {
+      byKey.putIfAbsent(ImportChecker.keyOf(item.code, item.length), () => item);
+    }
+
+    final found = <int, ItemRow>{}; // id → item (a Map = no double entries)
+    for (final row in result.rows) {
+      if (row.status != ImportRowStatus.exists) continue;
+      final item = byKey[ImportChecker.keyOf(row.code, row.length)];
+      final id = item?.id;
+      if (item != null && id != null) found[id] = item;
+    }
+    return found.values.toList();
+  }
+
+  /// The checkbox "Also make labels for the existing items".
+  void toggleIncludeExisting() {
+    _includeExisting = !_includeExisting;
+    notifyListeners();
+  }
+
   /// Tap on a result tile: pick that filter, tap it again to see all.
   void toggleFilter(ImportFilter f) {
     _filter = _filter == f ? ImportFilter.all : f;
     notifyListeners();
   }
 
-  // ───────────────────── STEP 3: save the new items ─────────────────────
+  // ───────── "Add" (button of the Check step): save the new items ─────────
 
   Future<void> addItems() async {
     final sheet = _sheet;
@@ -241,18 +301,24 @@ class ImportProvider extends ChangeNotifier {
 
       if (newRows.isEmpty) {
         _result = recheck;
+        _existingItems = _matchExisting(recheck, fresh);
         _error =
             'These items were just added by someone else. Nothing was saved.';
         return; // `finally` below still runs
       }
 
+      // Items that were in the database BEFORE this save (taken from the
+      // fresh read, so their ids are right).
+      final existingNow = _matchExisting(recheck, fresh);
+
       final saved = await _importRepo.saveNew(newRows, fresh);
       _saved = saved;
       _alreadyAdded = true;
       _result = recheck;
+      _existingItems = existingNow;
 
       // Ids were given in the same order as newRows.
-      _labelItems = [
+      final labels = <LabelItem>[
         for (var i = 0; i < newRows.length; i++)
           LabelItem(
             id: saved.firstId + i,
@@ -261,8 +327,25 @@ class ImportProvider extends ChangeNotifier {
             color: newRows[i].color,
           ),
       ];
+
+      // The admin ticked "Also make labels for the existing items".
+      var existingAdded = 0;
+      if (_includeExisting) {
+        for (final row in existingNow) {
+          final label = LabelItem.fromRow(row);
+          if (label != null) {
+            labels.add(label);
+            existingAdded++;
+          }
+        }
+        labels.sort((a, b) => a.id.compareTo(b.id));
+      }
+
+      _labelItems = labels;
+      _labelNewCount = newRows.length;
+      _labelExistingCount = existingAdded;
       _labelSource = LabelSource.newItems;
-      _step = ImportStep.added;
+      _step = ImportStep.labels; // straight to the labels: no middle screen
     } on StateError catch (e) {
       _error = e.message; // e.g. "items/1200 is already used..."
     } on TimeoutException {
@@ -280,12 +363,35 @@ class ImportProvider extends ChangeNotifier {
     }
   }
 
-  // ───────────────────── STEP 4: labels ─────────────────────
+  // ───────────────────── Labels step ─────────────────────
 
-  void makeLabels() {
-    // The labels of the items just added are already in [_labelItems].
-    _labelSource = LabelSource.newItems;
+  /// "Make labels for N items" on the Check step when the file has NO new
+  /// rows but some items already exist: nothing is saved, we only make the
+  /// labels of the items that are already in the database.
+  void makeLabelsForExisting() {
+    final labels = <LabelItem>[];
+    for (final row in _existingItems) {
+      final label = LabelItem.fromRow(row);
+      if (label != null) labels.add(label);
+    }
+    if (labels.isEmpty) return;
+
+    labels.sort((a, b) => a.id.compareTo(b.id));
+    _labelItems = labels;
+    _labelNewCount = 0;
+    _labelExistingCount = labels.length;
+    _labelSource = LabelSource.existing;
     _step = ImportStep.labels;
+    _error = null;
+    notifyListeners();
+  }
+
+  /// "Next" on the Check step after the admin stepped back from the labels:
+  /// the items are already saved and their labels are ready in memory.
+  void goToLabels() {
+    if (!_alreadyAdded) return;
+    _step = ImportStep.labels;
+    _error = null;
     notifyListeners();
   }
 
@@ -339,6 +445,8 @@ class ImportProvider extends ChangeNotifier {
 
     labels.sort((a, b) => a.id.compareTo(b.id));
     _labelItems = labels;
+    _labelNewCount = 0;
+    _labelExistingCount = labels.length;
     _labelSource = LabelSource.reprint;
     _step = ImportStep.labels;
     _error = null;
@@ -364,15 +472,12 @@ class ImportProvider extends ChangeNotifier {
       case ImportStep.check:
         _step = ImportStep.choose;
       case ImportStep.labels:
+        // Reprint came from the first screen; the other two come from Check.
+        // After "Add" the Check screen shows "Next" (not "Add" again), so
+        // stepping back can never save the items twice.
         _step = _labelSource == LabelSource.reprint
             ? ImportStep.choose
-            : ImportStep.added;
-      case ImportStep.added:
-        // One step back = the Check list again. It is safe: `_alreadyAdded`
-        // is true, so that screen offers "Next" and NOT "Add" (no double
-        // save). Without a result there is nothing to show: close the page.
-        if (_result == null) return false;
-        _step = ImportStep.check;
+            : ImportStep.check;
       case ImportStep.choose:
         // The first screen: nothing before it, so the page itself closes.
         return false;
@@ -380,15 +485,6 @@ class ImportProvider extends ChangeNotifier {
     _error = null;
     notifyListeners();
     return true;
-  }
-
-  /// "Next" on the Check screen after the admin stepped back to it: the
-  /// items are already saved, so just show the "added" screen again.
-  void goToAdded() {
-    if (!_alreadyAdded) return;
-    _step = ImportStep.added;
-    _error = null;
-    notifyListeners();
   }
 
   /// "Change file" on the Check screen.

@@ -76,4 +76,18 @@ void main() {
     expect(r.rows[0].length, 6);
     expect(r.rows[1].length, 6.5);
   });
+
+  test('keyOf: same item whatever the case or tiny length difference', () {
+    // The Import page uses this key to find the DATABASE item behind a row
+    // marked Exists (its id is needed for the QR label).
+    expect(
+      ImportChecker.keyOf('2mfmf-bt128', 6),
+      ImportChecker.keyOf('2MFMF-BT128 ', 6.0000001),
+    );
+    expect(
+      ImportChecker.keyOf('2MFMF-BT128', 6) ==
+          ImportChecker.keyOf('2MFMF-BT128', 4.5),
+      false,
+    );
+  });
 }
