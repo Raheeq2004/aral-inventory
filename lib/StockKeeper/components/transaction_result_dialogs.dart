@@ -1,9 +1,9 @@
 import 'dart:async';
 
+import 'package:aral_project/SharedComponents/app_haptics.dart';
 import 'package:aral_project/SharedComponents/app_messages.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 // =====================================================================
 // The 2 dialogs shown after "Submit transaction" (Figma W6 and W7).
@@ -11,7 +11,8 @@ import 'package:flutter/services.dart';
 //   showSavedDialog       → success (online "Saved" / offline "Saved on
 //                           this phone"). Closes BY ITSELF after 2 s.
 //   showNotEnoughDialog   → the server refused an OUT (stock changed).
-// All the texts are Arabic and come from Msg (app_messages.dart).
+// The saved dialog stays English (a success message). Only the ERROR dialog
+// is Arabic; its texts come from Msg (app_messages.dart).
 //
 // No icon on top: the title and the colours say what happened
 // (green + / red − quantity, yellow bar when saved offline).
@@ -43,10 +44,11 @@ Future<SavedAction> showSavedDialog(
   int? waitingCount, // offline only
   Duration autoClose = const Duration(seconds: 2),
 }) async {
-  // A quiet, short vibration = "the transaction was saved". It is softer
-  // than the error one (showNotEnoughDialog uses heavyImpact), so the keeper
+  // A strong vibration: the keeper FEELS it, even without looking.
+  // A quiet, short vibration = "the transaction was saved". It is softer than
+  // the error one (showNotEnoughDialog uses AppHaptics.error), so the keeper
   // can tell success from failure without looking at the screen.
-  unawaited(HapticFeedback.mediumImpact());
+  AppHaptics.success();
 
   final action = await showDialog<SavedAction>(
     context: context,
@@ -142,144 +144,135 @@ class _SavedDialogState extends State<_SavedDialog> {
             ),
           ),
         ],
-        Text('${widget.stockAfter ?? '—'} ${Msg.pcs}', style: strong),
+        Text('${widget.stockAfter ?? '—'} pcs', style: strong),
       ],
     );
 
-    // Arabic texts → the whole dialog is read right-to-left.
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: AlertDialog(
-        content: Column(
-          mainAxisSize: MainAxisSize.min, // only as tall as its content
-          children: [
-            // 1) small title
-            Text(
-              offline ? Msg.savedOnPhone : Msg.transactionSaved,
-              style: text.bodyMedium,
-            ),
-            const SizedBox(height: AppTheme.spaceXs),
+    return AlertDialog(
+      content: Column(
+        mainAxisSize: MainAxisSize.min, // only as tall as its content
+        children: [
+          // 1) small title
+          Text(
+            offline ? 'Saved on this phone' : 'Transaction saved',
+            style: text.bodyMedium,
+          ),
+          const SizedBox(height: AppTheme.spaceXs),
 
-            // 2) the BIG number: +20 (green) / −20 (red)
-            Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: '${isIn ? '+' : '−'}${widget.quantity}',
-                    style: text.displaySmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: isIn ? AppTheme.successColor : AppTheme.errorColor,
-                    ),
-                  ),
-                  TextSpan(text: ' ${Msg.pcs}', style: text.titleMedium),
-                ],
-              ),
-            ),
-
-            // 3) "وارد · مرتجع · SRT"
-            Text(
-              [
-                isIn ? 'وارد' : 'صادر',
-                if (widget.typeLabel != null && widget.typeLabel!.isNotEmpty)
-                  widget.typeLabel!,
-              ].join(' · '),
-              style: text.bodyMedium,
-            ),
-            const SizedBox(height: AppTheme.spaceLg),
-
-            // 4) the labelled rows, on a soft grey panel
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: AppTheme.spaceMd),
-              decoration: const BoxDecoration(
-                color: AppTheme.backgroundColor,
-                borderRadius: AppTheme.borderRadiusMd,
-              ),
-              child: Column(
-                children: [
-                  _InfoRow(
-                    icon: Icons.qr_code_2_rounded,
-                    label: Msg.rowItem,
-                    value: Text(
-                      widget.itemText,
-                      style: strong,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  const Divider(height: 1),
-                  _InfoRow(
-                    icon: Icons.location_on_outlined,
-                    label: Msg.rowLocation,
-                    value: Text(widget.location, style: strong),
-                  ),
-                  const Divider(height: 1),
-                  offline
-                      ? _InfoRow(
-                          icon: Icons.cloud_upload_outlined,
-                          label: Msg.rowSync,
-                          value: Text(
-                            Msg.waiting(widget.waitingCount ?? 1),
-                            style: strong,
-                          ),
-                        )
-                      : _InfoRow(
-                          icon: Icons.inventory_2_outlined,
-                          label: Msg.rowStock,
-                          value: stockValue,
-                        ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppTheme.spaceLg),
-
-            // 5) the "it's closing by itself" bar: TweenAnimationBuilder
-            // animates a number from 1.0 → 0.0 over autoClose.
-            ClipRRect(
-              borderRadius: AppTheme.borderRadiusFull,
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(begin: 1, end: 0),
-                duration: widget.autoClose,
-                builder: (context, value, _) => LinearProgressIndicator(
-                  value: value,
-                  minHeight: AppTheme.spaceXs,
-                  color: offline
-                      ? AppTheme.warningBorder
-                      : AppTheme.primaryColor,
-                  backgroundColor: AppTheme.borderColor,
-                ),
-              ),
-            ),
-          ],
-        ),
-        // Full-width buttons, one under the other: easy to hit with gloves.
-        actionsAlignment: MainAxisAlignment.center,
-        actions: [
-          SizedBox(
-            width: double.infinity,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          // 2) the BIG number: +20 (green) / −20 (red)
+          Text.rich(
+            TextSpan(
               children: [
-                FilledButton.icon(
-                  onPressed: () => _close(SavedAction.scanNext),
-                  icon: const Icon(
-                    Icons.qr_code_scanner,
-                    size: AppTheme.iconMd,
+                TextSpan(
+                  text: '${isIn ? '+' : '−'}${widget.quantity}',
+                  style: text.displaySmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: isIn ? AppTheme.successColor : AppTheme.errorColor,
                   ),
-                  label: const Text(Msg.scanNext),
                 ),
-                // Only offline: a way to look at what is waiting.
-                if (offline) ...[
-                  const SizedBox(height: AppTheme.spaceSm),
-                  OutlinedButton(
-                    onPressed: () => _close(SavedAction.viewPending),
-                    child: const Text(Msg.viewPending),
-                  ),
-                ],
+                TextSpan(text: ' pcs', style: text.titleMedium),
               ],
+            ),
+          ),
+
+          // 3) "IN · مرتجع"
+          Text(
+            [
+              widget.direction,
+              if (widget.typeLabel != null && widget.typeLabel!.isNotEmpty)
+                widget.typeLabel!,
+            ].join(' · '),
+            style: text.bodyMedium,
+          ),
+          const SizedBox(height: AppTheme.spaceLg),
+
+          // 4) the labelled rows, on a soft grey panel
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: AppTheme.spaceMd),
+            decoration: const BoxDecoration(
+              color: AppTheme.backgroundColor,
+              borderRadius: AppTheme.borderRadiusMd,
+            ),
+            child: Column(
+              children: [
+                _InfoRow(
+                  icon: Icons.qr_code_2_rounded,
+                  label: 'Item',
+                  value: Text(
+                    widget.itemText,
+                    style: strong,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const Divider(height: 1),
+                _InfoRow(
+                  icon: Icons.location_on_outlined,
+                  label: 'Location',
+                  value: Text(widget.location, style: strong),
+                ),
+                const Divider(height: 1),
+                offline
+                    ? _InfoRow(
+                        icon: Icons.cloud_upload_outlined,
+                        label: 'Sync',
+                        value: Text(
+                          '${widget.waitingCount ?? 1} waiting',
+                          style: strong,
+                        ),
+                      )
+                    : _InfoRow(
+                        icon: Icons.inventory_2_outlined,
+                        label: 'Stock',
+                        value: stockValue,
+                      ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppTheme.spaceLg),
+
+          // 5) the "it's closing by itself" bar: TweenAnimationBuilder
+          // animates a number from 1.0 → 0.0 over autoClose.
+          ClipRRect(
+            borderRadius: AppTheme.borderRadiusFull,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 1, end: 0),
+              duration: widget.autoClose,
+              builder: (context, value, _) => LinearProgressIndicator(
+                value: value,
+                minHeight: AppTheme.spaceXs,
+                color: offline ? AppTheme.warningBorder : AppTheme.primaryColor,
+                backgroundColor: AppTheme.borderColor,
+              ),
             ),
           ),
         ],
       ),
+      // Full-width buttons, one under the other: easy to hit with gloves.
+      actionsAlignment: MainAxisAlignment.center,
+      actions: [
+        SizedBox(
+          width: double.infinity,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FilledButton.icon(
+                onPressed: () => _close(SavedAction.scanNext),
+                icon: const Icon(Icons.qr_code_scanner, size: AppTheme.iconMd),
+                label: const Text('Scan next'),
+              ),
+              // Only offline: a way to look at what is waiting.
+              if (offline) ...[
+                const SizedBox(height: AppTheme.spaceSm),
+                OutlinedButton(
+                  onPressed: () => _close(SavedAction.viewPending),
+                  child: const Text('View pending sync'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -308,12 +301,7 @@ class _InfoRow extends StatelessWidget {
           const SizedBox(width: AppTheme.spaceMd),
           // The value sits on the right; a long item code is cut with "…".
           Expanded(
-            // centerEnd (not centerRight): the value stays at the END of the row
-            // in both directions.
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: value,
-            ),
+            child: Align(alignment: Alignment.centerRight, child: value),
           ),
         ],
       ),
@@ -332,7 +320,7 @@ Future<bool> showNotEnoughDialog(
   int? available,
   int? requested, // if the numbers are unknown, a general sentence is shown
 }) async {
-  unawaited(HapticFeedback.heavyImpact());
+  AppHaptics.error(); // firm double buzz: it did NOT work
 
   // The sentence lives in Msg (all texts in one file).
   final message = Msg.notEnoughAtLocation(

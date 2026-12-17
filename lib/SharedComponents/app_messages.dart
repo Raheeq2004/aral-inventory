@@ -119,19 +119,6 @@ class Msg {
   static const String couldNotSaveTransaction =
       'تعذّر حفظ العملية. حاول مرة أخرى.';
 
-  static const String savedOnPhone = 'تم الحفظ على هذا الهاتف';
-  static const String transactionSaved = 'تم حفظ العملية';
-  static const String scanNext = 'مسح التالي';
-  static const String viewPending = 'عرض العمليات المنتظرة';
-
-  static const String rowItem = 'الصنف';
-  static const String rowLocation = 'الموقع';
-  static const String rowSync = 'المزامنة';
-  static const String rowStock = 'الرصيد';
-
-  static String waiting(int n) => '$n بالانتظار';
-  static const String pcs = 'قطعة';
-
   // ───────────────────────── not enough stock ─────────────────────────
 
   static const String notEnoughTitle = 'الكمية غير كافية';
@@ -168,18 +155,12 @@ class Msg {
   static const String cantSaveEdit = 'لا يمكن حفظ التعديل';
   static const String cantReverse = 'لا يمكن عكس العملية';
 
-  static const String notEnoughToReverse = 'الرصيد لا يكفي لعكس هذه العملية.';
-
   /// Used when the numbers are unknown: only the title + a general reason.
   static String stockTooLowShort(String title) =>
       '$title\nالرصيد الحالي لا يكفي.';
 
   // ───────────────────────── admin: transaction page ─────────────────────────
 
-  static const String changesSaved = 'تم حفظ التعديلات';
-  static String reversed(String id) => 'تم عكس العملية #$id';
-  static const String saveOrCancelFirst =
-      'احفظ التعديلات أو ألغِها قبل عكس العملية.';
   static const String whatSaveEdit = 'حفظ التعديل';
   static const String whatReverse = 'عكس العملية';
   static const String whatCreateFile = 'إنشاء الملف';

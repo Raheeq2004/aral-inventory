@@ -1,6 +1,5 @@
-import 'dart:async';
-
 import 'package:aral_project/Admin/Models/item_row.dart';
+import 'package:aral_project/SharedComponents/app_haptics.dart';
 import 'package:aral_project/SharedComponents/app_messages.dart';
 import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/StockKeeper/Step3Page/components/summary_info_cards.dart';
@@ -15,7 +14,6 @@ import 'package:aral_project/StockKeeper/providers/scan_flow_provider.dart';
 import 'package:aral_project/StockKeeper/worker_routing.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 
@@ -62,7 +60,7 @@ class _ScanLocationPageState extends State<ScanLocationPage> {
     _lastCode = code;
     _lastAt = now;
 
-    unawaited(HapticFeedback.selectionClick());
+    AppHaptics.scanned();
     await _lookup(code);
   }
 
@@ -79,11 +77,11 @@ class _ScanLocationPageState extends State<ScanLocationPage> {
 
       switch (status) {
         case LocationStatus.found:
-          unawaited(HapticFeedback.mediumImpact());
+          AppHaptics.success();
           await _goToStep3();
 
         case LocationStatus.notFound:
-          unawaited(HapticFeedback.heavyImpact());
+          AppHaptics.error();
           final clean = code.trim().toUpperCase();
           final action = await showNotFoundDialog(
             context,
