@@ -5,7 +5,6 @@ import 'package:aral_project/Admin/ImportPage/import_file_saver.dart';
 import 'package:aral_project/Admin/ImportPage/import_files.dart';
 import 'package:aral_project/Admin/ImportPage/import_provider.dart';
 import 'package:aral_project/Admin/ImportPage/import_widgets.dart';
-import 'package:aral_project/Admin/ImportPage/items_added_view.dart';
 import 'package:aral_project/Admin/ImportPage/label_item.dart';
 import 'package:aral_project/Admin/ImportPage/label_pdf_builder.dart';
 import 'package:aral_project/Admin/ImportPage/labels_view.dart';
@@ -18,10 +17,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 // ─────────────────────────────────────────────────────────────────────────
-// STEP 7: THE PAGE. It glues everything together:
+// THE PAGE. It glues everything together:
 //
 //   AppBar  "Import items"  + online badge
-//   ImportStepper           File · Check · Add · Labels
+//   ImportStepper           File · Check · Labels
 //   the CURRENT screen      (chosen by provider.step)
 //   the bottom bar          (its buttons depend on the step)
 //
@@ -192,7 +191,6 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
                       ? null
                       : () => _downloadSkipped(p),
                 ),
-                ImportStep.added => const ItemsAddedView(),
                 ImportStep.labels => const LabelsView(),
               },
             ),
@@ -256,26 +254,49 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
         ];
 
       // ── step 2: the list of rows ──
-      // (The "download skipped rows" link now lives on the screen itself, so
-      // this bar stays small: one line + one button.)
+      // One button does both jobs: it SAVES the new items and then goes
+      // straight to the labels. (The "download skipped rows" link lives on
+      // the screen itself, so this bar stays small.)
       case ImportStep.check:
-        // Came back from "Add": the items are already saved, so no "Add"
-        // button here, only a way forward again.
+        // Came back from the labels: the items are already saved, so no
+        // "Add" button here, only a way forward again.
         if (p.alreadyAdded) {
           return [
             const _Caption(
               text: 'These items are already added.',
               icon: Icons.check_circle_outline_rounded,
             ),
-            _PrimaryButton(label: 'Next', onPressed: p.goToAdded),
+            _PrimaryButton(label: 'Next', onPressed: p.goToLabels),
           ];
         }
         final n = p.result?.newCount ?? 0;
+        final existing = p.existingLabelCount;
         if (n == 0) {
-          // Nothing can be added: the only useful action is another file.
+          // Nothing new. If some rows are items that already exist, the
+          // admin can still make their labels (nothing is saved).
+          if (existing > 0) {
+            return [
+              const _Caption(
+                text: 'Nothing new to add. These items already exist.',
+              ),
+              _PrimaryButton(
+                label: existing == 1
+                    ? 'Make label for 1 item'
+                    : 'Make labels for $existing items',
+                icon: Icons.qr_code_2_rounded,
+                onPressed: p.makeLabelsForExisting,
+              ),
+              const SizedBox(height: AppTheme.spaceSm),
+              TextButton(
+                onPressed: p.backToChoose,
+                child: const Text('Choose another file'),
+              ),
+            ];
+          }
+          // Only errors: the only useful action is another file.
           return [
             const _Caption(
-              text: 'Nothing new to add: every row already exists or has an error.',
+              text: 'Nothing new to add: every row has an error.',
             ),
             _PrimaryButton(
               label: 'Choose another file',
@@ -284,6 +305,20 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
           ];
         }
         return [
+          // Some rows already exist: let the admin print their labels too.
+          if (existing > 0)
+            CheckboxListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: p.includeExisting,
+              onChanged: p.busy ? null : (_) => p.toggleIncludeExisting(),
+              title: Text(
+                existing == 1
+                    ? 'Also make a label for the 1 existing item'
+                    : 'Also make labels for the $existing existing items',
+              ),
+            ),
           _Caption(
             text: 'Saved together: all $n or none.',
             icon: Icons.lock_outline,
@@ -291,28 +326,15 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
           _PrimaryButton(
             label: !online
                 ? 'Needs internet'
-                : (n == 1 ? 'Add 1 item' : 'Add $n items'),
+                : (n == 1
+                      ? 'Add 1 item and make labels'
+                      : 'Add $n items and make labels'),
             loading: p.busy,
             onPressed: online ? p.addItems : null,
           ),
         ];
 
-      // ── step 3: items saved ──
-      case ImportStep.added:
-        return [
-          _PrimaryButton(
-            label: 'Make QR labels',
-            icon: Icons.qr_code_2_rounded,
-            onPressed: p.makeLabels,
-          ),
-          const SizedBox(height: AppTheme.spaceSm),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Done'),
-          ),
-        ];
-
-      // ── step 4: labels ──
+      // ── step 3: labels (the last step) ──
       case ImportStep.labels:
         return [
           _PrimaryButton(
@@ -335,7 +357,7 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
             ),
           ),
           const SizedBox(height: AppTheme.spaceSm),
-          // Same "Done" as step 3: closes the Import page.
+          // The ONLY "Done": it closes the Import page.
           TextButton(
             onPressed: _exporting ? null : () => Navigator.of(context).pop(),
             child: const Text('Done'),

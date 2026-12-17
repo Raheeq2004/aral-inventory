@@ -7,7 +7,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:provider/provider.dart';
 
 // ─────────────────────────────────────────────────────────────────────────
-// STEP 6: the QR labels screen (the 4th step of the flow).
+// The QR labels screen (the 3rd and last step of the flow).
 //   • a preview of the first 6 stickers (REAL QR codes)
 //   • label size: A4 sheet / thermal sticker
 //   • cut guides switch (A4 only)
@@ -38,9 +38,25 @@ class LabelsView extends StatelessWidget {
         ? items.first.qrText
         : '${items.first.qrText} to ${items.last.qrText}';
     final count = p.labelCount;
-    final subtitle = p.labelSource == LabelSource.newItems
-        ? '$count new ${count == 1 ? 'item' : 'items'} · $range'
-        : '$count ${count == 1 ? 'item' : 'items'} · $range';
+    // "40 new · 5 existing · ITM-1201 to ITM-1245"
+    final added = p.labelNewCount;
+    final old = p.labelExistingCount;
+    String plural(int n) => n == 1 ? 'item' : 'items';
+    final subtitle = switch (p.labelSource) {
+      LabelSource.newItems =>
+        old > 0
+            ? '$added new · $old existing · $range'
+            : '$added new ${plural(added)} · $range',
+      _ => '$count ${plural(count)} · $range',
+    };
+
+    // Green note at the top: the items are saved already (this replaces the
+    // old "Items added" screen). Only when something was really added.
+    final addedNote = p.labelSource == LabelSource.newItems && added > 0
+        ? '$added ${plural(added)} added to the system'
+        : p.labelSource == LabelSource.existing
+        ? 'Nothing was added: these items already exist'
+        : null;
 
     final sheetInfo = isA4
         ? '$count labels on ${p.sheetCount} '
@@ -50,6 +66,34 @@ class LabelsView extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(AppTheme.spaceLg),
       children: [
+        if (addedNote != null) ...[
+          Container(
+            padding: const EdgeInsets.all(AppTheme.spaceMd),
+            decoration: const BoxDecoration(
+              color: AppTheme.secondaryContainer,
+              borderRadius: AppTheme.borderRadiusMd,
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.check_circle_outline_rounded,
+                  size: AppTheme.iconMd,
+                  color: AppTheme.onSecondaryContainer,
+                ),
+                const SizedBox(width: AppTheme.spaceMd),
+                Expanded(
+                  child: Text(
+                    addedNote,
+                    style: text.bodyMedium?.copyWith(
+                      color: AppTheme.onSecondaryContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppTheme.spaceLg),
+        ],
         Text('QR labels ready', style: text.titleLarge),
         const SizedBox(height: AppTheme.spaceXs),
         Text(subtitle, style: text.bodyMedium),
