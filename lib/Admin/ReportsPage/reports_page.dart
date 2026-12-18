@@ -69,7 +69,7 @@ class _ReportsPageState extends State<ReportsPage> {
   List<ItemRow> _items = const [];
   ItemIndex _index = ItemIndex(const <ItemRow>[]);
   ItemCatalog _catalog = ItemCatalog(const <ItemRow>[]);
-  List<String> _finishOptions = const [];
+
   bool _itemsLoaded = false;
   bool _itemsRefreshing = true;
   String? _itemsError;
@@ -190,12 +190,6 @@ class _ReportsPageState extends State<ReportsPage> {
     _catalog = ItemCatalog(rows);
     _itemsVersion++;
     _report = null;
-
-    final finishes = <String>{};
-    for (final r in rows) {
-      if (r.color.trim().isNotEmpty) finishes.add(r.color);
-    }
-    _finishOptions = finishes.toList()..sort(naturalCompare);
   }
 
   // ── filtering ───────────────────────────────────────────────────────
@@ -223,7 +217,6 @@ class _ReportsPageState extends State<ReportsPage> {
     final row = _index.forTx(tx);
     final code = row?.code ?? tx.itemCode;
     final length = row?.length ?? tx.length;
-    final color = row?.color ?? tx.color;
 
     if (f.items.isNotEmpty) {
       final picked = f.items.any(
@@ -234,7 +227,7 @@ class _ReportsPageState extends State<ReportsPage> {
       if (!picked) return false;
     }
     if (!f.matchesLength(length)) return false;
-    if (!f.matchesFinish(color)) return false;
+    if (!f.matchesFinish(code)) return false;
 
     if (f.hasLocation) {
       final p = ExcelExportService.locationParts(tx.locationCode);
@@ -257,7 +250,7 @@ class _ReportsPageState extends State<ReportsPage> {
       return false;
     }
     if (!f.matchesLength(r.length)) return false;
-    if (!f.matchesFinish(r.color)) return false;
+    if (!f.matchesFinish(r.code)) return false;
     return true;
   }
 
@@ -277,22 +270,6 @@ class _ReportsPageState extends State<ReportsPage> {
     }
     final all = _txData.transactionDataList;
     return _logRows(all, f).length;
-  }
-
-  /// The [k] newest rows, in ONE pass: O(n·k) instead of sorting everything.
-  static List<TransactionModel> _newest(List<TransactionModel> rows, int k) {
-    final top = <TransactionModel>[];
-    for (final tx in rows) {
-      var i = top.length;
-      while (i > 0 && top[i - 1].timestamp.isBefore(tx.timestamp)) {
-        i--;
-      }
-      if (i < k) {
-        top.insert(i, tx);
-        if (top.length > k) top.removeLast();
-      }
-    }
-    return top;
   }
 
   /// The result of the open report. Computed only when something it
@@ -331,7 +308,9 @@ class _ReportsPageState extends State<ReportsPage> {
       isStock: isStock,
       logRows: logRows,
       stockLines: stockLines,
-      newest: isStock ? const [] : _newest(logRows, kPreviewRows),
+      previewRows: isStock
+          ? const []
+          : _index.ordered(logRows).take(kPreviewRows).toList(),
       fileName: isStock
           ? ExcelExportService.stockFileNameFor(_f.asOfDate(now))
           : ExcelExportService.fileNameFor(from: range.start, to: range.end),
@@ -386,7 +365,7 @@ class _ReportsPageState extends State<ReportsPage> {
       context,
       filters: _f,
       lengths: kStandardLengths,
-      finishes: _finishOptions,
+      finishes: finishOptions,
       countFor: _countFor,
       refreshOn: _txData,
     ),
@@ -542,16 +521,20 @@ class _ReportsPageState extends State<ReportsPage> {
     return ReportPreview(
       fileName: report.fileName,
       totalRows: report.total,
-      headers: const ['Date', 'Item', 'Move', 'Qty'],
+      headers: const ['Date', 'Item', 'IN', 'OUT'],
       columnFlex: const [1.3, 3, 1, 1],
-      signedColumn: 3, // "+151" green, "−200" red; IN / OUT stay plain
+      numericColumns: const {2, 3},
       rows: [
-        for (final tx in report.newest)
+        for (final tx in report.previewRows)
           [
             fmtDayMonth(tx.timestamp.toLocal()),
             _index.forTx(tx)?.code ?? tx.itemCode,
-            tx.direction.toUpperCase(),
-            fmtSigned(tx.stockEffect),
+            tx.direction.toUpperCase() == 'IN'
+                ? fmtCount(tx.quantity.abs())
+                : '',
+            tx.direction.toUpperCase() == 'OUT'
+                ? fmtCount(tx.quantity.abs())
+                : '',
           ],
       ],
     );
@@ -766,7 +749,7 @@ class _Report {
     required this.isStock,
     required this.logRows,
     required this.stockLines,
-    required this.newest,
+    required this.previewRows,
     required this.fileName,
   });
 
@@ -776,8 +759,8 @@ class _Report {
   final List<TransactionModel> logRows;
   final List<StockLine> stockLines;
 
-  /// The newest few log rows (what the preview shows).
-  final List<TransactionModel> newest;
+  /// The first few log rows (what the preview shows).
+  final List<TransactionModel> previewRows;
   final String fileName;
 
   int get total => isStock ? stockLines.length : logRows.length;
@@ -1122,8 +1105,9 @@ class _ErrorCard extends StatelessWidget {
             Expanded(
               child: Text(
                 message,
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: AppTheme.textColorPrimary),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: AppTheme.textColorPrimary,
+                ),
               ),
             ),
             // The error card's button calls the function passed in

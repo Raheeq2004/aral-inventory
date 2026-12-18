@@ -62,6 +62,18 @@ String formatRange(DateTimeRange r) {
   return '${fmtDayMonth(a)} – ${fmtDayMonth(b)}';
 }
 
+const finishOptions = ['MF', 'WF', 'PC-OTHER', '9016', 'ANOD'];
+
+String finishOf(String code) {
+  // Only the prefix identifies the finish. The dye can contain digits too.
+  final prefix = code.split('-').first.trim().toUpperCase();
+  if (prefix.contains('9016')) return '9016';
+  if (prefix.contains('PC')) return 'PC-OTHER';
+  if (prefix.contains('MF')) return 'MF';
+  if (prefix.contains('WF')) return 'WF';
+  return 'ANOD';
+}
+
 const Object _keep = Object();
 
 /// Everything the admin can set on the Reports page.
@@ -92,7 +104,7 @@ class ReportFilters {
   final String? rack;
   final String? shelf; // always 2 digits when numeric ("07")
   final List<double> lengths; // empty = any length (several can be ticked)
-  final List<String> finishes; // = COLOR in the items table; empty = any
+  final List<String> finishes; // finish groups; empty = any
   final String? worker; // = createdBy
 
   /// `null` can be passed on purpose to CLEAR a value, so the nullable
@@ -135,8 +147,8 @@ class ReportFilters {
   bool matchesLength(double v) =>
       lengths.isEmpty || lengths.any((l) => sameLength(l, v));
 
-  bool matchesFinish(String color) =>
-      finishes.isEmpty || finishes.contains(color);
+  bool matchesFinish(String code) =>
+      finishes.isEmpty || finishes.contains(finishOf(code));
 
   /// First and last DAY of the chosen period (local time, both included).
   DateTimeRange dateRange(DateTime now) {

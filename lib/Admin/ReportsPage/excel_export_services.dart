@@ -1,16 +1,16 @@
+import 'location_tree.dart';
+
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:aral_project/Admin/Models/item_row.dart';
-import 'package:aral_project/Admin/Models/transaction_types.dart';
 import 'package:aral_project/Admin/Models/transactions_model.dart';
-import 'package:aral_project/SharedComponents/app_messages.dart';
 import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/SharedComponents/formatters.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:excel/excel.dart' as xl;
 import 'package:file_saver/file_saver.dart';
-import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
@@ -34,6 +34,21 @@ class ItemIndex {
 
   final Map<int, ItemRow> _byId = {};
   final Map<String, List<ItemRow>> _byCode = {};
+
+  String codeOf(TransactionModel tx) => forTx(tx)?.code ?? tx.itemCode;
+
+  List<TransactionModel> ordered(List<TransactionModel> transactions) {
+    return [...transactions]..sort((a, b) {
+      final left = codeOf(a);
+      final right = codeOf(b);
+      if (left != right) {
+        final order = naturalCompare(left, right);
+        return order == 0 ? left.compareTo(right) : order;
+      }
+      final time = a.timestamp.compareTo(b.timestamp);
+      return time == 0 ? a.numericId.compareTo(b.numericId) : time;
+    });
+  }
 
   ItemRow? forTx(TransactionModel tx) {
     final id = tx.itemId;
@@ -86,6 +101,21 @@ class ExcelExportService {
   /// stock_17-10-2026.xlsx
   static String stockFileNameFor(DateTime asOf) =>
       'stock_${fmtFileDate(asOf)}.xlsx';
+
+  /// Type exactly as it is written in the db, just tidied:
+  /// "issue_out" -> "Issue Out", "Purchase Receipt" stays "Purchase Receipt".
+  static String englishType(String raw) {
+    final t = raw.trim();
+    if (t.isEmpty) return '';
+    if (t.contains('_') || t == t.toLowerCase()) {
+      return t
+          .split(RegExp(r'[_\s]+'))
+          .where((w) => w.isNotEmpty)
+          .map((w) => w[0].toUpperCase() + w.substring(1))
+          .join(' ');
+    }
+    return t;
+  }
 
   // ITEM PROPERTIES  (every report shows ALL of them)
 
@@ -172,7 +202,9 @@ class ExcelExportService {
   static Future<String?> _buildFile({
     required String fileName,
     required List<String> headers,
-    required List<List<xl.CellValue>> rows,
+    required List<List<xl.CellValue?>> rows,
+    required List<String> summary,
+    Map<int, String> groups = const {},
     Set<int> wideColumns = const {},
   }) async {
     final book = xl.Excel.createExcel();
@@ -190,17 +222,39 @@ class ExcelExportService {
       fontColorHex: xl.ExcelColor.white,
       backgroundColorHex: xl.ExcelColor.fromHexString(headerHex),
     );
+    void banner(String text, {bool primary = false}) {
+      final row = sheet.maxRows;
+      final start = xl.CellIndex.indexByColumnRow(
+        columnIndex: 0,
+        rowIndex: row,
+      );
+      final end = xl.CellIndex.indexByColumnRow(
+        columnIndex: headers.length - 1,
+        rowIndex: row,
+      );
+      sheet.merge(start, end);
+      final cell = sheet.cell(start);
+      cell.value = xl.TextCellValue(text);
+      cell.cellStyle = primary ? headerStyle : xl.CellStyle(bold: true);
+      sheet.setRowHeight(row, 21);
+    }
+
+    for (final line in summary) {
+      banner(line, primary: line == summary.first);
+    }
     for (var c = 0; c < headers.length; c++) {
       final cell = sheet.cell(
-        xl.CellIndex.indexByColumnRow(columnIndex: c, rowIndex: 0),
+        xl.CellIndex.indexByColumnRow(columnIndex: c, rowIndex: summary.length),
       );
       cell.value = xl.TextCellValue(headers[c]);
       cell.cellStyle = headerStyle;
       sheet.setColumnWidth(c, wideColumns.contains(c) ? 28 : 16);
     }
 
-    for (final row in rows) {
-      sheet.appendRow(row);
+    for (var i = 0; i < rows.length; i++) {
+      final group = groups[i];
+      if (group != null) banner(group);
+      sheet.appendRow(rows[i]);
     }
 
     final bytes = book.encode();
@@ -248,19 +302,29 @@ class ExcelExportService {
       'Item stock (now)',
       'Location', // one code (e.g. WH1-B3-15) already says all three
       'Worker',
-      'Direction',
-      'Quantity',
+      'IN',
+      'OUT',
       'Type',
       'Notes',
     ];
 
-    final sorted = [...transactions]
-      ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
-
-    final rows = <List<xl.CellValue>>[];
+    final sorted = index.ordered(transactions);
+    final groups = <int, String>{};
+    final rows = <List<xl.CellValue?>>[];
+    String? previous;
+    var incoming = 0;
+    var outgoing = 0;
     for (final tx in sorted) {
+      final code = index.codeOf(tx);
+      if (code != previous) {
+        groups[rows.length] = 'Item • $code';
+        previous = code;
+      }
       final item = index.forTx(tx);
-      final isIn = tx.direction.toUpperCase() == 'IN';
+      final direction = tx.direction.toUpperCase();
+      final quantity = tx.quantity.abs();
+      if (direction == 'IN') incoming += quantity;
+      if (direction == 'OUT') outgoing += quantity;
 
       rows.add([
         xl.TextCellValue(fmtIsoDate(tx.timestamp.toLocal())),
@@ -275,11 +339,9 @@ class ExcelExportService {
         _cell(item?.quantity),
         xl.TextCellValue(tx.locationCode),
         xl.TextCellValue(workerNames[tx.stockKeeperId] ?? tx.stockKeeperId),
-        xl.TextCellValue(tx.direction.toUpperCase()),
-        xl.IntCellValue(isIn ? tx.quantity : -tx.quantity),
-        // «مبيعات · DOP» – same text as the app; old rows saved as a code
-        // (e.g. issue_out) are translated too.
-        xl.TextCellValue(typeDisplay(tx.type, tx.direction)),
+        direction == 'IN' ? xl.IntCellValue(quantity) : null,
+        direction == 'OUT' ? xl.IntCellValue(quantity) : null,
+        xl.TextCellValue(englishType(tx.type)),
         // Notes: is this row reversed, or is it a reversal?
         xl.TextCellValue(
           tx.reversed
@@ -296,6 +358,15 @@ class ExcelExportService {
       fileName: fileNameFor(from: from, to: to),
       headers: headers,
       rows: rows,
+      summary: [
+        groups.length == 1
+            ? 'Transaction report • Item ${index.codeOf(sorted.first)}'
+            : 'Transaction report',
+        if (from != null && to != null)
+          'Period  ${fmtIsoDate(from)} to ${fmtIsoDate(to)}',
+        'Items  ${groups.length}     Transactions  ${rows.length}     IN  $incoming     OUT  $outgoing',
+      ],
+      groups: groups.length > 1 ? groups : const {},
       wideColumns: {
         headers.indexOf('Location'),
         headers.indexOf('Type'),
@@ -327,6 +398,13 @@ class ExcelExportService {
     return _saveAndNotify(
       context: context,
       fileName: stockFileNameFor(asOf),
+      summary: [
+        lines.map((l) => l.item.code).toSet().length == 1
+            ? 'Stock report • Item ${lines.first.item.code}'
+            : 'Stock report',
+        'As of  ${fmtIsoDate(asOf)}',
+        'Stock rows  ${lines.length}     Total stock  ${lines.fold<int>(0, (sum, l) => sum + l.stock)}',
+      ],
       headers: headers,
       rows: rows,
     );
@@ -338,7 +416,9 @@ class ExcelExportService {
     required BuildContext context,
     required String fileName,
     required List<String> headers,
-    required List<List<xl.CellValue>> rows,
+    required List<List<xl.CellValue?>> rows,
+    required List<String> summary,
+    Map<int, String> groups = const {},
     Set<int> wideColumns = const {},
   }) async {
     try {
@@ -346,6 +426,8 @@ class ExcelExportService {
         fileName: fileName,
         headers: headers,
         rows: rows,
+        summary: summary,
+        groups: groups,
         wideColumns: wideColumns,
       );
       // The page may have been closed while the file was being built.
@@ -364,13 +446,7 @@ class ExcelExportService {
       return true;
     } catch (e) {
       if (!context.mounted) return false;
-      // The real error goes to the debug console, NOT to the user.
-      debugPrint('Excel export failed: $e');
-      showAppSnackBar(
-        context,
-        Msg.failed(Msg.whatCreateFile, e),
-        isError: true,
-      );
+      showAppSnackBar(context, 'Export failed: $e', isError: true);
       return false;
     }
   }
