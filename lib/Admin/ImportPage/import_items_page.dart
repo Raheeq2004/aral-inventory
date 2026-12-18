@@ -171,7 +171,7 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
       child: Scaffold(
         appBar: AppBar(
           centerTitle: false,
-          title: const Text('Import'), // items AND shelves are imported here
+          title: const Text('Import & labels'), // items AND shelves are imported here
           leading: IconButton(
             tooltip: 'Back',
             icon: const Icon(Icons.arrow_back_rounded),

@@ -145,7 +145,7 @@ class EndDrawerMenu extends StatelessWidget {
         if (isAdmin && onOpenImport != null)
           _MenuRow(
             icon: Icons.table_chart_outlined,
-            title: 'Import items',
+            title: 'Import & labels',
             onTap: () => _openImport(context),
           ),
         if (!isAdmin)

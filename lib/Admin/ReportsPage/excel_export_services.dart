@@ -1,8 +1,9 @@
-import 'location_tree.dart';
+
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:aral_project/Admin/Models/item_row.dart';
+import 'package:aral_project/Admin/Models/transaction_types.dart';
 import 'package:aral_project/Admin/Models/transactions_model.dart';
 import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/SharedComponents/formatters.dart';
@@ -13,6 +14,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
+
+import 'location_tree.dart';
 
 class StockLine {
   final ItemRow item;
@@ -101,20 +104,7 @@ class ExcelExportService {
   static String stockFileNameFor(DateTime asOf) =>
       'stock_${fmtFileDate(asOf)}.xlsx';
 
-  /// Type exactly as it is written in the db, just tidied:
-  /// "issue_out" -> "Issue Out", "Purchase Receipt" stays "Purchase Receipt".
-  static String englishType(String raw) {
-    final t = raw.trim();
-    if (t.isEmpty) return '';
-    if (t.contains('_') || t == t.toLowerCase()) {
-      return t
-          .split(RegExp(r'[_\s]+'))
-          .where((w) => w.isNotEmpty)
-          .map((w) => w[0].toUpperCase() + w.substring(1))
-          .join(' ');
-    }
-    return t;
-  }
+ 
 
   // ITEM PROPERTIES  (every report shows ALL of them)
 
@@ -342,7 +332,7 @@ class ExcelExportService {
         xl.TextCellValue(workerNames[tx.stockKeeperId] ?? tx.stockKeeperId),
         direction == 'IN' ? xl.IntCellValue(quantity) : null,
         direction == 'OUT' ? xl.IntCellValue(quantity) : null,
-        xl.TextCellValue(englishType(tx.type)),
+       xl.TextCellValue(typeDisplay(tx.type, direction)),
         // Notes: is this row reversed, or is it a reversal?
         xl.TextCellValue(
           tx.reversed

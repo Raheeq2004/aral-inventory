@@ -13,39 +13,31 @@ class TransactionTypeDropdown extends StatelessWidget {
   });
 
   final String direction; // 'IN' or 'OUT'
-  final String?
-  value; // Arabic label (or legacy code/label normalized via typeByCode)
+
+  // The saved text «Arabic · SHORT» (e.g. «خدمات · SRV»). Older values (only
+  // the Arabic name, or a code) are understood too and shown the new way.
+  final String? value;
   final ValueChanged<String?>? onChanged;
   final bool enabled;
   final String label;
 
-  String _resolveLabelValue(List<TransactionType> activeTypes) {
-    final raw = (value ?? '').trim();
-    if (raw.isNotEmpty) {
-      // If an existing value is a code (e.g. 'sales_delivery' or 'reversal'), map to its Arabic label.
-      final byCode = typeByCode(raw);
-      if (byCode != null) return byCode.label;
-
-      // If it already matches an active or retired Arabic label, keep it.
-      for (final t in [...activeTypes, ...kRetiredTypes, kReversalType]) {
-        if (t.label == raw) return t.label;
-      }
-    }
-    return typeByCode(defaultTypeFor(direction))!.label;
-  }
-
   @override
   Widget build(BuildContext context) {
     final activeTypes = typesFor(direction);
-    final resolvedValue = _resolveLabelValue(activeTypes);
-    final isReversalLabel = resolvedValue == kReversalType.label;
 
+    // Whatever is stored → the ONE type it means for this direction.
+    // `!` = "I am sure it is not null": normalizeType always returns a code
+    // that exists in the lists (it falls back to the default type).
+    final current = typeByCode(normalizeType(value, direction))!;
+    final resolvedValue = current.display;
+    final isReversal = current.code == kReversalType.code;
+
+    // The dropdown lists the active types. An old (retired) type or the
+    // reversal is added ONLY when this row already has it, so it can be
+    // shown; it is never offered for a new choice.
     final items = <TransactionType>[
       ...activeTypes,
-      if (isReversalLabel) kReversalType,
-      if (!isReversalLabel &&
-          kRetiredTypes.any((t) => t.label == resolvedValue))
-        kRetiredTypes.firstWhere((t) => t.label == resolvedValue),
+      if (!activeTypes.any((t) => t.code == current.code)) current,
     ];
 
     return Column(
@@ -70,17 +62,17 @@ class TransactionTypeDropdown extends StatelessWidget {
           items: items
               .map(
                 (t) => DropdownMenuItem<String>(
-                  value: t.label,
+                  // value = display text = what is SAVED and what is shown:
+                  // «مبيعات · DOP» (Arabic, a dot, the English shortcut).
+                  value: t.display,
                   child: Align(
                     alignment: Alignment.centerRight,
-                    // value stays the plain Arabic label (what we save);
-                    // the text shown adds the shortcut: «مبيعات · DOP».
                     child: Text(t.display, textDirection: TextDirection.rtl),
                   ),
                 ),
               )
               .toList(),
-          onChanged: (!enabled || isReversalLabel) ? null : onChanged,
+          onChanged: (!enabled || isReversal) ? null : onChanged,
         ),
       ],
     );

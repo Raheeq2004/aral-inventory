@@ -53,7 +53,7 @@ class _QuantityPageState extends State<QuantityPage> {
 
   String _defaultLabelFor(String direction) {
     final code = defaultTypeFor(direction);
-    return typeByCode(code)?.label ?? code;
+  return typeByCode(code)?.display ?? code;
   }
 
   @override
