@@ -5,9 +5,10 @@
 // WHAT IT DOES
 //   Reads the `items` export (JSON from the Firebase console) and makes
 //   PDF files of QR labels, ready to print and stick in the warehouse.
-//   Each label:  [QR]  ITM-1201        ← the QR holds ONLY "ITM-<id>"
-//                      2MFMF-BT128
-//                      6.3 m · MF
+//   The QR holds ONLY "ITM-<id>". Two label designs:
+//     A4 sheet (70 × 67.7 mm):   [  QR  ]      Thermal (50 × 30 mm):  [QR] ITM-1201
+//                                ITM-1201                                  2MFMF-BT128
+//                                2MFMF-BT128                               6.3 m · MF
 //
 // HOW TO RUN (from the project folder, in the terminal):
 //   dart run tool/generate_labels.dart <items-export.json> [options]
@@ -15,7 +16,7 @@
 //   Examples:
 //     Pilot (first 20 items, light cut lines for plain paper):
 //       dart run tool/generate_labels.dart ../items.json --to 20 --guides
-//     Everything, A4 sticker sheets (24 per sheet), batches of 480:
+//     Everything, A4 sticker sheets (12 per sheet), batches of 480:
 //       dart run tool/generate_labels.dart ../items.json
 //     A thermal label printer (one 50 × 30 mm label per page):
 //       dart run tool/generate_labels.dart ../items.json --size thermal
@@ -24,7 +25,7 @@
 //     --size a4 | thermal   label format (default: a4)
 //     --from N  --to N      only items with id N..N (default: all)
 //     --batch N             labels per PDF file (default: 480 for a4 =
-//                           exactly 20 full sheets, 500 for thermal)
+//                           exactly 40 full sheets, 500 for thermal)
 //     --guides              draw thin grey lines around each label
 //                           (useful when testing on plain paper)
 //     --out FOLDER          where to save the PDFs (default: labels)
@@ -79,24 +80,26 @@ class LabelFormat {
 
 const double mm = PdfPageFormat.mm;
 
-/// A4 sticker sheet: 3 × 8 = 24 labels of 70 × 37 mm (a very common sheet).
-/// The sheet has no outer margin (3 × 70 = 210 mm = A4 width), so each label
-/// keeps 4 mm of white inside: printers can't print right at the paper edge.
+/// A4 sticker sheet (Sorex 070067): 3 × 4 = 12 labels of 70 × 67.7 mm.
+/// The sheet has no side margin (3 × 70 = 210 mm = A4 width). Vertically
+/// 4 × 67.7 = 270.8 mm of 297 mm → about 13 mm of free paper at the top and at
+/// the bottom (the bottom is 0.2 mm smaller: a tiny spare so the 4th row never
+/// jumps to a new page).
 final a4 = LabelFormat(
   name: 'a4',
   page: PdfPageFormat.a4.copyWith(
     marginLeft: 0,
     marginRight: 0,
-    marginTop: 0.5 * mm, // 8 × 37 = 296 mm → 0.5 mm left at top and bottom
-    marginBottom: 0.5 * mm,
+    marginTop: 13.1 * mm,
+    marginBottom: 12.9 * mm,
   ),
   labelW: 70 * mm,
-  labelH: 37 * mm,
+  labelH: 67.7 * mm,
   columns: 3,
-  rows: 8,
-  qrSize: 27 * mm,
-  padding: 4 * mm,
-  defaultBatch: 480, // 20 full sheets
+  rows: 4,
+  qrSize: 50 * mm, // a big QR: easy to scan from far away
+  padding: 3.5 * mm,
+  defaultBatch: 480, // 40 full sheets
 );
 
 /// Thermal printer roll: one 50 × 30 mm label per PDF page.
@@ -236,72 +239,110 @@ Future<List<int>> _buildPdf(
   return doc.save();
 }
 
-/// ONE label: QR on the left, text on the right.
+/// ONE label. The shape decides the design (see the top of the file).
 pw.Widget _label(ItemRow item, LabelFormat f, bool guides) {
   final id = item.id!;
+  final isThermal = f == thermal;
+
+  // The QR: ONLY "ITM-<id>", error correction H (30%), black on white.
+  // drawText: false → no text inside the QR image itself.
+  final qr = pw.BarcodeWidget(
+    barcode: pw.Barcode.qrCode(
+      errorCorrectLevel: pw.BarcodeQRCorrectionLevel.high,
+    ),
+    data: productLabel(id),
+    width: f.qrSize,
+    height: f.qrSize,
+    drawText: false,
+  );
+
+  return pw.Container(
+    width: f.labelW,
+    height: f.labelH,
+    // A4: 3 mm on top, 2 mm at the bottom, so the QR + two text lines fit in
+    // 67.7 mm with a safe spare.
+    padding: isThermal
+        ? pw.EdgeInsets.all(f.padding)
+        : pw.EdgeInsets.fromLTRB(f.padding, 3 * mm, f.padding, 2 * mm),
+    alignment: isThermal ? null : pw.Alignment.topCenter, // centred column
+    decoration: guides
+        ? pw.BoxDecoration(
+            border: pw.Border.all(color: PdfColors.grey400, width: 0.3),
+          )
+        : null,
+    child: isThermal ? _sideBySide(item, qr) : _stacked(item, qr),
+  );
+}
+
+/// A4 label: QR on top, then the ITM code (bold) and the item code.
+pw.Widget _stacked(ItemRow item, pw.Widget qr) {
+  return pw.Column(
+    mainAxisSize: pw.MainAxisSize.min,
+    children: [
+      qr,
+      pw.SizedBox(height: 1 * mm),
+      // FittedBox(scaleDown): a long code shrinks to fit instead of being cut.
+      pw.FittedBox(
+        fit: pw.BoxFit.scaleDown,
+        child: pw.Text(
+          productLabel(item.id!), // "ITM-1201"
+          style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold),
+        ),
+      ),
+      pw.SizedBox(height: 0.4 * mm),
+      pw.FittedBox(
+        fit: pw.BoxFit.scaleDown,
+        child: pw.Text(
+          item.code, // "2MFMF-BT128"
+          style: const pw.TextStyle(fontSize: 9.5),
+        ),
+      ),
+    ],
+  );
+}
+
+/// Thermal label: QR on the left, three lines of text on the right.
+pw.Widget _sideBySide(ItemRow item, pw.Widget qr) {
   final finish = item.color.trim(); // e.g. "MF" (9016 prints as "9016")
   final second = [
     lengthText(item.length),
     if (finish.isNotEmpty) finish,
   ].join(' · ');
 
-  return pw.Container(
-    width: f.labelW,
-    height: f.labelH,
-    padding: pw.EdgeInsets.all(f.padding),
-    decoration: guides
-        ? pw.BoxDecoration(
-            border: pw.Border.all(color: PdfColors.grey400, width: 0.3),
-          )
-        : null,
-    child: pw.Row(
-      children: [
-        // The QR: ONLY "ITM-<id>", error correction H (30%), black on white.
-        // drawText: false → no text inside the QR image itself.
-        pw.BarcodeWidget(
-          barcode: pw.Barcode.qrCode(
-            errorCorrectLevel: pw.BarcodeQRCorrectionLevel.high,
-          ),
-          data: productLabel(id),
-          width: f.qrSize,
-          height: f.qrSize,
-          drawText: false,
-        ),
-        pw.SizedBox(width: 2.5 * mm),
-        // Expanded + FittedBox(scaleDown): a long item code shrinks to fit
-        // instead of being cut off.
-        pw.Expanded(
-          child: pw.Column(
-            mainAxisAlignment: pw.MainAxisAlignment.center,
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.FittedBox(
-                fit: pw.BoxFit.scaleDown,
-                child: pw.Text(
-                  productLabel(id),
-                  style: pw.TextStyle(
-                    fontSize: f == thermal ? 11 : 13,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
+  return pw.Row(
+    children: [
+      qr,
+      pw.SizedBox(width: 2.5 * mm),
+      // Expanded + FittedBox(scaleDown): a long item code shrinks to fit
+      // instead of being cut off.
+      pw.Expanded(
+        child: pw.Column(
+          mainAxisAlignment: pw.MainAxisAlignment.center,
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.FittedBox(
+              fit: pw.BoxFit.scaleDown,
+              child: pw.Text(
+                productLabel(item.id!),
+                style: pw.TextStyle(
+                  fontSize: 11,
+                  fontWeight: pw.FontWeight.bold,
                 ),
               ),
-              pw.SizedBox(height: 1.5 * mm),
-              pw.FittedBox(
-                fit: pw.BoxFit.scaleDown,
-                child: pw.Text(
-                  item.code,
-                  style: pw.TextStyle(fontSize: f == thermal ? 7.5 : 8.5),
-                ),
+            ),
+            pw.SizedBox(height: 1.5 * mm),
+            pw.FittedBox(
+              fit: pw.BoxFit.scaleDown,
+              child: pw.Text(
+                item.code,
+                style: const pw.TextStyle(fontSize: 7.5),
               ),
-              pw.SizedBox(height: 0.8 * mm),
-              pw.Text(
-                second,
-                style: pw.TextStyle(fontSize: f == thermal ? 7.5 : 8.5),
-              ),
-            ],
-          ),
+            ),
+            pw.SizedBox(height: 0.8 * mm),
+            pw.Text(second, style: const pw.TextStyle(fontSize: 7.5)),
+          ],
         ),
-      ],
-    ),
+      ),
+    ],
   );
 }

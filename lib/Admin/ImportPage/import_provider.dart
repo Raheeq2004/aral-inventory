@@ -43,8 +43,8 @@ class ImportProvider extends ChangeNotifier {
   final ItemsRepository _itemsRepo;
   final ItemsImportRepository _importRepo;
 
-  /// 70 × 37 mm labels, 3 columns × 8 rows on an A4 sheet.
-  static const int labelsPerA4Sheet = 24;
+  /// 70 × 67.7 mm labels (Sorex 070067), 3 columns × 4 rows on an A4 sheet.
+  static const int labelsPerA4Sheet = 12;
 
   /// How long we wait for Firebase before giving up.
   static const Duration _wait = Duration(seconds: 30);
@@ -258,7 +258,10 @@ class ImportProvider extends ChangeNotifier {
     // first one wins.
     final byKey = <String, ItemRow>{};
     for (final item in inDatabase) {
-      byKey.putIfAbsent(ImportChecker.keyOf(item.code, item.length), () => item);
+      byKey.putIfAbsent(
+        ImportChecker.keyOf(item.code, item.length),
+        () => item,
+      );
     }
 
     final found = <int, ItemRow>{}; // id → item (a Map = no double entries)

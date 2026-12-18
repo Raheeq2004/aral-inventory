@@ -60,7 +60,7 @@ class LabelsView extends StatelessWidget {
 
     final sheetInfo = isA4
         ? '$count labels on ${p.sheetCount} '
-              '${p.sheetCount == 1 ? 'sheet' : 'sheets'} (24 per sheet)'
+              '${p.sheetCount == 1 ? 'sheet' : 'sheets'} (12 per sheet)'
         : '$count labels, one per sticker';
 
     return ListView(
@@ -100,16 +100,18 @@ class LabelsView extends StatelessWidget {
         const SizedBox(height: AppTheme.spaceLg),
 
         // ── preview grid: 2 columns, each cell has the sticker's real shape.
-        // childAspectRatio = width / height, so A4 is 70:37, thermal 50:30.
+        // childAspectRatio = width / height, so A4 is 70:67.7, thermal 50:30.
         GridView.count(
           crossAxisCount: 2,
           mainAxisSpacing: AppTheme.spaceSm,
           crossAxisSpacing: AppTheme.spaceSm,
-          childAspectRatio: isA4 ? 70 / 37 : 50 / 30,
+          childAspectRatio: isA4 ? 70 / 67.7 : 50 / 30,
           shrinkWrap: true, // the grid is only as tall as its cells…
           physics:
               const NeverScrollableScrollPhysics(), // …the ListView scrolls
-          children: [for (final item in shown) _LabelPreview(item: item)],
+          children: [
+            for (final item in shown) _LabelPreview(item: item, stacked: isA4),
+          ],
         ),
         const SizedBox(height: AppTheme.spaceSm),
         Text(
@@ -130,7 +132,7 @@ class LabelsView extends StatelessWidget {
                 children: [
                   _SizeButton(
                     title: 'A4 sheet',
-                    subtitle: '70 × 37 mm',
+                    subtitle: '70 × 67.7 mm',
                     selected: isA4,
                     onTap: () => context.read<ImportProvider>().setLabelSize(
                       LabelSize.a4,
@@ -226,12 +228,15 @@ const Color _ink = Color(0xFF0B0F14);
 const Color _inkSoft = Color(0xFF4A5260);
 
 // ─────────────────────────────────────────────────────────────────────────
-// One sticker in the preview: white card, QR on the left, text on the right.
+// One sticker in the preview: a white card with the same design as the PDF.
+//   stacked = true  (A4, almost square): QR on top, ITM code, item code.
+//   stacked = false (thermal, wide):     QR on the left, three lines on the right.
 // ─────────────────────────────────────────────────────────────────────────
 class _LabelPreview extends StatelessWidget {
-  const _LabelPreview({required this.item});
+  const _LabelPreview({required this.item, required this.stacked});
 
   final LabelItem item;
+  final bool stacked;
 
   @override
   Widget build(BuildContext context) {
@@ -243,46 +248,85 @@ class _LabelPreview extends StatelessWidget {
         borderRadius: AppTheme.borderRadiusSm,
         border: Border.all(color: AppTheme.borderColor),
       ),
-      child: Row(
-        children: [
-          // AspectRatio(1) = a square as tall as the card allows.
-          AspectRatio(
-            aspectRatio: 1,
-            child: CustomPaint(painter: _QrPainter(item.qrText)),
-          ),
-          const SizedBox(width: AppTheme.spaceSm),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.qrText, // "ITM-1201"
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: _ink,
-                  ),
-                ),
-                Text(
-                  item.code,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11, color: _ink),
-                ),
-                Text(
-                  item.lengthAndColor, // "6 m · MF"
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11, color: _inkSoft),
-                ),
-              ],
+      child: stacked ? _stackedLayout() : _sideBySideLayout(),
+    );
+  }
+
+  /// A4: QR on top (as big as the room allows), then two lines of text.
+  Widget _stackedLayout() {
+    return Column(
+      children: [
+        // Expanded + AspectRatio(1): the biggest square that fits above the text.
+        Expanded(
+          child: Center(
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: CustomPaint(painter: _QrPainter(item.qrText)),
             ),
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: AppTheme.spaceXs),
+        Text(
+          item.qrText, // "ITM-1201"
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            color: _ink,
+          ),
+        ),
+        Text(
+          item.code,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 11, color: _ink),
+        ),
+      ],
+    );
+  }
+
+  /// Thermal: QR on the left, text on the right.
+  Widget _sideBySideLayout() {
+    return Row(
+      children: [
+        // AspectRatio(1) = a square as tall as the card allows.
+        AspectRatio(
+          aspectRatio: 1,
+          child: CustomPaint(painter: _QrPainter(item.qrText)),
+        ),
+        const SizedBox(width: AppTheme.spaceSm),
+        Expanded(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                item.qrText, // "ITM-1201"
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: _ink,
+                ),
+              ),
+              Text(
+                item.code,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11, color: _ink),
+              ),
+              Text(
+                item.lengthAndColor, // "6 m · MF"
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11, color: _inkSoft),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
