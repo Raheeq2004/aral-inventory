@@ -93,7 +93,9 @@ final a4 = LabelFormat(
     marginTop: 13.1 * mm,
     marginBottom: 12.9 * mm,
   ),
-  labelW: 70 * mm,
+  // 69.99 and not 70: 3 × 70 mm is exactly the paper width and floating-point
+  // rounding made the 3rd label wrap to the next row. 0.01 mm is invisible.
+  labelW: 69.99 * mm,
   labelH: 67.7 * mm,
   columns: 3,
   rows: 4,

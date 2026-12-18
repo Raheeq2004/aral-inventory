@@ -9,14 +9,14 @@ import 'package:pdf/widgets.dart' as pw;
 // ─────────────────────────────────────────────────────────────────────────
 // STEP 5a: builds the label PDF INSIDE the app.
 // Same design as tool/generate_labels.dart (the script we already tested).
-// The QR holds ONLY "ITM-<id>". Two designs, one per label shape:
+// The QR holds ONLY "ITM-<id>". One design, for the A4 sticker sheet
+// (Sorex 070067, 70 × 67.7 mm, 12 labels per sheet):
 //
-//   A4 sheet (70 × 67.7 mm, almost square)     Thermal (50 × 30 mm, wide)
-//        [   QR   ]                              [QR]  ITM-1201
-//        ITM-1201                                      2MFMF-BT128
-//        2MFMF-BT128                                   6.3 m · MF
+//        [   QR   ]
+//        ITM-1201
+//        2MFMF-BT128
 //
-// The A4 label has no length / finish line: the manager asked for a bigger QR.
+// The label has no length / finish line: the manager asked for a bigger QR.
 // This file uses no Flutter widgets, only the `pdf` package.
 // ─────────────────────────────────────────────────────────────────────────
 
@@ -57,24 +57,16 @@ class LabelFormat {
       marginTop: 13.1 * _mm,
       marginBottom: 12.9 * _mm,
     ),
-    labelW: 70 * _mm,
+    // 69.99 and not 70: 3 × 70 mm is EXACTLY the paper width, and in computer
+    // arithmetic it comes out a hair too wide (by 0.0000000000002 pt), so the
+    // third label of every row was pushed to the next row (only 2 per row).
+    // 0.01 mm less per label is invisible, and it gives the row a tiny spare.
+    labelW: 69.99 * _mm,
     labelH: 67.7 * _mm,
     columns: 3,
     rows: 4,
     qrSize: 50 * _mm, // a big QR: easy to scan from far away
     padding: 3.5 * _mm,
-  );
-
-  /// Thermal roll: one 50 × 30 mm label per PDF page.
-  static const LabelFormat thermal = LabelFormat._(
-    name: 'thermal',
-    page: PdfPageFormat(50 * _mm, 30 * _mm, marginAll: 0),
-    labelW: 50 * _mm,
-    labelH: 30 * _mm,
-    columns: 1,
-    rows: 1,
-    qrSize: 25 * _mm,
-    padding: 2.5 * _mm,
   );
 }
 
@@ -88,7 +80,7 @@ class LabelPdfBuilder {
   /// The items and the format are copied to that thread (they are plain data).
   /// In a browser (kIsWeb) isolates don't exist, so the work runs right here.
   static Future<Uint8List> build(
-    List<LabelItem> items,
+    List<QrLabel> items,
     LabelFormat format, {
     bool guides = false,
   }) {
@@ -106,7 +98,7 @@ class LabelPdfBuilder {
   }
 
   static Future<Uint8List> _buildPdf(
-    List<LabelItem> items,
+    List<QrLabel> items,
     LabelFormat format,
     bool guides,
   ) async {
@@ -132,10 +124,8 @@ class LabelPdfBuilder {
     return doc.save();
   }
 
-  /// ONE label. The shape decides the design (see the top of the file).
-  static pw.Widget _label(LabelItem item, LabelFormat f, bool guides) {
-    final isThermal = f.name == 'thermal';
-
+  /// ONE label (design: see the top of the file).
+  static pw.Widget _label(QrLabel item, LabelFormat f, bool guides) {
     // The QR: ONLY "ITM-<id>", error correction H (30%), black on white.
     // drawText: false → no text inside the QR image itself.
     final qr = pw.BarcodeWidget(
@@ -151,23 +141,21 @@ class LabelPdfBuilder {
     return pw.Container(
       width: f.labelW,
       height: f.labelH,
-      // A4: a little more room on top (3 mm) than at the bottom (2 mm), so the
+      // A little more room on top (3 mm) than at the bottom (2 mm), so the
       // QR + two text lines fit in 67.7 mm with a safe spare.
-      padding: isThermal
-          ? pw.EdgeInsets.all(f.padding)
-          : pw.EdgeInsets.fromLTRB(f.padding, 3 * _mm, f.padding, 2 * _mm),
-      alignment: isThermal ? null : pw.Alignment.topCenter, // centred column
+      padding: pw.EdgeInsets.fromLTRB(f.padding, 3 * _mm, f.padding, 2 * _mm),
+      alignment: pw.Alignment.topCenter, // centred column
       decoration: guides
           ? pw.BoxDecoration(
               border: pw.Border.all(color: PdfColors.grey400, width: 0.3),
             )
           : null,
-      child: isThermal ? _sideBySide(item, qr) : _stacked(item, qr),
+      child: _stacked(item, qr),
     );
   }
 
-  /// A4 label: QR on top, then the ITM code (bold) and the item code.
-  static pw.Widget _stacked(LabelItem item, pw.Widget qr) {
+  /// QR on top, then the text of the QR (bold) and the caption.
+  static pw.Widget _stacked(QrLabel item, pw.Widget qr) {
     return pw.Column(
       mainAxisSize: pw.MainAxisSize.min,
       children: [
@@ -185,51 +173,8 @@ class LabelPdfBuilder {
         pw.FittedBox(
           fit: pw.BoxFit.scaleDown,
           child: pw.Text(
-            item.code, // "2MFMF-BT128"
+            item.caption, // "2MFMF-BT128" (item) or "WH1 · A1 · 01" (shelf)
             style: const pw.TextStyle(fontSize: 9.5),
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// Thermal label: QR on the left, three lines of text on the right.
-  static pw.Widget _sideBySide(LabelItem item, pw.Widget qr) {
-    return pw.Row(
-      children: [
-        qr,
-        pw.SizedBox(width: 2.5 * _mm),
-        // Expanded + FittedBox(scaleDown): a long code shrinks to fit
-        // instead of being cut off.
-        pw.Expanded(
-          child: pw.Column(
-            mainAxisAlignment: pw.MainAxisAlignment.center,
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.FittedBox(
-                fit: pw.BoxFit.scaleDown,
-                child: pw.Text(
-                  item.qrText,
-                  style: pw.TextStyle(
-                    fontSize: 11,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
-                ),
-              ),
-              pw.SizedBox(height: 1.5 * _mm),
-              pw.FittedBox(
-                fit: pw.BoxFit.scaleDown,
-                child: pw.Text(
-                  item.code,
-                  style: const pw.TextStyle(fontSize: 7.5),
-                ),
-              ),
-              pw.SizedBox(height: 0.8 * _mm),
-              pw.Text(
-                item.lengthAndColor,
-                style: const pw.TextStyle(fontSize: 7.5),
-              ),
-            ],
           ),
         ),
       ],
