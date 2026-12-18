@@ -5,16 +5,6 @@ import 'package:flutter/material.dart';
 /// How many rows the preview table shows.
 const int kPreviewRows = 4;
 
-// =====================================================================
-// THE PREVIEW  (file name + the first rows of the file)
-// =====================================================================
-// This widget is SELF-CONTAINED: it only gets plain data (texts) and uses
-// nothing from the page, so it can be placed anywhere.
-//
-// How the colours work (decision A of the app):
-//   • words like IN / OUT stay plain dark text,
-//   • ONLY a signed number is coloured: "+151" green, "−200" red.
-// =====================================================================
 class ReportPreview extends StatelessWidget {
   const ReportPreview({
     super.key,
@@ -22,6 +12,7 @@ class ReportPreview extends StatelessWidget {
     required this.totalRows,
     required this.headers,
     required this.rows,
+    this.groupLabels = const [],
     this.columnFlex,
     this.numericColumns = const {},
     this.signedColumn,
@@ -29,6 +20,7 @@ class ReportPreview extends StatelessWidget {
     this.emptyHint = 'Try a longer period or fewer filters.',
   });
 
+  final List<String> groupLabels;
   final String fileName;
 
   /// ALL rows of the file (the table only shows [rows], the first ones).
@@ -117,50 +109,64 @@ class ReportPreview extends StatelessWidget {
               )
             else ...[
               // ---- the table ----
-              ClipRRect(
-                borderRadius: AppTheme.borderRadiusSm,
-                child: Table(
-                  columnWidths: {
-                    for (var i = 0; i < headers.length; i++)
-                      i: FlexColumnWidth(columnFlex?[i] ?? 1),
-                  },
-                  border: TableBorder.all(
-                    color: AppTheme.borderColor,
+              for (var start = 0; start < rows.length; start++)
+                if (start == 0 ||
+                    (groupLabels.isNotEmpty &&
+                        groupLabels[start] != groupLabels[start - 1])) ...[
+                  if (groupLabels.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Text(
+                        'Item • ${groupLabels[start]}',
+                        style: textTheme.titleSmall,
+                      ),
+                    ),
+                  ClipRRect(
                     borderRadius: AppTheme.borderRadiusSm,
-                  ),
-                  children: [
-                    // header = pale green
-                    TableRow(
-                      decoration: const BoxDecoration(
-                        color: AppTheme.primaryContainer,
+                    child: Table(
+                      columnWidths: {
+                        for (var i = 0; i < headers.length; i++)
+                          i: FlexColumnWidth(columnFlex?[i] ?? 1),
+                      },
+                      border: TableBorder.all(
+                        color: AppTheme.borderColor,
+                        borderRadius: AppTheme.borderRadiusSm,
                       ),
                       children: [
-                        for (var c = 0; c < headers.length; c++)
-                          _cell(
-                            context,
-                            headers[c],
-                            header: true,
-                            alignEnd: _isNumeric(c),
+                        // header = pale green
+                        TableRow(
+                          decoration: const BoxDecoration(
+                            color: AppTheme.primaryContainer,
+                          ),
+                          children: [
+                            for (var c = 0; c < headers.length; c++)
+                              _cell(
+                                context,
+                                headers[c],
+                                header: true,
+                                alignEnd: _isNumeric(c),
+                              ),
+                          ],
+                        ),
+                        for (final row
+                            in rows.skip(start).take(_groupSize(start)))
+                          TableRow(
+                            children: [
+                              for (var c = 0; c < row.length; c++)
+                                _cell(
+                                  context,
+                                  row[c],
+                                  alignEnd: _isNumeric(c),
+                                  color: c == signedColumn
+                                      ? _signColor(row[c])
+                                      : null,
+                                ),
+                            ],
                           ),
                       ],
                     ),
-                    for (final row in rows)
-                      TableRow(
-                        children: [
-                          for (var c = 0; c < row.length; c++)
-                            _cell(
-                              context,
-                              row[c],
-                              alignEnd: _isNumeric(c),
-                              color: c == signedColumn
-                                  ? _signColor(row[c])
-                                  : null,
-                            ),
-                        ],
-                      ),
-                  ],
-                ),
-              ),
+                  ),
+                ],
               if (more > 0)
                 Padding(
                   padding: const EdgeInsets.only(top: AppTheme.spaceSm),
@@ -178,6 +184,15 @@ class ReportPreview extends StatelessWidget {
     );
   }
 
+  int _groupSize(int start) {
+    if (groupLabels.isEmpty) return rows.length;
+    var end = start + 1;
+    while (end < rows.length && groupLabels[end] == groupLabels[start]) {
+      end++;
+    }
+    return end - start;
+  }
+
   bool _isNumeric(int column) =>
       column == signedColumn || numericColumns.contains(column);
 
@@ -190,13 +205,12 @@ class ReportPreview extends StatelessWidget {
   }) {
     return Padding(
       padding: const EdgeInsets.symmetric(
-        horizontal: AppTheme.spaceSm,
+        horizontal: 3,
         vertical: AppTheme.spaceSm,
       ),
       child: Text(
         text,
-        maxLines: 1,
-        softWrap: false,
+        softWrap: true,
         overflow: TextOverflow.ellipsis,
         textAlign: alignEnd ? TextAlign.end : TextAlign.start,
         style: Theme.of(context).textTheme.bodySmall?.copyWith(

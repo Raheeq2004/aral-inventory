@@ -1,4 +1,3 @@
-
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -37,7 +36,15 @@ class ItemIndex {
   final Map<int, ItemRow> _byId = {};
   final Map<String, List<ItemRow>> _byCode = {};
 
-  String codeOf(TransactionModel tx) => forTx(tx)?.code ?? tx.itemCode;
+  String heading(ItemRow item) {
+    if ((_byCode[item.code]?.length ?? 0) < 2) return item.code;
+    return '${item.code} • ${item.length} m';
+  }
+
+  String codeOf(TransactionModel tx) {
+    final item = forTx(tx);
+    return item == null ? tx.itemCode : heading(item);
+  }
 
   List<TransactionModel> ordered(List<TransactionModel> transactions) {
     return [...transactions]..sort((a, b) {
@@ -68,6 +75,20 @@ class ItemIndex {
 }
 
 /// build the .xlsx files
+class ReportLine {
+  const ReportLine(
+    this.code,
+    this.date,
+    this.incoming,
+    this.outgoing,
+    this.type,
+    this.stock,
+  );
+  final String code, type;
+  final DateTime date;
+  final int? incoming, outgoing, stock;
+}
+
 class ExcelExportService {
   ExcelExportService._();
 
@@ -104,50 +125,59 @@ class ExcelExportService {
   static String stockFileNameFor(DateTime asOf) =>
       'stock_${fmtFileDate(asOf)}.xlsx';
 
- 
+  static const columns = ['Date', 'IN', 'OUT', 'Type', 'Stock'];
 
-  // ITEM PROPERTIES  (every report shows ALL of them)
-
-  // shown first, in this order (if the items table has them)
-  static const List<String> _firstKeys = [
-    'Item Code',
-    'COLOR',
-    'Length',
-    'UOM Code',
-    'SW',
-  ];
-
-  // NOT listed as normal properties:
-  //  id            -> has its own "Item ID" column (the primary key)
-  //  Name / name   -> product name is removed from the reports
-  //  Stock / Quantity -> this IS the stock, it gets its own column
-  static const Set<String> _skipKeys = {
-    'id',
-    'Name',
-    'name',
-    'Stock',
-    'Quantity',
-  };
-
-  /// Every property name found in the items table (ALL of them, dynamic),
-  /// known ones first, the rest A-Z.
-  static List<String> propertyKeys(Iterable<ItemRow> items) {
-    final found = <String>{};
-    for (final r in items) {
-      found.addAll(r.data.keys);
+  // Start at current stock and undo every later movement, including
+  // movements outside the reporting period or hidden by other filters.
+  static List<ReportLine> movements(
+    ItemIndex index,
+    List<TransactionModel> history,
+    List<TransactionModel> visible,
+  ) {
+    if (visible.isEmpty) return [];
+    final wanted = Set<TransactionModel>.identity()..addAll(visible);
+    final balances = <String, int>{};
+    final after = Map<TransactionModel, int>.identity();
+    final newestFirst = [...history]
+      ..sort((a, b) {
+        final time = b.timestamp.compareTo(a.timestamp);
+        return time != 0 ? time : b.numericId.compareTo(a.numericId);
+      });
+    for (final tx in newestFirst) {
+      final item = index.forTx(tx);
+      if (item == null) continue;
+      final balance = balances[item.key] ?? item.quantity;
+      if (wanted.contains(tx)) after[tx] = balance;
+      balances[item.key] = balance - tx.stockEffect;
     }
-    found.removeAll(_skipKeys);
-    final first = _firstKeys.where(found.contains).toList();
-    final rest = found.where((k) => !_firstKeys.contains(k)).toList()..sort();
-    return [...first, ...rest];
+    return index.ordered(visible).map((tx) {
+      final direction = tx.direction.toUpperCase();
+      return ReportLine(
+        index.codeOf(tx),
+        tx.timestamp.toLocal(),
+        direction == 'IN' ? tx.quantity.abs() : null,
+        direction == 'OUT' ? tx.quantity.abs() : null,
+        typeDisplay(tx.type, direction),
+        after[tx],
+      );
+    }).toList();
   }
 
-  static xl.CellValue _cell(Object? v) {
-    if (v == null) return xl.TextCellValue('');
-    if (v is int) return xl.IntCellValue(v);
-    if (v is num) return xl.DoubleCellValue(v.toDouble());
-    return xl.TextCellValue('$v');
-  }
+  static List<ReportLine> snapshots(
+    List<StockLine> lines,
+    DateTime day,
+    ItemIndex index,
+  ) => [
+    for (final line in lines)
+      ReportLine(
+        index.heading(line.item),
+        day,
+        null,
+        null,
+        'Stock snapshot',
+        line.stock,
+      ),
+  ];
 
   // STOCK ON A DATE
 
@@ -270,136 +300,50 @@ class ExcelExportService {
     return file.path;
   }
 
-  // REPORT 1: transaction log
-
   static Future<bool> exportAndNotify({
     required BuildContext context,
-    required List<TransactionModel> transactions,
-    bool singleItemSelected = false,
-    required List<ItemRow> items, // the whole items table
-    DateTime? from,
-    DateTime? to,
-    // stored worker id -> name. An id that is not in the map stays as it is.
-    Map<String, String> workerNames = const {},
+    required List<ReportLine> lines,
+    required String fileName,
+    required String period,
+    required bool isStock,
   }) {
-    final index = ItemIndex(items);
-    final keys = propertyKeys(items);
-    if (singleItemSelected) keys.remove('Item Code');
-
-    final headers = [
-      'Date',
-      'Item ID',
-      ...keys,
-      'Item stock (now)',
-      'Location', // one code (e.g. WH1-B3-15) already says all three
-      'Worker',
-      'IN',
-      'OUT',
-      'Type',
-      'Notes',
-    ];
-
-    final sorted = index.ordered(transactions);
     final groups = <int, String>{};
     final rows = <List<xl.CellValue?>>[];
+    int incoming = 0, outgoing = 0, total = 0;
     String? previous;
-    var incoming = 0;
-    var outgoing = 0;
-    for (final tx in sorted) {
-      final code = index.codeOf(tx);
-      if (code != previous) {
-        groups[rows.length] = 'Item • $code';
-        previous = code;
+    xl.CellValue? number(int? value) =>
+        value == null ? null : xl.IntCellValue(value);
+    for (final line in lines) {
+      if (previous != line.code) {
+        previous = line.code;
+        groups[rows.length] = 'Item • ${line.code}';
       }
-      final item = index.forTx(tx);
-      final direction = tx.direction.toUpperCase();
-      final quantity = tx.quantity.abs();
-      if (direction == 'IN') incoming += quantity;
-      if (direction == 'OUT') outgoing += quantity;
-
+      incoming += line.incoming ?? 0;
+      outgoing += line.outgoing ?? 0;
+      total += line.stock ?? 0;
       rows.add([
-        xl.TextCellValue(fmtIsoDate(tx.timestamp.toLocal())),
-        _cell(item != null ? idOf(item) : tx.itemId),
-        for (final k in keys)
-          _cell(
-            item?.data[k] ??
-                (k == 'Item Code' && tx.itemCode.isNotEmpty
-                    ? tx.itemCode
-                    : null),
-          ),
-        _cell(item?.quantity),
-        xl.TextCellValue(tx.locationCode),
-        xl.TextCellValue(workerNames[tx.stockKeeperId] ?? tx.stockKeeperId),
-        direction == 'IN' ? xl.IntCellValue(quantity) : null,
-        direction == 'OUT' ? xl.IntCellValue(quantity) : null,
-       xl.TextCellValue(typeDisplay(tx.type, direction)),
-        // Notes: is this row reversed, or is it a reversal?
-        xl.TextCellValue(
-          tx.reversed
-              ? 'Reversed${tx.reversalId != null ? ' (by ${tx.reversalId})' : ''}'
-              : tx.isReversal
-              ? 'Reversal of ${tx.reversalOf ?? '-'}'
-              : '',
-        ),
+        xl.TextCellValue(fmtIsoDate(line.date)),
+        number(line.incoming),
+        number(line.outgoing),
+        xl.TextCellValue(line.type),
+        number(line.stock),
       ]);
     }
-
+    final title = isStock ? 'Stock report' : 'Transaction report';
     return _saveAndNotify(
       context: context,
-      fileName: fileNameFor(from: from, to: to),
-      headers: headers,
+      fileName: fileName,
+      headers: columns,
       rows: rows,
-      summary: [
-        groups.length == 1
-            ? 'Transaction report • Item ${index.codeOf(sorted.first)}'
-            : 'Transaction report',
-        if (from != null && to != null)
-          'Period  ${fmtIsoDate(from)} to ${fmtIsoDate(to)}',
-        'Items  ${groups.length}     Transactions  ${rows.length}     IN  $incoming     OUT  $outgoing',
-      ],
+      wideColumns: const {3},
       groups: groups.length > 1 ? groups : const {},
-      wideColumns: {
-        headers.indexOf('Location'),
-        headers.indexOf('Type'),
-        headers.indexOf('Notes'),
-      },
-    );
-  }
-
-  // REPORT 2: stock on a date (every item, even with zero stock)
-
-  static Future<bool> exportStockAndNotify({
-    required BuildContext context,
-    required List<StockLine> lines,
-    bool singleItemSelected = false,
-    required List<ItemRow> items, // the whole items table (for the columns)
-    required DateTime asOf,
-  }) {
-    final keys = propertyKeys(items);
-    if (singleItemSelected) keys.remove('Item Code');
-    final headers = ['Item ID', ...keys, 'Stock (as of ${fmtFileDate(asOf)})'];
-
-    final rows = <List<xl.CellValue>>[
-      for (final l in lines)
-        [
-          _cell(idOf(l.item)),
-          for (final k in keys) _cell(l.item.data[k]),
-          xl.IntCellValue(l.stock),
-        ],
-    ];
-
-    return _saveAndNotify(
-      context: context,
-      fileName: stockFileNameFor(asOf),
       summary: [
-        lines.map((l) => l.item.code).toSet().length == 1
-            ? 'Stock report • Item ${lines.first.item.code}'
-            : 'Stock report',
-        'As of  ${fmtIsoDate(asOf)}',
-        'Stock rows  ${lines.length}     Total stock  ${lines.fold<int>(0, (sum, l) => sum + l.stock)}',
+        groups.length == 1 ? '$title • Item ${lines.first.code}' : title,
+        period,
+        isStock
+            ? 'Stock rows  ${lines.length}     Total stock  $total'
+            : 'Items  ${groups.length}     Transactions  ${lines.length}     IN  $incoming     OUT  $outgoing',
       ],
-      headers: headers,
-      rows: rows,
     );
   }
 

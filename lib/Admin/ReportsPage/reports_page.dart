@@ -95,7 +95,7 @@ class _ReportsPageState extends State<ReportsPage> {
   /// provider notifies, the report is dropped and built again, complete.
   ///   Transaction log → from the first day of the period
   ///   Stock on a date → from that date (today needs nothing)
-  void _ensureHistory(TransactionData data, DateTime now) =>
+  bool _ensureHistory(TransactionData data, DateTime now) =>
       _needsOlder(data, _f, now);
 
   /// The first day the report [f] needs transactions from
@@ -306,11 +306,12 @@ class _ReportsPageState extends State<ReportsPage> {
     return _report = _Report(
       key: key,
       isStock: isStock,
-      logRows: logRows,
-      stockLines: stockLines,
-      previewRows: isStock
-          ? const []
-          : _index.ordered(logRows).take(kPreviewRows).toList(),
+      lines: isStock
+          ? ExcelExportService.snapshots(stockLines, _f.asOfDate(now), _index)
+          : ExcelExportService.movements(_index, all, logRows),
+      period: isStock
+          ? 'As of  ${fmtIsoDate(_f.asOfDate(now))}'
+          : 'Period  ${fmtIsoDate(range.start)} to ${fmtIsoDate(range.end)}',
       fileName: isStock
           ? ExcelExportService.stockFileNameFor(_f.asOfDate(now))
           : ExcelExportService.fileNameFor(from: range.start, to: range.end),
@@ -456,35 +457,12 @@ class _ReportsPageState extends State<ReportsPage> {
   // ── export ──────────────────────────────────────────────────────────
 
   Future<void> _export(_Report report) async {
-    final now = DateTime.now();
-    if (report.isStock) {
-      await ExcelExportService.exportStockAndNotify(
-        context: context,
-        lines: report.stockLines,
-        items: _items,
-        singleItemSelected: _f.items.length == 1,
-        asOf: _f.asOfDate(now),
-      );
-      return;
-    }
-
-    // The Excel file shows the worker's NAME (not the stored id). Ids that
-    // can't be resolved stay as they are, so a row can still be traced.
-    final names = _namesOf(context.read<StaffProvider>());
-    final workerNames = <String, String>{
-      for (final id in {for (final t in report.logRows) t.stockKeeperId})
-        id: ?names.lookup(id), // "?" = skip the entry when there is no name
-    };
-
-    final range = _f.dateRange(now);
     await ExcelExportService.exportAndNotify(
       context: context,
-      transactions: report.logRows,
-      items: _items,
-      singleItemSelected: _f.items.length == 1,
-      from: range.start,
-      to: range.end,
-      workerNames: workerNames,
+      lines: report.lines,
+      fileName: report.fileName,
+      period: report.period,
+      isStock: report.isStock,
     );
   }
 
@@ -500,43 +478,27 @@ class _ReportsPageState extends State<ReportsPage> {
   // ── the preview (a ReportPreview widget: see report_preview.dart) ───
 
   Widget _buildPreview(_Report report) {
-    if (report.isStock) {
-      return ReportPreview(
-        fileName: report.fileName,
-        totalRows: report.total,
-        headers: const ['Item', 'Len', 'Stock'],
-        columnFlex: const [3, 1, 1.2],
-        numericColumns: const {2}, // stock numbers are plain (not coloured)
-        emptyTitle: 'No items match.',
-        emptyHint: 'Try fewer filters.',
-        rows: [
-          for (final l in report.stockLines.take(kPreviewRows))
-            [
-              l.item.code,
-              l.item.length > 0 ? fmtLen(l.item.length) : '',
-              '${l.stock}',
-            ],
-        ],
-      );
-    }
-
+    final first = report.lines.take(kPreviewRows).toList();
+    String amount(int? n) => n == null ? '' : fmtCount(n);
     return ReportPreview(
       fileName: report.fileName,
       totalRows: report.total,
-      headers: const ['Date', 'Item', 'IN', 'OUT'],
-      columnFlex: const [1.3, 3, 1, 1],
-      numericColumns: const {2, 3},
+      headers: ExcelExportService.columns,
+      columnFlex: const [1.45, 1, 1, 2, 1.25],
+      numericColumns: const {1, 2, 4},
+      emptyTitle: report.isStock ? 'No items match.' : 'No transactions match.',
+      emptyHint: report.isStock
+          ? 'Try fewer filters.'
+          : 'Try a longer period or fewer filters.',
+      groupLabels: [for (final line in first) line.code],
       rows: [
-        for (final tx in report.previewRows)
+        for (final line in first)
           [
-            fmtDayMonth(tx.timestamp.toLocal()),
-            _index.forTx(tx)?.code ?? tx.itemCode,
-            tx.direction.toUpperCase() == 'IN'
-                ? fmtCount(tx.quantity.abs())
-                : '',
-            tx.direction.toUpperCase() == 'OUT'
-                ? fmtCount(tx.quantity.abs())
-                : '',
+            fmtDayMonth(line.date),
+            amount(line.incoming),
+            amount(line.outgoing),
+            line.type,
+            amount(line.stock),
           ],
       ],
     );
@@ -551,12 +513,13 @@ class _ReportsPageState extends State<ReportsPage> {
     final staff = context.watch<StaffProvider>();
 
     final now = DateTime.now();
-    _ensureHistory(data, now);
+    final needsHistory = _ensureHistory(data, now);
     final report = _reportFor(data.transactionDataList, now);
     final isStock = report.isStock;
     final total = report.total;
 
     final ready =
+        !needsHistory &&
         _itemsLoaded &&
         _itemsError == null &&
         !_itemsRefreshing &&
@@ -749,23 +712,19 @@ class _Report {
   const _Report({
     required this.key,
     required this.isStock,
-    required this.logRows,
-    required this.stockLines,
-    required this.previewRows,
+    required this.lines,
+    required this.period,
     required this.fileName,
   });
 
   /// (report kind, filters, day, items version)
   final (ReportKind, ReportFilters, int, int) key;
   final bool isStock;
-  final List<TransactionModel> logRows;
-  final List<StockLine> stockLines;
-
-  /// The first few log rows (what the preview shows).
-  final List<TransactionModel> previewRows;
+  final List<ReportLine> lines;
+  final String period;
   final String fileName;
 
-  int get total => isStock ? stockLines.length : logRows.length;
+  int get total => lines.length;
 }
 
 // ─────────────────────────────────────────────────────────────────────────
