@@ -462,6 +462,7 @@ class _ReportsPageState extends State<ReportsPage> {
         context: context,
         lines: report.stockLines,
         items: _items,
+        singleItemSelected: _f.items.length == 1,
         asOf: _f.asOfDate(now),
       );
       return;
@@ -480,6 +481,7 @@ class _ReportsPageState extends State<ReportsPage> {
       context: context,
       transactions: report.logRows,
       items: _items,
+      singleItemSelected: _f.items.length == 1,
       from: range.start,
       to: range.end,
       workerNames: workerNames,

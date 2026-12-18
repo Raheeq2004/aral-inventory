@@ -1,5 +1,4 @@
 import 'location_tree.dart';
-
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -286,6 +285,7 @@ class ExcelExportService {
   static Future<bool> exportAndNotify({
     required BuildContext context,
     required List<TransactionModel> transactions,
+    bool singleItemSelected = false,
     required List<ItemRow> items, // the whole items table
     DateTime? from,
     DateTime? to,
@@ -294,6 +294,7 @@ class ExcelExportService {
   }) {
     final index = ItemIndex(items);
     final keys = propertyKeys(items);
+    if (singleItemSelected) keys.remove('Item Code');
 
     final headers = [
       'Date',
@@ -380,10 +381,12 @@ class ExcelExportService {
   static Future<bool> exportStockAndNotify({
     required BuildContext context,
     required List<StockLine> lines,
+    bool singleItemSelected = false,
     required List<ItemRow> items, // the whole items table (for the columns)
     required DateTime asOf,
   }) {
     final keys = propertyKeys(items);
+    if (singleItemSelected) keys.remove('Item Code');
     final headers = ['Item ID', ...keys, 'Stock (as of ${fmtFileDate(asOf)})'];
 
     final rows = <List<xl.CellValue>>[
