@@ -81,14 +81,14 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
   Future<void> _exportPdf(ImportProvider p) async {
     setState(() => _exporting = true);
     try {
-      final isA4 = p.labelSize == LabelSize.a4;
-      final format = isA4 ? LabelFormat.a4 : LabelFormat.thermal;
+      // One format only: the 70 × 67.7 mm A4 sticker sheet (12 per page).
+      final format = LabelFormat.a4;
 
       // Built on another thread (Isolate) → the screen does not freeze.
       final bytes = await LabelPdfBuilder.build(
         p.labelItems,
         format,
-        guides: isA4 && p.cutGuides, // guides exist only on A4 sheets
+        guides: p.cutGuides,
       );
       final name = LabelPdfBuilder.fileName(p.labelItems, format);
       final path = await ImportFileSaver.save(
@@ -171,7 +171,7 @@ class _ImportScaffoldState extends State<_ImportScaffold> {
       child: Scaffold(
         appBar: AppBar(
           centerTitle: false,
-          title: const Text('Import items'),
+          title: const Text('Import'), // items AND shelves are imported here
           leading: IconButton(
             tooltip: 'Back',
             icon: const Icon(Icons.arrow_back_rounded),

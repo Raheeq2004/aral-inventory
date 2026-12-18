@@ -33,8 +33,6 @@ enum ImportFilter { all, newItems, exists, errors, issues }
 ///   reprint  → picked by code on the "Reprint labels" page
 enum LabelSource { newItems, existing, reprint }
 
-enum LabelSize { a4, thermal }
-
 class ImportProvider extends ChangeNotifier {
   // The initializer list (after the colon) sets the private fields.
   ImportProvider({required this._itemsRepo, ItemsImportRepository? importRepo})
@@ -82,7 +80,6 @@ class ImportProvider extends ChangeNotifier {
 
   LabelSource _labelSource = LabelSource.newItems;
   List<LabelItem> _labelItems = const [];
-  LabelSize _labelSize = LabelSize.a4;
   bool _cutGuides = true;
 
   // ---------------- read-only values for the screens ----------------
@@ -107,11 +104,10 @@ class ImportProvider extends ChangeNotifier {
 
   LabelSource get labelSource => _labelSource;
   List<LabelItem> get labelItems => _labelItems;
-  LabelSize get labelSize => _labelSize;
   bool get cutGuides => _cutGuides;
   int get labelCount => _labelItems.length;
 
-  /// A4: how many sheets to print. Thermal: one sticker per label.
+  /// How many A4 sheets to print.
   int get sheetCount => (labelCount / labelsPerA4Sheet).ceil();
 
   // A "cache": the last answer is kept, so redrawing the screen does not sort
@@ -258,10 +254,7 @@ class ImportProvider extends ChangeNotifier {
     // first one wins.
     final byKey = <String, ItemRow>{};
     for (final item in inDatabase) {
-      byKey.putIfAbsent(
-        ImportChecker.keyOf(item.code, item.length),
-        () => item,
-      );
+      byKey.putIfAbsent(ImportChecker.keyOf(item.code, item.length), () => item);
     }
 
     final found = <int, ItemRow>{}; // id → item (a Map = no double entries)
@@ -453,11 +446,6 @@ class ImportProvider extends ChangeNotifier {
     _labelSource = LabelSource.reprint;
     _step = ImportStep.labels;
     _error = null;
-    notifyListeners();
-  }
-
-  void setLabelSize(LabelSize size) {
-    _labelSize = size;
     notifyListeners();
   }
 

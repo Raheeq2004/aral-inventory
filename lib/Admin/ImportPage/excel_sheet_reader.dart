@@ -11,13 +11,37 @@ import 'package:excel/excel.dart';
 // value: a String, a number, or null (empty cell).
 //   [['Item Code','Length'], ['2MFMF-BT140', 6.5], ...]
 // ─────────────────────────────────────────────────────────────────────────
+
+/// One sheet of a file: its name + its plain rows (header first).
+/// A "record" = a small bundle of named values, no class needed.
+typedef SheetRows = ({String name, List<List<Object?>> rows});
+
 class ExcelSheetReader {
   const ExcelSheetReader._();
 
+  /// The FIRST sheet only (the items import uses this one).
   /// [bytes] = the whole file, as the file picker gives it.
   /// Throws a [FormatException] with a message the admin can read when the
   /// file is not a valid .xlsx (for example an old .xls file).
   static List<List<Object?>> read(Uint8List bytes) {
+    final book = _open(bytes);
+
+    // `tables` is a map: sheet name → sheet. We use the FIRST sheet.
+    return _plainRows(book.tables.values.first);
+  }
+
+  /// EVERY sheet of the file (the shelves import uses this: the manager's
+  /// file has one sheet per warehouse).
+  static List<SheetRows> readSheets(Uint8List bytes) {
+    final book = _open(bytes);
+    return [
+      for (final entry in book.tables.entries)
+        (name: entry.key, rows: _plainRows(entry.value)),
+    ];
+  }
+
+  /// Opens the file. Both functions above start here.
+  static Excel _open(Uint8List bytes) {
     final Excel book;
     try {
       book = Excel.decodeBytes(bytes);
@@ -31,17 +55,14 @@ class ExcelSheetReader {
     if (book.tables.isEmpty) {
       throw const FormatException('The file has no sheets.');
     }
-
-    // `tables` is a map: sheet name → sheet. We use the FIRST sheet.
-    final sheet = book.tables.values.first;
-
-    // Nested "collection for": for every row, a list of its plain cells.
-    // `cell?.value` → a cell can be null (never touched in Excel).
-    return [
-      for (final row in sheet.rows)
-        [for (final cell in row) _plain(cell?.value)],
-    ];
+    return book;
   }
+
+  /// One sheet → a list of rows, each a list of plain cells.
+  /// `cell?.value` → a cell can be null (never touched in Excel).
+  static List<List<Object?>> _plainRows(Sheet sheet) => [
+    for (final row in sheet.rows) [for (final cell in row) _plain(cell?.value)],
+  ];
 
   /// One CellValue → String / number / null.
   static Object? _plain(CellValue? v) {

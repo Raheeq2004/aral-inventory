@@ -1,4 +1,3 @@
-
 import 'package:aral_project/Admin/ImportPage/excel_sheet_reader.dart';
 import 'package:aral_project/Admin/ImportPage/import_checker.dart';
 import 'package:aral_project/Admin/ImportPage/import_files.dart';
@@ -12,13 +11,11 @@ const _items = [
 ];
 
 void main() {
-  test('the label PDF is a real PDF (A4 and thermal)', () async {
-    for (final f in [LabelFormat.a4, LabelFormat.thermal]) {
-      final bytes = await LabelPdfBuilder.build(_items, f);
-      // every PDF file starts with the text "%PDF"
-      expect(String.fromCharCodes(bytes.take(4)), '%PDF');
-      expect(bytes.length, greaterThan(1000));
-    }
+  test('the label PDF is a real PDF', () async {
+    final bytes = await LabelPdfBuilder.build(_items, LabelFormat.a4);
+    // every PDF file starts with the text "%PDF"
+    expect(String.fromCharCodes(bytes.take(4)), '%PDF');
+    expect(bytes.length, greaterThan(1000));
   });
 
   test('the PDF file name shows the id range', () {
