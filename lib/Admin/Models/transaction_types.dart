@@ -8,18 +8,21 @@
 //
 // Each type has:
 //   code      → internal id (short English, NEVER changes)
-//   label     → the ARABIC name. THIS is what we save in Firebase.
+//   label     → the ARABIC name, e.g. «خدمات»
 //   short     → the English shortcut the manager uses (DOP, SRT, LTO …)
 //   direction → 'IN' or 'OUT' (a type belongs to ONE direction)
 //
-// What the USER SEES is `display` = "Arabic · SHORT" (e.g. «مبيعات · DOP»).
-// Firebase keeps ONLY the Arabic name (no shortcut), so the shortcut can be
-// changed later without breaking old transactions.
+// WHAT IS SAVED in Firebase = `display` = "Arabic · SHORT"
+//   e.g. «خدمات · SRV». The SAME text is shown on every screen and written
+//   in the Excel report, so the database, the app and the report always
+//   agree. A type with no shortcut (the reversal) is saved as the Arabic
+//   name only.
 //
 // Why do we keep a code too?
 //   The code never changes, so the app can still recognise a transaction
-//   if the Arabic wording or the shortcut is edited later. Old rows that
-//   were saved as a code (e.g. "issue_out") are understood as well.
+//   if the Arabic wording or the shortcut is edited later. Older rows that
+//   were saved as only the Arabic name («خدمات») or as a code
+//   (e.g. "issue_out") are understood as well → no migration needed.
 //
 // The list below is the one ARAL's manager gave us (updated 17 Dec 2026).
 // =====================================================================
@@ -35,11 +38,12 @@ class TransactionType {
   });
 
   final String code; // internal id, e.g. 'purchase_receipt'
-  final String label; // Arabic name, saved in Firebase, e.g. 'استلام مشتريات'
+  final String label; // Arabic name, e.g. 'استلام مشتريات'
   final String direction; // 'IN' or 'OUT'
   final String short; // English shortcut, e.g. 'DOP' ('' = none)
 
-  /// What is shown on screen and in Excel: «مبيعات · DOP».
+  /// What is SAVED in Firebase, shown on screen and written in Excel:
+  /// «مبيعات · DOP».
   /// If there is no shortcut, just the Arabic name.
   String get display => short.isEmpty ? label : '$label · $short';
 }
@@ -172,13 +176,19 @@ String normalizeType(String? stored, String direction) {
   // 1) Already a valid code (or the reversal)? keep it.
   if (fits(value)) return value;
   if (value == kReversalType.code) return value;
-  // A reversal is saved with its Arabic name «عكس عملية» → its code.
+  // A reversal is saved as «عكس عملية» (it has no shortcut) → its code.
   if (value == kReversalType.label) return kReversalType.code;
 
-  // 1b) An ARABIC LABEL (e.g. «تالف»)? → its code ('damaged').
-  // The worker app's dropdown works with labels, and before this fix some
-  // transactions were saved with the label instead of the code. This line
-  // makes those old rows show the RIGHT type too (instead of the default).
+  // 1a) The text we save now: «Arabic · SHORT» (e.g. «تالف · scrap»)?
+  // → its code ('damaged'). Compared with the direction because the two
+  // adjustment types have the same text «تسوية جرد · Adj».
+  for (final t in [...kTransactionTypes, ...kRetiredTypes]) {
+    if (t.display == value && t.direction == direction) return t.code;
+  }
+
+  // 1b) An ARABIC LABEL only (e.g. «تالف»)? → its code ('damaged').
+  // Older transactions were saved with only the Arabic name. This line makes
+  // those old rows show the RIGHT type too (instead of the default).
   for (final t in [...kTransactionTypes, ...kRetiredTypes]) {
     if (t.label == value && t.direction == direction) return t.code;
   }

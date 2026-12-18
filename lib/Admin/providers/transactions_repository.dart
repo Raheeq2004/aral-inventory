@@ -398,17 +398,20 @@ class TransactionData extends ChangeNotifier {
           ]
         : typesFor(direction);
 
-    for (final t in pool) {
-      if (t.label == candidate || t.code == candidate) {
-        return t.label;
+       for (final t in pool) {
+      if (t.display == candidate ||
+          t.label == candidate ||
+          t.code == candidate) {
+        return t.display;
       }
     }
-    if (candidate == kReversalType.label || candidate == kReversalType.code) {
-      return kReversalType.label;
+    if (candidate == kReversalType.display ||
+        candidate == kReversalType.code) {
+      return kReversalType.display;
     }
 
     final fallbackCode = defaultTypeFor(direction);
-    return typeByCode(fallbackCode)?.label ?? fallbackCode;
+    return typeByCode(fallbackCode)?.display ?? fallbackCode;
   }
 
   // ===================================================================
@@ -665,7 +668,7 @@ class TransactionData extends ChangeNotifier {
         locationCode: original.locationCode,
         quantity: original.quantity,
         direction: original.oppositeDirection,
-        type: kReversalType.label,
+        type: kReversalType.display,
         stockKeeperId: reversedBy,
         timestamp: now,
         reversalOf: id,

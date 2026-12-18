@@ -62,7 +62,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
   // One shared lookup (typeLabel in transaction_types.dart) instead of a
   // private copy of the same logic.
   String _resolveTypeLabel(String? stored, String direction) =>
-      typeLabel(stored, direction);
+      typeDisplay(stored, direction);
 
   @override
   void initState() {
