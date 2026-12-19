@@ -1,12 +1,18 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Firebase needs the internet. (Debug builds get this permission
+         automatically; the release APK only has it if it is listed here.) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The Online / Offline badge checks the connection -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- The stock keeper scans QR labels with the camera -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- The phone vibrates when a scan / a transaction succeeds or fails -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <application
-        android:label="aral_project"
+        android:label="Aral Inventory"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round">
         <activity
             android:name=".MainActivity"
             android:exported="true"
