@@ -306,8 +306,9 @@ class _ReportsPageState extends State<ReportsPage> {
     return _report = _Report(
       key: key,
       isStock: isStock,
+      stockLines: stockLines,
       lines: isStock
-          ? ExcelExportService.snapshots(stockLines, _f.asOfDate(now), _index)
+          ? const <ReportLine>[]
           : ExcelExportService.movements(_index, all, logRows),
       period: isStock
           ? 'As of  ${fmtIsoDate(_f.asOfDate(now))}'
@@ -457,12 +458,20 @@ class _ReportsPageState extends State<ReportsPage> {
   // ── export ──────────────────────────────────────────────────────────
 
   Future<void> _export(_Report report) async {
+    if (report.isStock) {
+      await ExcelExportService.exportStockAndNotify(
+        context: context,
+        lines: report.stockLines,
+        fileName: report.fileName,
+        period: report.period,
+      );
+      return;
+    }
     await ExcelExportService.exportAndNotify(
       context: context,
       lines: report.lines,
       fileName: report.fileName,
       period: report.period,
-      isStock: report.isStock,
     );
   }
 
@@ -478,6 +487,26 @@ class _ReportsPageState extends State<ReportsPage> {
   // ── the preview (a ReportPreview widget: see report_preview.dart) ───
 
   Widget _buildPreview(_Report report) {
+    if (report.isStock) {
+      return ReportPreview(
+        fileName: report.fileName,
+        totalRows: report.total,
+        headers: const ['Item Code', 'Color', 'Length', 'Stock'],
+        columnFlex: const [2.6, 1.2, 1.2, 1.1],
+        numericColumns: const {2, 3},
+        emptyTitle: 'No items match.',
+        emptyHint: 'Try fewer filters.',
+        rows: [
+          for (final l in report.stockLines.take(kPreviewRows))
+            [
+              l.item.code,
+              l.item.color,
+              l.item.data['Length'] == null ? '' : fmtLen(l.item.length),
+              fmtCount(l.stock),
+            ],
+        ],
+      );
+    }
     final first = report.lines.take(kPreviewRows).toList();
     String amount(int? n) => n == null ? '' : fmtCount(n);
     return ReportPreview(
@@ -486,10 +515,6 @@ class _ReportsPageState extends State<ReportsPage> {
       headers: ExcelExportService.columns,
       columnFlex: const [1.45, 1, 1, 2, 1.25],
       numericColumns: const {1, 2, 4},
-      emptyTitle: report.isStock ? 'No items match.' : 'No transactions match.',
-      emptyHint: report.isStock
-          ? 'Try fewer filters.'
-          : 'Try a longer period or fewer filters.',
       groupLabels: [for (final line in first) line.code],
       rows: [
         for (final line in first)
@@ -712,6 +737,7 @@ class _Report {
   const _Report({
     required this.key,
     required this.isStock,
+    required this.stockLines,
     required this.lines,
     required this.period,
     required this.fileName,
@@ -720,11 +746,12 @@ class _Report {
   /// (report kind, filters, day, items version)
   final (ReportKind, ReportFilters, int, int) key;
   final bool isStock;
+  final List<StockLine> stockLines;
   final List<ReportLine> lines;
   final String period;
   final String fileName;
 
-  int get total => lines.length;
+  int get total => isStock ? stockLines.length : lines.length;
 }
 
 // ─────────────────────────────────────────────────────────────────────────

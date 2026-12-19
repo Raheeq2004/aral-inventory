@@ -9,7 +9,7 @@ import 'package:aral_project/SharedComponents/formatters.dart';
 import 'package:aral_project/Theme/theme.dart';
 import 'package:excel/excel.dart' as xl;
 import 'package:file_saver/file_saver.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show compute, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
@@ -163,22 +163,6 @@ class ExcelExportService {
     }).toList();
   }
 
-  static List<ReportLine> snapshots(
-    List<StockLine> lines,
-    DateTime day,
-    ItemIndex index,
-  ) => [
-    for (final line in lines)
-      ReportLine(
-        index.heading(line.item),
-        day,
-        null,
-        null,
-        'Stock snapshot',
-        line.stock,
-      ),
-  ];
-
   // STOCK ON A DATE
 
   /// The `items` table keeps each item's stock RIGHT NOW (row.quantity).
@@ -217,25 +201,19 @@ class ExcelExportService {
 
   // building the file
 
-  /// creates excel file; returns path on mobile/desktop, null on web
-  static Future<String?> _buildFile({
-    required String fileName,
+  static Uint8List _encodeBook({
     required List<String> headers,
-    required List<List<xl.CellValue?>> rows,
+    required Iterable<List<xl.CellValue?>> rows,
     required List<String> summary,
+    required String headerHex,
     Map<int, String> groups = const {},
     Set<int> wideColumns = const {},
-  }) async {
+  }) {
     final book = xl.Excel.createExcel();
     const sheetName = 'Report';
     book.rename('Sheet1', sheetName);
     final sheet = book[sheetName];
 
-    // The header is the brand's dark green. The Excel library wants a hex
-    // text like "#094F40", so we build it from the theme colour (one source
-    // of truth: change green800 in theme.dart and the Excel follows).
-    final headerHex =
-        '#${(AppTheme.green800.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
     final headerStyle = xl.CellStyle(
       bold: true,
       fontColorHex: xl.ExcelColor.white,
@@ -270,20 +248,25 @@ class ExcelExportService {
       sheet.setColumnWidth(c, wideColumns.contains(c) ? 28 : 16);
     }
 
-    for (var i = 0; i < rows.length; i++) {
-      final group = groups[i];
+    var i = 0;
+    for (final row in rows) {
+      final group = groups[i++];
       if (group != null) banner(group);
-      sheet.appendRow(rows[i]);
+      sheet.appendRow(row);
     }
 
     final bytes = book.encode();
     if (bytes == null) throw Exception('Could not create the Excel file');
 
+    return bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+  }
+
+  static Future<String?> _saveFile(String fileName, Uint8List bytes) async {
     // web: normal browser download
     if (kIsWeb) {
       await FileSaver.instance.saveFile(
         name: fileName.replaceAll('.xlsx', ''),
-        bytes: Uint8List.fromList(bytes),
+        bytes: bytes,
         ext: 'xlsx',
         mimeType: MimeType.microsoftExcel,
       );
@@ -300,16 +283,87 @@ class ExcelExportService {
     return file.path;
   }
 
+  // Only plain item data crosses the isolate boundary. No UI or plugin calls.
+  static Uint8List _encodeStock((List<StockLine>, String, String) job) {
+    final (lines, period, headerHex) = job;
+    final single = lines.length == 1;
+    final keys = <String>{};
+    var total = 0;
+    for (final line in lines) {
+      keys.addAll(line.item.data.keys);
+      total += line.stock;
+    }
+    keys.removeAll(const [
+      'id',
+      'Name',
+      'name',
+      'Stock',
+      'Quantity',
+      'Item Code',
+    ]);
+    const preferred = ['COLOR', 'Length', 'UOM Code', 'SW'];
+    final properties = [
+      for (final key in preferred)
+        if (keys.remove(key)) key,
+      ...(keys.toList()..sort()),
+    ];
+    xl.CellValue? cell(Object? value) {
+      if (value == null || value == '') return null;
+      if (value is int) return xl.IntCellValue(value);
+      if (value is num) return xl.DoubleCellValue(value.toDouble());
+      return xl.TextCellValue(value.toString());
+    }
+
+    Iterable<List<xl.CellValue?>> stockRows() sync* {
+      for (final line in lines) {
+        final item = line.item;
+        yield [
+          if (!single) ...[cell(item.data['id']), xl.TextCellValue(item.code)],
+          for (final key in properties) cell(item.data[key]),
+          xl.IntCellValue(line.stock),
+        ];
+      }
+    }
+
+    return _encodeBook(
+      headerHex: headerHex,
+      headers: [
+        if (!single) ...['Item ID', 'Item Code'],
+        ...properties,
+        'Stock',
+      ],
+      rows: stockRows(),
+      wideColumns: single ? const {0, 1} : const {1},
+      summary: [
+        single
+            ? 'Stock report • Item ${lines.first.item.code}'
+            : 'Stock report',
+        period,
+        'Stock rows  ${lines.length}     Total stock  $total',
+      ],
+    );
+  }
+
+  static Future<bool> exportStockAndNotify({
+    required BuildContext context,
+    required List<StockLine> lines,
+    required String fileName,
+    required String period,
+  }) => _saveAndNotify(
+    context: context,
+    fileName: fileName,
+    build: (hex) => compute(_encodeStock, (lines, period, hex)),
+  );
+
   static Future<bool> exportAndNotify({
     required BuildContext context,
     required List<ReportLine> lines,
     required String fileName,
     required String period,
-    required bool isStock,
   }) {
     final groups = <int, String>{};
     final rows = <List<xl.CellValue?>>[];
-    int incoming = 0, outgoing = 0, total = 0;
+    int incoming = 0, outgoing = 0;
     String? previous;
     xl.CellValue? number(int? value) =>
         value == null ? null : xl.IntCellValue(value);
@@ -320,7 +374,7 @@ class ExcelExportService {
       }
       incoming += line.incoming ?? 0;
       outgoing += line.outgoing ?? 0;
-      total += line.stock ?? 0;
+
       rows.add([
         xl.TextCellValue(fmtIsoDate(line.date)),
         number(line.incoming),
@@ -329,21 +383,22 @@ class ExcelExportService {
         number(line.stock),
       ]);
     }
-    final title = isStock ? 'Stock report' : 'Transaction report';
+    const title = 'Transaction report';
     return _saveAndNotify(
       context: context,
       fileName: fileName,
-      headers: columns,
-      rows: rows,
-      wideColumns: const {3},
-      groups: groups.length > 1 ? groups : const {},
-      summary: [
-        groups.length == 1 ? '$title • Item ${lines.first.code}' : title,
-        period,
-        isStock
-            ? 'Stock rows  ${lines.length}     Total stock  $total'
-            : 'Items  ${groups.length}     Transactions  ${lines.length}     IN  $incoming     OUT  $outgoing',
-      ],
+      build: (hex) async => _encodeBook(
+        headerHex: hex,
+        headers: columns,
+        rows: rows,
+        wideColumns: const {3},
+        groups: groups.length > 1 ? groups : const {},
+        summary: [
+          groups.length == 1 ? '$title • Item ${lines.first.code}' : title,
+          period,
+          'Items  ${groups.length}     Transactions  ${lines.length}     IN  $incoming     OUT  $outgoing',
+        ],
+      ),
     );
   }
 
@@ -352,21 +407,13 @@ class ExcelExportService {
   static Future<bool> _saveAndNotify({
     required BuildContext context,
     required String fileName,
-    required List<String> headers,
-    required List<List<xl.CellValue?>> rows,
-    required List<String> summary,
-    Map<int, String> groups = const {},
-    Set<int> wideColumns = const {},
+    required Future<Uint8List> Function(String) build,
   }) async {
     try {
-      final path = await _buildFile(
-        fileName: fileName,
-        headers: headers,
-        rows: rows,
-        summary: summary,
-        groups: groups,
-        wideColumns: wideColumns,
-      );
+      final headerHex =
+          '#${(AppTheme.green800.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+      final bytes = await build(headerHex);
+      final path = await _saveFile(fileName, bytes);
       // The page may have been closed while the file was being built.
       if (!context.mounted) return true;
       showAppSnackBar(
