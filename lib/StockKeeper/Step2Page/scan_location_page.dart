@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:aral_project/Admin/Models/item_row.dart';
 import 'package:aral_project/SharedComponents/app_haptics.dart';
 import 'package:aral_project/SharedComponents/app_messages.dart';
@@ -16,6 +18,15 @@ import 'package:aral_project/Theme/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
+
+/// HOW LONG the camera waits before it starts reading shelf labels.
+///
+/// WHY: after the product is scanned this page opens at once, and the
+/// camera was still pointing at the PRODUCT label. The keeper had no time to
+/// move the phone to the shelf. For these seconds the camera ignores every
+/// code, so the keeper can walk / aim first.
+/// Want it longer or shorter? Change THIS number only (2 → 3 …).
+const Duration kLocationScanDelay = Duration(seconds: 2);
 
 /// STEP 2 — scan the QR on the rack / shelf (W4 in Figma).
 ///
@@ -46,14 +57,46 @@ class _ScanLocationPageState extends State<ScanLocationPage> {
   DateTime _lastAt = DateTime.fromMillisecondsSinceEpoch(0);
   bool _paused = false;
 
+  /// true = the "get ready" wait is running: the camera shows its picture
+  /// but every code it sees is ignored (see [_onScan]).
+  bool _warmingUp = true;
+
+  /// The clock that ends the wait after [kLocationScanDelay].
+  /// `Timer` (from dart:async) = "run this function once, after this time".
+  Timer? _warmUpTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _warmUpTimer = Timer(kLocationScanDelay, _endWarmUp);
+  }
+
   @override
   void dispose() {
+    // Always stop a Timer when the page closes, or it would still fire
+    // later and try to change a page that no longer exists.
+    _warmUpTimer?.cancel();
     _camera.dispose();
     super.dispose();
   }
 
+  /// Ends the wait: by the timer, or by the keeper tapping "Scan now".
+  /// Safe to call twice (the second call does nothing).
+  void _endWarmUp() {
+    _warmUpTimer?.cancel();
+    if (!mounted || !_warmingUp) return;
+    // setState → build() runs again: the dim layer and the yellow note
+    // disappear, and the camera starts reading codes.
+    setState(() => _warmingUp = false);
+    AppHaptics.success(); // a short buzz: "the camera is ready now"
+  }
+
   Future<void> _onScan(String code) async {
-    if (_paused || context.read<ScanFlowProvider>().isLooking) return;
+    // _warmingUp: the keeper is still moving the phone from the product to
+    // the shelf → ignore everything the camera sees.
+    if (_warmingUp || _paused || context.read<ScanFlowProvider>().isLooking) {
+      return;
+    }
 
     final now = DateTime.now();
     if (code == _lastCode && now.difference(_lastAt).inSeconds < 2) return;
@@ -180,12 +223,31 @@ class _ScanLocationPageState extends State<ScanLocationPage> {
     return Column(
       children: [
         Expanded(
-          child: ScannerView(
-            controller: _camera,
-            hint: 'Scan the rack or shelf label',
-            onCode: _onScan,
-            onRetry: _freshCamera, // "Try again" on the camera-error screen
-            busy: busy,
+          // Stack = layers on top of each other: the camera, and (only
+          // during the wait) a dim layer on top of it.
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: ScannerView(
+                  controller: _camera,
+                  // The text above the frame tells the keeper what to do.
+                  hint: _warmingUp
+                      ? 'Item found. Now aim at the shelf label'
+                      : 'Scan the rack or shelf label',
+                  onCode: _onScan,
+                  onRetry: _freshCamera, // "Try again" on the error screen
+                  busy: busy,
+                ),
+              ),
+              // Dim layer = "the camera is not reading yet".
+              // IgnorePointer: taps pass through (torch / zoom still work).
+              if (_warmingUp)
+                const Positioned.fill(
+                  child: IgnorePointer(
+                    child: ColoredBox(color: Colors.black38),
+                  ),
+                ),
+            ],
           ),
         ),
 
@@ -210,6 +272,11 @@ class _ScanLocationPageState extends State<ScanLocationPage> {
                 children: [
                   // offline → "Offline · using data saved today 10:42"
                   const OfflineDataNote(),
+                  // The note is ALWAYS here (yellow while waiting, green when
+                  // ready), so the panel keeps the same height and the camera
+                  // frame does not jump when the wait ends.
+                  _ScanReadyNote(ready: !_warmingUp, onScanNow: _endWarmUp),
+                  const SizedBox(height: AppTheme.spaceMd),
                   const StepProgressBar(currentStep: 2),
                   const SizedBox(height: AppTheme.spaceMd),
                   // The product from Step 1, so the keeper sees WHICH item
@@ -237,6 +304,105 @@ class _ScanLocationPageState extends State<ScanLocationPage> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The note above the progress bar of Step 2. It has two looks:
+///   • waiting → yellow: "Get ready…", a bar filling in [kLocationScanDelay]
+///               and a "Scan now" button (a keeper who is already at the
+///               shelf does not have to wait for the timer)
+///   • ready   → green:  "Ready. Scan the shelf label", full bar
+///
+/// Yellow = "careful / waiting", green = "go" (same colours as the rest of
+/// the app). Both looks have the SAME height on purpose (see the page).
+///
+/// TweenAnimationBuilder = a ready-made animation: it moves a number from
+/// `begin` to `end` over `duration`, and calls `builder` on every frame with
+/// the current value. No controller to create or dispose.
+class _ScanReadyNote extends StatelessWidget {
+  const _ScanReadyNote({required this.ready, required this.onScanNow});
+
+  final bool ready; // false = still waiting
+  final VoidCallback onScanNow; // "Scan now" tapped
+
+  @override
+  Widget build(BuildContext context) {
+    final fill = ready ? AppTheme.successContainer : AppTheme.warningContainer;
+    final border = ready ? AppTheme.successColor : AppTheme.warningBorder;
+    final textColor = ready
+        ? AppTheme.onSuccessContainer
+        : AppTheme.textColorPrimary;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTheme.spaceMd,
+        vertical: AppTheme.spaceSm,
+      ),
+      decoration: BoxDecoration(
+        color: fill,
+        border: Border.all(color: border, width: AppTheme.borderMedium),
+        borderRadius: AppTheme.borderRadiusMd,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                ready ? Icons.check_circle_outline : Icons.timer_outlined,
+                size: AppTheme.iconMd,
+                color: ready ? AppTheme.successColor : AppTheme.warningColor,
+              ),
+              const SizedBox(width: AppTheme.spaceSm),
+              // Expanded → long text wraps instead of overflowing
+              Expanded(
+                child: Text(
+                  ready
+                      ? 'Ready. Scan the shelf label'
+                      : 'Get ready: the camera starts in a moment',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: textColor),
+                ),
+              ),
+              // Visibility with maintainSize: when ready, the button is
+              // hidden but still takes its space, so the note keeps the
+              // same height in both looks.
+              Visibility(
+                visible: !ready,
+                maintainSize: true,
+                maintainAnimation: true,
+                maintainState: true,
+                child: TextButton(
+                  onPressed: onScanNow,
+                  child: const Text('Scan now'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppTheme.spaceSm),
+          if (ready)
+                      const LinearProgressIndicator(
+              value: 1,
+              minHeight: 4,
+              color: AppTheme.successColor,
+              backgroundColor: AppTheme.surfaceColor,
+            )
+          else
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: kLocationScanDelay,
+              builder: (context, value, _) => LinearProgressIndicator(
+                value: value,
+                minHeight: 4,
+                color: AppTheme.warningBorder,
+                backgroundColor: AppTheme.surfaceColor,
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
