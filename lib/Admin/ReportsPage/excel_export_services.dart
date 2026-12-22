@@ -6,7 +6,6 @@ import 'package:aral_project/Admin/Models/transaction_types.dart';
 import 'package:aral_project/Admin/Models/transactions_model.dart';
 import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/SharedComponents/formatters.dart';
-import 'report_filters.dart' show finishOf;
 import 'package:excel/excel.dart' as xl;
 import 'package:file_saver/file_saver.dart';
 import 'package:flutter/foundation.dart' show compute, kIsWeb;
@@ -15,6 +14,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'location_tree.dart';
+import 'report_filters.dart' show finishOf;
 
 class StockLine {
   final ItemRow item;
@@ -266,8 +266,9 @@ class ExcelExportService {
       if (length != 0) return length;
       final item = a.item.key.compareTo(b.item.key);
       if (item != 0) return item;
-      if (a.location == 'Unlocated')
+      if (a.location == 'Unlocated') {
         return b.location == 'Unlocated' ? 0 : 1;
+      }
       if (b.location == 'Unlocated') return -1;
       return naturalCompare(a.location, b.location);
     });
@@ -379,9 +380,9 @@ class ExcelExportService {
         );
         cell.value = switch (value) {
           null => null,
-          int v => xl.IntCellValue(v),
-          num v => xl.DoubleCellValue(v.toDouble()),
-          DateTime v => xl.DateCellValue.fromDateTime(v),
+          final int v => xl.IntCellValue(v),
+          final num v => xl.DoubleCellValue(v.toDouble()),
+          final DateTime v => xl.DateCellValue.fromDateTime(v),
           _ => xl.TextCellValue(value.toString()),
         };
         cell.cellStyle = header
