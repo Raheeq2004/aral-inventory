@@ -13,6 +13,7 @@ class ReportPreview extends StatelessWidget {
     required this.headers,
     required this.rows,
     this.groupLabels = const [],
+    this.summary = const [],
     this.columnFlex,
     this.numericColumns = const {},
     this.signedColumn,
@@ -21,6 +22,7 @@ class ReportPreview extends StatelessWidget {
   });
 
   final List<String> groupLabels;
+  final List<String> summary;
   final String fileName;
 
   /// ALL rows of the file (the table only shows [rows], the first ones).
@@ -91,6 +93,17 @@ class ReportPreview extends StatelessWidget {
             ),
             const SizedBox(height: AppTheme.spaceMd),
 
+            if (totalRows > 0)
+              for (final line in summary)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(
+                    line,
+                    style: line == summary.first
+                        ? textTheme.titleSmall
+                        : textTheme.bodySmall,
+                  ),
+                ),
             // ---- nothing matches ----
             if (totalRows == 0)
               Padding(
@@ -121,49 +134,69 @@ class ReportPreview extends StatelessWidget {
                         style: textTheme.titleSmall,
                       ),
                     ),
-                  ClipRRect(
-                    borderRadius: AppTheme.borderRadiusSm,
-                    child: Table(
-                      columnWidths: {
-                        for (var i = 0; i < headers.length; i++)
-                          i: FlexColumnWidth(columnFlex?[i] ?? 1),
-                      },
-                      border: TableBorder.all(
-                        color: AppTheme.borderColor,
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: SizedBox(
+                      width: headers.length > 7 ? 1000 : 820,
+                      child: ClipRRect(
                         borderRadius: AppTheme.borderRadiusSm,
-                      ),
-                      children: [
-                        // header = pale green
-                        TableRow(
-                          decoration: const BoxDecoration(
-                            color: AppTheme.primaryContainer,
+                        child: Table(
+                          columnWidths: {
+                            for (var i = 0; i < headers.length; i++)
+                              i: FlexColumnWidth(columnFlex?[i] ?? 1),
+                          },
+                          border: TableBorder.all(
+                            color: AppTheme.borderColor,
+                            borderRadius: AppTheme.borderRadiusSm,
                           ),
                           children: [
-                            for (var c = 0; c < headers.length; c++)
-                              _cell(
-                                context,
-                                headers[c],
-                                header: true,
-                                alignEnd: _isNumeric(c),
+                            // header = pale green
+                            TableRow(
+                              decoration: const BoxDecoration(
+                                color: AppTheme.primaryContainer,
+                              ),
+                              children: [
+                                for (var c = 0; c < headers.length; c++)
+                                  _cell(
+                                    context,
+                                    headers[c],
+                                    header: true,
+                                    alignEnd: _isNumeric(c),
+                                  ),
+                              ],
+                            ),
+                            for (final row
+                                in rows.skip(start).take(_groupSize(start)))
+                              TableRow(
+                                decoration:
+                                    headers.contains('Type') &&
+                                        row[headers.indexOf('Type')] == 'O.B'
+                                    ? BoxDecoration(
+                                        color: AppTheme.primaryContainer
+                                            .withAlpha(128),
+                                      )
+                                    : null,
+                                children: [
+                                  for (var c = 0; c < row.length; c++)
+                                    _cell(
+                                      context,
+                                      row[c],
+                                      alignEnd: _isNumeric(c),
+                                      color: headers[c] == 'Stock'
+                                          ? AppTheme.primaryColor
+                                          : headers[c] == 'IN' && row[c] != '0'
+                                          ? AppTheme.successColor
+                                          : headers[c] == 'OUT' && row[c] != '0'
+                                          ? AppTheme.errorColor
+                                          : c == signedColumn
+                                          ? _signColor(row[c])
+                                          : null,
+                                    ),
+                                ],
                               ),
                           ],
                         ),
-                        for (final row
-                            in rows.skip(start).take(_groupSize(start)))
-                          TableRow(
-                            children: [
-                              for (var c = 0; c < row.length; c++)
-                                _cell(
-                                  context,
-                                  row[c],
-                                  alignEnd: _isNumeric(c),
-                                  color: c == signedColumn
-                                      ? _signColor(row[c])
-                                      : null,
-                                ),
-                            ],
-                          ),
-                      ],
+                      ),
                     ),
                   ),
                 ],

@@ -90,30 +90,14 @@ class _ReportsPageState extends State<ReportsPage> {
   /// away and the next build computes the report again.
   void _dropReport() => _report = null;
 
-  /// Fix 2.6: the app keeps only the last 90 days in memory. If this report
-  /// needs older transactions, fetch them (once). When they arrive the
-  /// provider notifies, the report is dropped and built again, complete.
-  ///   Transaction log → from the first day of the period
-  ///   Stock on a date → from that date (today needs nothing)
+  // The last movement may be before the normal 90-day window.
   bool _ensureHistory(TransactionData data, DateTime now) =>
       _needsOlder(data, _f, now);
-
-  /// The first day the report [f] needs transactions from
-  /// (null = it needs none, e.g. stock for today).
-  DateTime? _historyFrom(ReportFilters f, DateTime now) =>
-      _kind == ReportKind.stock
-      ? (f.asOf == null ? null : f.asOfDate(now))
-      : f.dateRange(now).start;
-
-  /// true = [f] needs transactions older than what is loaded. Then the
-  /// download is started (once), right after this frame: starting it
-  /// notifies listeners, which is not allowed in the middle of a build.
   bool _needsOlder(TransactionData data, ReportFilters f, DateTime now) {
-    final from = _historyFrom(f, now);
     final loaded = data.loadedSince;
-    if (from == null || loaded == null || !from.isBefore(loaded)) {
-      return false;
-    }
+    if (loaded == null || data.loadFailed) return false;
+    final from = _kind == ReportKind.stock ? null : f.dateRange(now).start;
+    if (from != null && !from.isBefore(loaded)) return false;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) data.loadSince(from);
     });
@@ -258,18 +242,31 @@ class _ReportsPageState extends State<ReportsPage> {
   /// null = not known yet: older transactions are still downloading
   /// (fix 2.6). The sheet shows "…" and redraws when they arrive.
   int? _countFor(ReportFilters f) {
-    if (_kind == ReportKind.stock) {
-      var n = 0;
-      for (final r in _items) {
-        if (_matchesRow(r, f)) n++;
-      }
-      return n;
-    }
-    if (_needsOlder(_txData, f, DateTime.now()) || _txData.isLoading) {
+    if (_needsOlder(_txData, f, DateTime.now()) ||
+        _txData.isLoading ||
+        _txData.loadFailed) {
       return null;
     }
     final all = _txData.transactionDataList;
-    return _logRows(all, f).length;
+    if (_kind == ReportKind.stock) {
+      return ExcelExportService.stockAsOf(
+        allItems: _items,
+        items: _items.where((r) => _matchesRow(r, f)),
+        transactions: all,
+        asOf: f.asOfDate(DateTime.now()),
+        index: _index,
+      ).length;
+    }
+    final matches = _logRows(all, f);
+    return matches.length +
+        matches
+            .map(
+              (tx) =>
+                  _index.forTx(tx)?.key ??
+                  'unknown:${tx.itemId}:${tx.itemCode}:${tx.length}',
+            )
+            .toSet()
+            .length;
   }
 
   /// The result of the open report. Computed only when something it
@@ -305,14 +302,14 @@ class _ReportsPageState extends State<ReportsPage> {
 
     return _report = _Report(
       key: key,
+      period: isStock
+          ? 'As of  ${fmtFileDate(_f.asOfDate(now)).replaceAll("-", "/")}'
+          : 'Period  ${fmtFileDate(range.start).replaceAll("-", "/")} to ${fmtFileDate(range.end).replaceAll("-", "/")}',
       isStock: isStock,
       stockLines: stockLines,
       lines: isStock
           ? const <ReportLine>[]
-          : ExcelExportService.movements(_index, all, logRows),
-      period: isStock
-          ? 'As of  ${fmtIsoDate(_f.asOfDate(now))}'
-          : 'Period  ${fmtIsoDate(range.start)} to ${fmtIsoDate(range.end)}',
+          : ExcelExportService.movements(_index, all, logRows, range.start),
       fileName: isStock
           ? ExcelExportService.stockFileNameFor(_f.asOfDate(now))
           : ExcelExportService.fileNameFor(from: range.start, to: range.end),
@@ -463,7 +460,7 @@ class _ReportsPageState extends State<ReportsPage> {
         context: context,
         lines: report.stockLines,
         fileName: report.fileName,
-        period: report.period,
+        summary: report.summary,
       );
       return;
     }
@@ -471,7 +468,7 @@ class _ReportsPageState extends State<ReportsPage> {
       context: context,
       lines: report.lines,
       fileName: report.fileName,
-      period: report.period,
+      summary: report.summary,
     );
   }
 
@@ -488,42 +485,55 @@ class _ReportsPageState extends State<ReportsPage> {
 
   Widget _buildPreview(_Report report) {
     if (report.isStock) {
+      final skip = ExcelExportService.singleStockItem(report.stockLines)
+          ? 1
+          : 0;
       return ReportPreview(
         fileName: report.fileName,
+        summary: report.summary,
         totalRows: report.total,
-        headers: const ['Item Code', 'Color', 'Length', 'Stock'],
-        columnFlex: const [2.6, 1.2, 1.2, 1.1],
-        numericColumns: const {2, 3},
+        headers: ExcelExportService.stockColumns.sublist(skip),
+        columnFlex: const <double>[
+          2,
+          1.3,
+          1.3,
+          1.45,
+          1.1,
+          1,
+          1.5,
+          1.8,
+        ].sublist(skip),
+        numericColumns: {for (var i = 3; i <= 6; i++) i - skip},
         emptyTitle: 'No items match.',
         emptyHint: 'Try fewer filters.',
         rows: [
           for (final l in report.stockLines.take(kPreviewRows))
             [
-              l.item.code,
-              l.item.color,
-              l.item.data['Length'] == null ? '' : fmtLen(l.item.length),
-              fmtCount(l.stock),
+              for (final v in ExcelExportService.stockValues(l).skip(skip))
+                v?.toString() ?? '',
             ],
         ],
       );
     }
-    final first = report.lines.take(kPreviewRows).toList();
-    String amount(int? n) => n == null ? '' : fmtCount(n);
     return ReportPreview(
       fileName: report.fileName,
+      summary: report.summary,
       totalRows: report.total,
       headers: ExcelExportService.columns,
-      columnFlex: const [1.45, 1, 1, 2, 1.25],
-      numericColumns: const {1, 2, 4},
-      groupLabels: [for (final line in first) line.code],
+      groupLabels: report.lines.where((l) => l.opening).take(2).length > 1
+          ? [for (final l in report.lines.take(kPreviewRows)) l.code]
+          : const [],
+      columnFlex: const [1.4, 2, 1, 1, 1, 1.2],
+      numericColumns: const {2, 3, 4, 5},
       rows: [
-        for (final line in first)
+        for (final l in report.lines.take(kPreviewRows))
           [
-            fmtDayMonth(line.date),
-            amount(line.incoming),
-            amount(line.outgoing),
-            line.type,
-            amount(line.stock),
+            fmtFileDate(l.date).replaceAll('-', '/'),
+            l.type,
+            fmtLen(l.length),
+            fmtCount(l.incoming),
+            fmtCount(l.outgoing),
+            l.stock == null ? '' : fmtCount(l.stock!),
           ],
       ],
     );
@@ -545,6 +555,7 @@ class _ReportsPageState extends State<ReportsPage> {
 
     final ready =
         !needsHistory &&
+        !data.loadFailed &&
         _itemsLoaded &&
         _itemsError == null &&
         !_itemsRefreshing &&
@@ -559,7 +570,9 @@ class _ReportsPageState extends State<ReportsPage> {
     final workerText = worker == null ? 'Anyone' : _namesOf(staff).of(worker);
 
     // The text of the pinned bar
-    final barTitle = !ready
+    final barTitle = data.loadFailed
+        ? 'History unavailable'
+        : !ready
         ? 'Loading…'
         : total == 0
         ? 'No rows to export'
@@ -708,7 +721,13 @@ class _ReportsPageState extends State<ReportsPage> {
                 const SizedBox(height: AppTheme.spaceMd),
 
                 // the preview of the file
-                _buildPreview(report),
+                if (data.loadFailed)
+                  _ErrorCard(
+                    message: 'Could not load transaction history.',
+                    onRetry: () => data.getTransactions(),
+                  )
+                else if (ready)
+                  _buildPreview(report),
               ],
             ),
           ),
@@ -734,12 +753,13 @@ class _ReportsPageState extends State<ReportsPage> {
 /// Everything the page needs from one report, computed once.
 /// `key` says what it was computed FROM (see `_reportFor`).
 class _Report {
-  const _Report({
+  _Report({
+    required this.period,
     required this.key,
     required this.isStock,
     required this.stockLines,
     required this.lines,
-    required this.period,
+
     required this.fileName,
   });
 
@@ -747,8 +767,12 @@ class _Report {
   final (ReportKind, ReportFilters, int, int) key;
   final bool isStock;
   final List<StockLine> stockLines;
-  final List<ReportLine> lines;
   final String period;
+  late final List<String> summary = isStock
+      ? ExcelExportService.stockSummary(stockLines, period)
+      : ExcelExportService.logSummary(lines, period);
+  final List<ReportLine> lines;
+
   final String fileName;
 
   int get total => isStock ? stockLines.length : lines.length;
@@ -1093,9 +1117,8 @@ class _ErrorCard extends StatelessWidget {
             Expanded(
               child: Text(
                 message,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: AppTheme.textColorPrimary,
-                ),
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: AppTheme.textColorPrimary),
               ),
             ),
             // The error card's button calls the function passed in

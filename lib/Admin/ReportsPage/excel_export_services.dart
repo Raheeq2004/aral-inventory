@@ -6,7 +6,7 @@ import 'package:aral_project/Admin/Models/transaction_types.dart';
 import 'package:aral_project/Admin/Models/transactions_model.dart';
 import 'package:aral_project/SharedComponents/app_snackbar.dart';
 import 'package:aral_project/SharedComponents/formatters.dart';
-import 'package:aral_project/Theme/theme.dart';
+import 'report_filters.dart' show finishOf;
 import 'package:excel/excel.dart' as xl;
 import 'package:file_saver/file_saver.dart';
 import 'package:flutter/foundation.dart' show compute, kIsWeb;
@@ -19,7 +19,8 @@ import 'location_tree.dart';
 class StockLine {
   final ItemRow item;
   final int stock;
-  const StockLine(this.item, this.stock);
+  final String location;
+  const StockLine(this.item, this.stock, this.location);
 }
 
 /// Finds the `items` row of a transaction: by item id first (the primary
@@ -74,19 +75,23 @@ class ItemIndex {
   }
 }
 
-/// build the .xlsx files
 class ReportLine {
   const ReportLine(
     this.code,
+    this.type,
     this.date,
+    this.length,
     this.incoming,
     this.outgoing,
-    this.type,
-    this.stock,
-  );
+    this.stock, {
+    this.opening = false,
+  });
+  final bool opening;
   final String code, type;
   final DateTime date;
-  final int? incoming, outgoing, stock;
+  final double length;
+  final int incoming, outgoing;
+  final int? stock;
 }
 
 class ExcelExportService {
@@ -125,42 +130,80 @@ class ExcelExportService {
   static String stockFileNameFor(DateTime asOf) =>
       'stock_${fmtFileDate(asOf)}.xlsx';
 
-  static const columns = ['Date', 'IN', 'OUT', 'Type', 'Stock'];
+  static const columns = ['Date', 'Type', 'Length', 'IN', 'OUT', 'Stock'];
+  static const stockColumns = [
+    'Item Code',
+    'UOM Code',
+    'Finish',
+    'Length',
+    'Stock',
+    'SW',
+    'Total Weight',
+    'Location',
+  ];
 
-  // Start at current stock and undo every later movement, including
-  // movements outside the reporting period or hidden by other filters.
   static List<ReportLine> movements(
     ItemIndex index,
     List<TransactionModel> history,
     List<TransactionModel> visible,
+    DateTime from,
   ) {
     if (visible.isEmpty) return [];
+    final start = DateTime(from.year, from.month, from.day);
+    // Undo every movement from today back to the start of the first day.
+    // Include hidden movements and those after the end of the filter.
     final wanted = Set<TransactionModel>.identity()..addAll(visible);
     final balances = <String, int>{};
     final after = Map<TransactionModel, int>.identity();
-    final newestFirst = [...history]
-      ..sort((a, b) {
-        final time = b.timestamp.compareTo(a.timestamp);
-        return time != 0 ? time : b.numericId.compareTo(a.numericId);
-      });
-    for (final tx in newestFirst) {
+    final ordered =
+        history.where((tx) => !tx.timestamp.isBefore(start)).toList()
+          ..sort((a, b) {
+            final time = b.timestamp.compareTo(a.timestamp);
+            return time != 0 ? time : b.numericId.compareTo(a.numericId);
+          });
+    for (final tx in ordered) {
       final item = index.forTx(tx);
       if (item == null) continue;
       final balance = balances[item.key] ?? item.quantity;
       if (wanted.contains(tx)) after[tx] = balance;
       balances[item.key] = balance - tx.stockEffect;
     }
-    return index.ordered(visible).map((tx) {
+    final result = <ReportLine>[];
+    final opened = <String>{};
+    for (final tx in index.ordered(visible)) {
+      final item = index.forTx(tx);
+      final code = index.codeOf(tx);
+      final length = item?.length ?? tx.length;
+      final key = item?.key ?? 'unknown:${tx.itemId}:$code:$length';
+      if (opened.add(key)) {
+        result.add(
+          ReportLine(
+            code,
+            'O.B',
+            start,
+            length,
+            0,
+            0,
+            balances[key],
+            opening: true,
+          ),
+        );
+      }
       final direction = tx.direction.toUpperCase();
-      return ReportLine(
-        index.codeOf(tx),
-        tx.timestamp.toLocal(),
-        direction == 'IN' ? tx.quantity.abs() : null,
-        direction == 'OUT' ? tx.quantity.abs() : null,
-        typeDisplay(tx.type, direction),
-        after[tx],
+      final label = typeDisplay(tx.type, direction);
+      result.add(
+        ReportLine(
+          code,
+          label,
+          tx.timestamp.toLocal(),
+          length,
+          direction == 'IN' ? tx.quantity.abs() : 0,
+          direction == 'OUT' ? tx.quantity.abs() : 0,
+          after[tx],
+        ),
       );
-    }).toList();
+    }
+    return result;
   }
 
   // STOCK ON A DATE
@@ -180,84 +223,193 @@ class ExcelExportService {
     final endExclusive = DateTime(asOf.year, asOf.month, asOf.day + 1);
     final lookup = index ?? ItemIndex(allItems);
 
-    final movedAfter = <String, int>{}; // item row key -> net movement
+    final movedAfter = <String, int>{};
+    // The catalogue holds one total per item. Attribute only movements with
+    // known locations to shelves. Reconcile the remainder exactly once.
+    final byItem = <String, Map<String, int>>{};
     for (final tx in transactions) {
-      if (tx.timestamp.toLocal().isBefore(endExclusive)) continue;
-      final row = lookup.forTx(tx);
-      if (row == null) continue;
-      movedAfter[row.key] = (movedAfter[row.key] ?? 0) + tx.stockEffect;
+      final item = lookup.forTx(tx);
+      if (item == null) continue;
+      final key = item.key;
+      if (!tx.timestamp.isBefore(endExclusive)) {
+        movedAfter[key] = (movedAfter[key] ?? 0) + tx.stockEffect;
+        continue;
+      }
+      final location = tx.locationCode.trim().toUpperCase();
+      if (location.isEmpty) continue;
+      final bins = byItem.putIfAbsent(key, () => <String, int>{});
+      bins[location] = (bins[location] ?? 0) + tx.stockEffect;
     }
-
-    final lines = [
-      for (final r in items)
-        StockLine(r, r.quantity - (movedAfter[r.key] ?? 0)),
-    ];
+    final lines = <StockLine>[];
+    for (final item in items) {
+      var remainder = item.quantity - (movedAfter[item.key] ?? 0);
+      final before = lines.length;
+      final bins = byItem[item.key];
+      if (bins != null) {
+        for (final entry in bins.entries) {
+          if (entry.value == 0) continue;
+          lines.add(StockLine(item, entry.value, entry.key));
+          remainder -= entry.value;
+        }
+      }
+      // Keep zero-stock catalogue items, but omit empty historical shelves.
+      if (remainder != 0 || lines.length == before) {
+        lines.add(
+          StockLine(item, remainder, remainder == 0 ? '—' : 'Unlocated'),
+        );
+      }
+    }
     lines.sort((a, b) {
-      final byCode = a.item.code.compareTo(b.item.code);
-      return byCode != 0 ? byCode : a.item.length.compareTo(b.item.length);
+      final code = a.item.code.compareTo(b.item.code);
+      if (code != 0) return code;
+      final length = a.item.length.compareTo(b.item.length);
+      if (length != 0) return length;
+      final item = a.item.key.compareTo(b.item.key);
+      if (item != 0) return item;
+      if (a.location == 'Unlocated')
+        return b.location == 'Unlocated' ? 0 : 1;
+      if (b.location == 'Unlocated') return -1;
+      return naturalCompare(a.location, b.location);
     });
     return lines;
   }
 
   // building the file
 
-  static Uint8List _encodeBook({
-    required List<String> headers,
-    required Iterable<List<xl.CellValue?>> rows,
+  static Uint8List _encodeBook(
+    List<String> headers,
+    List<double> widths,
+    Iterable<List<Object?>> rows, {
     required List<String> summary,
-    required String headerHex,
     Map<int, String> groups = const {},
-    Set<int> wideColumns = const {},
+    bool ledger = false,
   }) {
     final book = xl.Excel.createExcel();
-    const sheetName = 'Report';
-    book.rename('Sheet1', sheetName);
-    final sheet = book[sheetName];
-
-    final headerStyle = xl.CellStyle(
-      bold: true,
-      fontColorHex: xl.ExcelColor.white,
-      backgroundColorHex: xl.ExcelColor.fromHexString(headerHex),
+    final sheet = book['Sheet1'];
+    xl.ExcelColor ink(String hex) => xl.ExcelColor.fromHexString(hex);
+    xl.CellStyle style(
+      String bg,
+      String fg, {
+      bool bold = false,
+      bool date = false,
+      int size = 11,
+      bool left = false,
+    }) => xl.CellStyle(
+      fontFamily: 'Calibri',
+      fontSize: size,
+      bold: bold,
+      backgroundColorHex: ink(bg),
+      fontColorHex: ink(fg),
+      horizontalAlign: left
+          ? xl.HorizontalAlign.Left
+          : xl.HorizontalAlign.Center,
+      verticalAlign: xl.VerticalAlign.Center,
+      numberFormat: date
+          ? const xl.CustomDateTimeNumFormat(formatCode: 'dd/mm/yyyy')
+          : xl.NumFormat.standard_0,
     );
-    void banner(String text, {bool primary = false}) {
-      final row = sheet.maxRows;
-      final start = xl.CellIndex.indexByColumnRow(
+    final head = style('#116450', '#FFFFFF', bold: true);
+    final title = style('#073E34', '#FFFFFF', bold: true, size: 15, left: true);
+    final sub = style('#E1F1EC', '#174F44', bold: true, left: true);
+    final period = style('#F0F7F5', '#355C53', left: true);
+    final group = style('#C6E5DC', '#083F35', bold: true, size: 12, left: true);
+    final fills = ['#FFFFFF', '#F3F7F8', '#FEF1D7'];
+    final body = [for (final bg in fills) style(bg, '#243E48')];
+    final dates = [for (final bg in fills) style(bg, '#243E48', date: true)];
+    final stock = [
+      for (final bg in ['#E7F5F0', '#DDF0E9', '#FCE9C1'])
+        style(bg, '#074F40', bold: true),
+    ];
+    final incoming = [for (final bg in fills) style(bg, '#006548', bold: true)];
+    final outgoing = [for (final bg in fills) style(bg, '#A43428', bold: true)];
+    final openingLabel = style(fills.last, '#774913', bold: true);
+    for (var i = 0; i < widths.length; i++) {
+      sheet.setColumnWidth(i, widths[i]);
+    }
+    var row = 0;
+    void banner(String text, xl.CellStyle style) {
+      final first = xl.CellIndex.indexByColumnRow(
         columnIndex: 0,
         rowIndex: row,
       );
-      final end = xl.CellIndex.indexByColumnRow(
-        columnIndex: headers.length - 1,
-        rowIndex: row,
+      sheet.merge(
+        first,
+        xl.CellIndex.indexByColumnRow(
+          columnIndex: headers.length - 1,
+          rowIndex: row,
+        ),
       );
-      sheet.merge(start, end);
-      final cell = sheet.cell(start);
-      cell.value = xl.TextCellValue(text);
-      cell.cellStyle = primary ? headerStyle : xl.CellStyle(bold: true);
-      sheet.setRowHeight(row, 21);
+      sheet.cell(first)
+        ..value = xl.TextCellValue("  $text")
+        ..cellStyle = style;
+      sheet.setRowHeight(row, row == 0 ? 34 : 24);
+      row++;
     }
 
     for (final line in summary) {
-      banner(line, primary: line == summary.first);
-    }
-    for (var c = 0; c < headers.length; c++) {
-      final cell = sheet.cell(
-        xl.CellIndex.indexByColumnRow(columnIndex: c, rowIndex: summary.length),
+      banner(
+        line,
+        row == 0
+            ? title
+            : row == 1
+            ? period
+            : sub,
       );
-      cell.value = xl.TextCellValue(headers[c]);
-      cell.cellStyle = headerStyle;
-      sheet.setColumnWidth(c, wideColumns.contains(c) ? 28 : 16);
     }
 
+    var stripe = 0;
+    void write(List<Object?> values) {
+      final header = row == summary.length;
+      final opening = ledger && values[1] == 'O.B';
+      if (opening) stripe = 0;
+      final band = opening ? 2 : stripe % 2;
+      if (!header && !opening) stripe++;
+      sheet.setRowHeight(
+        row,
+        header
+            ? 26
+            : opening
+            ? 23
+            : 20,
+      );
+      for (var i = 0; i < values.length; i++) {
+        final value = values[i];
+        final cell = sheet.cell(
+          xl.CellIndex.indexByColumnRow(columnIndex: i, rowIndex: row),
+        );
+        cell.value = switch (value) {
+          null => null,
+          int v => xl.IntCellValue(v),
+          num v => xl.DoubleCellValue(v.toDouble()),
+          DateTime v => xl.DateCellValue.fromDateTime(v),
+          _ => xl.TextCellValue(value.toString()),
+        };
+        cell.cellStyle = header
+            ? head
+            : headers[i] == 'Stock'
+            ? stock[band]
+            : value is DateTime
+            ? dates[band]
+            : opening && i == 1
+            ? openingLabel
+            : headers[i] == 'IN' && value != 0
+            ? incoming[band]
+            : headers[i] == 'OUT' && value != 0
+            ? outgoing[band]
+            : body[band];
+      }
+      row++;
+    }
+
+    write(headers);
     var i = 0;
-    for (final row in rows) {
-      final group = groups[i++];
-      if (group != null) banner(group);
-      sheet.appendRow(row);
+    for (final values in rows) {
+      final label = groups[i++];
+      if (label != null) banner(label, group);
+      write(values);
     }
-
     final bytes = book.encode();
     if (bytes == null) throw Exception('Could not create the Excel file');
-
     return bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
   }
 
@@ -283,64 +435,98 @@ class ExcelExportService {
     return file.path;
   }
 
-  // Only plain item data crosses the isolate boundary. No UI or plugin calls.
-  static Uint8List _encodeStock((List<StockLine>, String, String) job) {
-    final (lines, period, headerHex) = job;
-    final single = lines.length == 1;
-    final keys = <String>{};
-    var total = 0;
-    for (final line in lines) {
-      keys.addAll(line.item.data.keys);
-      total += line.stock;
-    }
-    keys.removeAll(const [
-      'id',
-      'Name',
-      'name',
-      'Stock',
-      'Quantity',
-      'Item Code',
-    ]);
-    const preferred = ['COLOR', 'Length', 'UOM Code', 'SW'];
-    final properties = [
-      for (final key in preferred)
-        if (keys.remove(key)) key,
-      ...(keys.toList()..sort()),
+  static List<Object?> stockValues(StockLine line) {
+    final item = line.item;
+    final data = item.data;
+    final finish = finishOf(item.code);
+    final weight = data['SW'] == null || data['Length'] == null
+        ? null
+        : double.parse((line.stock * item.length * item.sw).toStringAsFixed(8));
+    return [
+      item.code,
+      item.uomCode,
+      finish == 'PC-OTHER'
+          ? 'PC-OTHERS'
+          : finish == '9016'
+          ? 9016
+          : finish,
+      data['Length'],
+      line.stock,
+      data['SW'],
+      weight,
+      line.location,
     ];
-    xl.CellValue? cell(Object? value) {
-      if (value == null || value == '') return null;
-      if (value is int) return xl.IntCellValue(value);
-      if (value is num) return xl.DoubleCellValue(value.toDouble());
-      return xl.TextCellValue(value.toString());
-    }
+  }
 
-    Iterable<List<xl.CellValue?>> stockRows() sync* {
-      for (final line in lines) {
-        final item = line.item;
-        yield [
-          if (!single) ...[cell(item.data['id']), xl.TextCellValue(item.code)],
-          for (final key in properties) cell(item.data[key]),
-          xl.IntCellValue(line.stock),
-        ];
+  static bool singleStockItem(List<StockLine> lines) =>
+      lines.isNotEmpty &&
+      lines.every((l) => l.item.key == lines.first.item.key);
+
+  static List<String> stockSummary(List<StockLine> lines, String period) {
+    final items = lines.map((l) => l.item.key).toSet().length;
+    return [
+      items == 1
+          ? 'Stock report • Item ${lines.first.item.code}'
+          : 'Stock report',
+      period,
+      'Items  $items     ',
+      if (lines.any((l) => l.stock < 0))
+        'Check negative rows against opening stock and movement history.',
+    ];
+  }
+
+  static List<String> logSummary(List<ReportLine> lines, String period) {
+    var items = 0, incoming = 0, outgoing = 0;
+    for (final l in lines) {
+      if (l.opening) {
+        items++;
+        continue;
       }
+      incoming += l.incoming;
+      outgoing += l.outgoing;
     }
+    return [
+      items == 1
+          ? 'Transaction report • Item ${lines.first.code}'
+          : 'Transaction report',
+      period,
+      'Items  $items     Transactions  ${lines.length - items}     IN  $incoming     OUT  $outgoing',
+    ];
+  }
 
+  static Uint8List _encodeStock((List<StockLine>, List<String>) job) {
+    final (lines, summary) = job;
+    final skip = singleStockItem(lines) ? 1 : 0;
     return _encodeBook(
-      headerHex: headerHex,
-      headers: [
-        if (!single) ...['Item ID', 'Item Code'],
-        ...properties,
-        'Stock',
-      ],
-      rows: stockRows(),
-      wideColumns: single ? const {0, 1} : const {1},
-      summary: [
-        single
-            ? 'Stock report • Item ${lines.first.item.code}'
-            : 'Stock report',
-        period,
-        'Stock rows  ${lines.length}     Total stock  $total',
-      ],
+      stockColumns.sublist(skip),
+      const <double>[23, 19, 15, 16, 12, 10, 18, 23].sublist(skip),
+      lines.map((l) => stockValues(l).sublist(skip)),
+      summary: summary,
+    );
+  }
+
+  static Uint8List _encodeLog((List<ReportLine>, List<String>) job) {
+    final (lines, summary) = job;
+    final groups = <int, String>{
+      for (var i = 0; i < lines.length; i++)
+        if (lines[i].opening) i: 'Item • ${lines[i].code}',
+    };
+    return _encodeBook(
+      columns,
+      const [16, 26, 12, 11, 11, 14],
+      lines.map(
+        (l) => <Object?>[
+          l.date,
+          l.type,
+          l.length,
+          l.incoming,
+          l.outgoing,
+          l.stock,
+        ],
+      ),
+      ledger: true,
+      summary: summary,
+      groups: groups.length > 1 ? groups : const {},
     );
   }
 
@@ -348,71 +534,33 @@ class ExcelExportService {
     required BuildContext context,
     required List<StockLine> lines,
     required String fileName,
-    required String period,
+    required List<String> summary,
   }) => _saveAndNotify(
     context: context,
     fileName: fileName,
-    build: (hex) => compute(_encodeStock, (lines, period, hex)),
+    build: () => compute(_encodeStock, (lines, summary)),
   );
 
   static Future<bool> exportAndNotify({
     required BuildContext context,
     required List<ReportLine> lines,
     required String fileName,
-    required String period,
-  }) {
-    final groups = <int, String>{};
-    final rows = <List<xl.CellValue?>>[];
-    int incoming = 0, outgoing = 0;
-    String? previous;
-    xl.CellValue? number(int? value) =>
-        value == null ? null : xl.IntCellValue(value);
-    for (final line in lines) {
-      if (previous != line.code) {
-        previous = line.code;
-        groups[rows.length] = 'Item • ${line.code}';
-      }
-      incoming += line.incoming ?? 0;
-      outgoing += line.outgoing ?? 0;
-
-      rows.add([
-        xl.TextCellValue(fmtIsoDate(line.date)),
-        number(line.incoming),
-        number(line.outgoing),
-        xl.TextCellValue(line.type),
-        number(line.stock),
-      ]);
-    }
-    const title = 'Transaction report';
-    return _saveAndNotify(
-      context: context,
-      fileName: fileName,
-      build: (hex) async => _encodeBook(
-        headerHex: hex,
-        headers: columns,
-        rows: rows,
-        wideColumns: const {3},
-        groups: groups.length > 1 ? groups : const {},
-        summary: [
-          groups.length == 1 ? '$title • Item ${lines.first.code}' : title,
-          period,
-          'Items  ${groups.length}     Transactions  ${lines.length}     IN  $incoming     OUT  $outgoing',
-        ],
-      ),
-    );
-  }
+    required List<String> summary,
+  }) => _saveAndNotify(
+    context: context,
+    fileName: fileName,
+    build: () => compute(_encodeLog, (lines, summary)),
+  );
 
   /// Builds the file, then shows the app's toast: "[file name] saved" with
   /// an OPEN button (or "Export failed" if something went wrong).
   static Future<bool> _saveAndNotify({
     required BuildContext context,
     required String fileName,
-    required Future<Uint8List> Function(String) build,
+    required Future<Uint8List> Function() build,
   }) async {
     try {
-      final headerHex =
-          '#${(AppTheme.green800.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
-      final bytes = await build(headerHex);
+      final bytes = await build();
       final path = await _saveFile(fileName, bytes);
       // The page may have been closed while the file was being built.
       if (!context.mounted) return true;
